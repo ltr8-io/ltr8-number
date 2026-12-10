@@ -1,0 +1,80 @@
+# ltr8-number
+
+ltr8-number reads a number's text in full, against a grammar the caller sets, and gives the
+number's form as written and its exact value. The grammar's plainest setting reads exactly the
+`number` of [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259), JSON's. Its wider settings read
+forms other standards define: the hexadecimal floating constant of C99, ISO/IEC 9899:1999
+([WG14](https://www.open-std.org/jtc1/sc22/wg14/www/standards)), which
+[IEEE 754-2019](https://standards.ieee.org/ieee/754/6210/) names for a hexadecimal significand,
+and the special values `.nan` and `.inf` of the core schema of
+[YAML 1.2.2](https://yaml.org/spec/1.2.2/).
+
+ltr8-number is one library for a number's text in several languages, and every port answers
+alike. This repository is the project's hub, and holds what the ports share and none of them owns:
+the issues, the conformance suite and the versions, for every language. The documentation of the
+ltr8 libraries is published at https://ltr8.io.
+
+The project is being set up. The library is being prepared within the [TSON](https://tson.io)
+implementations for Java and TypeScript, which write and confirm it first, and it moves to the
+ports here once they have confirmed it. Until then no port holds an implementation, the
+conformance suite is not written, and nothing is released. What the library answers is settled
+when it moves, and [`docs/surface.md`](docs/surface.md) gives each question and its name in each
+language then.
+
+## The ports
+
+| Port       | Repository                                                                  | Package               | Released | Minimum runtime               |
+| ---------- | --------------------------------------------------------------------------- | --------------------- | -------- | ----------------------------- |
+| Java       | [ltr8-number-java](https://github.com/ltr8-io/ltr8-number-java)             | `io.ltr8:ltr8-number` | nothing  | Java 21                       |
+| TypeScript | [ltr8-number-typescript](https://github.com/ltr8-io/ltr8-number-typescript) | `@ltr8/number`        | nothing  | Node 24, or a current browser |
+
+This table is the record of what is released, and is changed with each release. Each port's
+README says how to install and use it.
+
+## Versions
+
+There is one project version, `X.Y.Z`. The same version means the same answers in every language,
+but for the differences [`docs/differences.md`](docs/differences.md) lists, and a conformance run
+that passed between the commits released. A release is cut across all ports together, and a port
+with nothing to change still releases that number. A prerelease is a port's own, spelled as its
+ecosystem spells one, and claims no alignment with the other ports. A new port joins at the
+current project version, once it passes the suite. The conformance suite at project version
+`X.Y.Z` is this repository at the tag `vX.Y.Z`.
+
+No project version is released. The first is 1.0.0.
+
+## Conformance
+
+The conformance suite is kept here, under [`conformance/`](conformance/README.md). It is what "the
+ports agree" means. It is not written yet: its README says what it is held to.
+
+## No port is the reference
+
+The standards the library cites are, each for the form it defines. A port is right where it
+answers as the standard says, and two ports that disagree are settled by reading the standard,
+never by which was written first or which is published. The suite finds the disagreement; it does
+not say who is wrong.
+
+## Reporting a problem
+
+A report about any port, or about the project, is filed at
+[ltr8-io/ltr8-number/issues](https://github.com/ltr8-io/ltr8-number/issues). The ports' own
+repositories take no issues.
+
+A useful report of a wrong answer holds the text, the question asked of it, what the standard says
+should happen, what each port you tried did, and the version of each with the runtime it ran on. A
+text on which two ports disagree is a report even when you cannot tell which one is wrong. A
+place where the documentation is wrong, or a proposal, is filed the same way.
+
+## Contributing
+
+The ports must answer alike, so a change is made by the project across every port at once, from an
+issue here. Pull requests from third parties are not accepted, in this repository or in any port:
+you contribute by filing an issue. [CONTRIBUTING.md](CONTRIBUTING.md) says what to file and what
+happens to it.
+
+## Licence
+
+Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
+
+Apache License 2.0; see [LICENSE](LICENSE).
