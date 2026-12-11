@@ -17,13 +17,13 @@ import json
 import re
 import shutil
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
 
 CASE_KEYS = (
     "id", "format", "options", "input", "octets", "value", "refused", "accepted", "written"
-)
+)  # fmt: skip
 REFUSAL_KEYS = ("reason", "index", "constraint", "options")
 FILE_KEYS = ("family", "about", "cases")
 SUBJECTS = ("input", "octets", "value")
@@ -97,7 +97,7 @@ def ordered(case: dict) -> dict:
     if unknown:
         raise ValueError(f"a case with keys the contract does not name: {sorted(unknown)}")
     out = {}
-    for key in CASE_KEYS + ("dispute",):
+    for key in (*CASE_KEYS, "dispute"):
         if key not in case:
             continue
         value = case[key]

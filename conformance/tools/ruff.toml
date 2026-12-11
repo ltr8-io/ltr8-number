@@ -9,6 +9,7 @@ ignore = [
   "PLR0912",
   "PLR0913",
   "PLR0915",
+  "PLR0917", # a writer's rows call its case by position, and a scanner passes its state so
   "PLR2004", # octets, lengths and limits are written as the standards write them
 ]
 

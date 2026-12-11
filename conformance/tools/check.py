@@ -44,17 +44,17 @@ def a_number_form(v):
             {"kind": lc.a_string(), "radix": lc.an_int(2, 16), "digits": lc.a_string(),
              "value": lc.a_string(INTEGER)},
             {"sign"},
-        ),  # fmt: skip
+        ),
         "float": (
             {"kind": lc.a_string(), "unscaled": lc.a_string(INTEGER),
              "scale": lc.an_int(-lc.LARGEST)},
             {"sign", "integer", "fraction", "exponent", "exponent_sign"},
-        ),  # fmt: skip
+        ),
         "special-value": (
             {"kind": lc.a_string(), "special": lc.a_string("nan|infinity")},
             {"sign"},
         ),
-    }.get(kind)
+    }.get(kind)  # fmt: skip
     if fields is None:
         return "no number form"
     required, optional = fields
@@ -93,8 +93,9 @@ def typed(name: str, value, integral: bool) -> lc.Format:
 SPEC = lc.Spec(
     {
         "number": lc.Format("number", options=SWITCHES, reasons=SYNTAX, value=a_number_form),
-        "scan": lc.Format("scan", options=SWITCHES, reasons=SYNTAX,
-                          value=lc.an_object({"end": lc.an_int()})),  # fmt: skip
+        "scan": lc.Format(
+            "scan", options=SWITCHES, reasons=SYNTAX, value=lc.an_object({"end": lc.an_int()})
+        ),
         "rational": lc.Format("rational", options=SWITCHES, reasons=SYNTAX, value=A_RATIONAL),
         "complex": lc.Format("complex", options=SWITCHES, reasons=SYNTAX, value=A_COMPLEX),
         "hex-float": lc.Format(
@@ -104,9 +105,7 @@ SPEC = lc.Spec(
         "big-integer": typed("big-integer", lc.a_string(INTEGER), True),
         "double": typed("double", lc.a_string(BITS), False),
         "big-decimal": typed("big-decimal", A_BIG_DECIMAL, False),
-        "float-token": lc.Format(
-            "float-token", reads=False, writes=True, value=lc.a_string(BITS)
-        ),
+        "float-token": lc.Format("float-token", reads=False, writes=True, value=lc.a_string(BITS)),
     }
 )
 assert all(re.fullmatch(DECIMAL, v) for c in write_cases.CONSTRAINT_OPTIONS for v in c.values())
