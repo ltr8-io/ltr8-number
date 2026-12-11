@@ -78,13 +78,17 @@ A case is a JSON object with these keys, in this order:
   - with none of the three, `refused`, holding `options`: the options build no parser.
 - `refused`: an object with exactly one of these, in this order:
   - `reason`, a string, one of the format's reasons in this README, and `index`, an integer of
-    zero or more, which is absent exactly where this README says the reason names no position.
-    The port refuses the text with its syntax refusal, of that reason, at that index.
-  - `constraint`, a string, the name of the option the value read breaks, as `options` names it.
-    The text is of the format, and the port refuses its value with its constraint refusal, naming
-    that option.
+    zero or more. With `input` or `octets`, the port refuses the text with its syntax refusal, of
+    that reason, at that index, and `index` is absent exactly where this README says the reason
+    names no position. With `value`, the port's writer refuses the value with its refusal of that
+    reason, and `index` is absent: a value has no position.
+  - `constraint`, a string, the name of the option the value read breaks, as `options` names it,
+    or of a rule this README lists for the format: one its parser holds every value to, which no
+    option sets. The text is of the format, and the port refuses its value with its constraint
+    refusal, naming that option or rule.
   - `options`, the value `true`: building a parser with the case's options is refused.
-- `accepted`: the value read, in the shape this README gives the format.
+- `accepted`: the value read, in the shape this README gives the format. A format that asks only
+  whether a text is of it reads no value, and its `accepted` is `true`.
 - `written`: a text value, the text the format writes for the value: the value read, for a case
   with `input` or `octets`, or `value`.
 
@@ -127,18 +131,22 @@ the larger text. It holds each to the case:
 
 - **Refused, with a reason.** The raising read raises the port's syntax refusal for the format,
   whose reason is the case's and whose index is the case's, or has none where the case states
-  none. Every other entry point refuses.
+  none. Every other entry point refuses. A port that gives the format no raising read, only a
+  boolean or an optional, is held to the verdict alone: the reason, which this README then names
+  itself, and the index are checked only where this README says how the port answers them.
 - **Refused, with a constraint.** The raising read raises the port's constraint refusal, naming
-  the case's option. Every other entry point refuses.
+  the case's option or rule. Every other entry point refuses.
 - **Refused, the options.** Building the parser with the case's options is refused.
 - **Accepted.** Every entry point accepts, and the value read equals `accepted` as this README says
   for the format. Where the case holds `written`, the port's writer for the format, given the value
   read, writes exactly that text.
 - **A value.** The reader makes the port's value from `value`, as this README says, and writes it:
-  the text is exactly `written`, or the writer refuses, as `refused` says.
+  the text is exactly `written`, or the writer refuses with the reason `refused` names.
 
 Raising anything else, a refusal of another type or reason, or any abnormal end, fails the case.
-A case passes when all of this holds.
+A case passes when all of this holds. Where this README allows a port another answer, a rule that
+names the port's entry in the hub's `docs/differences.md` and allows that and nothing wider, a
+reader holds the port to the rule.
 
 ## Families
 
