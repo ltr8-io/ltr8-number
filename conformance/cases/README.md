@@ -24,7 +24,9 @@ a suite whose files hold no case.
 A file is ASCII alone: every byte is a printable ASCII character (0x20 to 0x7E) or a line feed
 (0x0A), and there is no byte order mark. It is strict JSON (RFC 8259): no object holds a key
 twice, no number is `NaN` or `Infinity`, and nothing follows the object but its final line feed.
-`null` appears nowhere.
+`null` appears nowhere. A reader's JSON parser may keep the last of a repeated key, so a reader is
+not asked to catch one: the hub's own checker does, and a port reads a pinned commit that passed
+it.
 
 A file is one JSON object with exactly these keys:
 
@@ -63,8 +65,8 @@ A case is a JSON object with these keys, in this order:
 - `format`: a string, the question asked: one of the formats this README's table lists. A format
   reads a text to a value, writes a value as text, or both.
 - `options`: absent, or an object of the options the question is asked under, each named and
-  valued as this README's table of options says for the format. Absent, the question is asked of
-  the port's parser with no option set; an option the object does not name is unset.
+  valued as this README's table of options says for the format. An option the object does not
+  name is unset. Which reads the question is asked of follows from it (Judging a case).
 - At most one of:
   - `input`: a text value (below), read by the format.
   - `octets`: a string of lower-case base16 digits, the octets read by a format this README says
@@ -105,8 +107,7 @@ A text value is a sequence of Unicode code points, written in one of two ways:
 
 "Exactly when" holds both ways: an array that holds no lone surrogate, the empty array among them,
 is a fault, and so is a string that holds a lone surrogate. A port whose string type cannot hold a
-lone surrogate skips each case whose input or written text is an array, and reports how many it
-skipped. No other case may be skipped.
+lone surrogate declares that it lacks the capability `lone_surrogates` (below).
 
 ## Indexes and lengths
 
@@ -119,15 +120,18 @@ JavaScript or octets in Go and Rust, converts it before comparing. The conversio
 index stands before a character or at the end, never inside one.
 
 A length a format judges a text by, a whole number of quanta or a maximum, counts code points too,
-unless this README says otherwise for the format. Most texts are ASCII, where every unit agrees.
+unless this README says otherwise for the format. Most texts are ASCII, where every unit agrees. A
+length an option states is another: it counts the value's own unit, which this README names for
+the option, and not the text's.
 
 ## Judging a case
 
-A reader builds the port's parser for the format with the case's options, or takes the one with no
-option set, and asks the question through every entry point the port gives the format: the read
-that refuses by raising, each read that answers without raising (an optional, a boolean), and a
-read of a range of a larger text where the port has one, the index then counted from the start of
-the larger text. It holds each to the case:
+A case with no `options` is asked of every read the port has for the format: its plain reads and a
+parser made with no option. A case with `options` is asked of the parser made with them alone. Of
+each, the reader asks the question through every entry point it gives the format: the read that
+refuses by raising, each read that answers without raising (an optional, a boolean), and a read of
+a range of a larger text where the port has one, the index then counted from the start of the
+larger text. It holds each to the case:
 
 - **Refused, with a reason.** The raising read raises the port's syntax refusal for the format,
   whose reason is the case's and whose index is the case's, or has none where the case states
@@ -136,7 +140,9 @@ the larger text. It holds each to the case:
   itself, and the index are checked only where this README says how the port answers them.
 - **Refused, with a constraint.** The raising read raises the port's constraint refusal, naming
   the case's option or rule. Every other entry point refuses.
-- **Refused, the options.** Building the parser with the case's options is refused.
+- **Refused, the options.** Building the parser with the case's options is refused. This is a
+  verdict alone: a case never states why options admit nothing, and the names a port gives to why
+  are its own, in its language's idiom.
 - **Accepted.** Every entry point accepts, and the value read equals `accepted` as this README says
   for the format. Where the case holds `written`, the port's writer for the format, given the value
   read, writes exactly that text.
@@ -147,6 +153,23 @@ Raising anything else, a refusal of another type or reason, or any abnormal end,
 A case passes when all of this holds. Where this README allows a port another answer, a rule that
 names the port's entry in the hub's `docs/differences.md` and allows that and nothing wider, a
 reader holds the port to the rule.
+
+## Capabilities
+
+A capability is a question some cases ask that a port may be unable to ask. A case's content marks
+each capability it asks, and there are three kinds:
+
+- `octets`: a case holding `octets`. Reading octets is optional for a port.
+- `lone_surrogates`: a case whose `input` or `written` is an array of code points.
+- a writer's reason, named as the reason is: a `value` case refused for that reason. A port whose
+  value cannot hold what the writer refuses for that reason lacks it.
+
+The hub's README lists each capability a case of its suite marks, under the heading
+`## The capabilities`, in a table of one row a capability: its name in backquotes, then the number
+of cases it marks. A port declares each capability it lacks, and the hub's `docs/differences.md`
+states each port's declarations. A reader is given its port's declarations. It skips exactly the
+cases a declaration marks, and judges every other. A declaration that marks no case of the suite
+fails the reader, and so does a skip that no declaration marks. No other case is skipped.
 
 ## Families
 
@@ -184,10 +207,10 @@ its own choice; it judges every other file.
 ## What a reader reports
 
 A reader reports how many files it read, how many cases it ran, how many passed, how many it
-skipped by the rule for lone surrogates, each fault with its file, and, for each case that failed,
-its id and what differed: the expected and the actual verdict, reason, index, constraint, value or
-text, and the entry point that answered so. It passes only when no case failed and the suite held
-no fault.
+skipped for each capability its port declares, each fault with its file, and, for each case that
+failed, its id and what differed: the expected and the actual verdict, reason, index, constraint,
+value or text, and the entry point that answered so. It passes only when no case failed and the
+suite held no fault.
 <!-- common: end -->
 
 ## The formats
