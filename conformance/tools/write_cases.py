@@ -11,8 +11,10 @@ regular expressions built from its ABNF, and from Python's own exact arithmetic,
 - A refusal's index is the end of the text's longest prefix that some text of the production
   begins with, found with the production's prefix closure; the reason is ``END`` where that is the
   whole text and ``CHARACTER`` otherwise.
-- A value is ``int``'s, ``fractions.Fraction``'s and ``float``'s (which rounds to nearest, ties to
-  even, as IEEE 754 does). Every hexadecimal float the grammar reads, ``float.fromhex`` must read.
+- A value is ``int``'s and ``fractions.Fraction``'s. A binary64 or binary32 is rounded here from
+  the exact value, to nearest with ties to even, as IEEE 754 does, and the binary64 of a decimal
+  text is held to ``float``'s and of a hexadecimal text to ``float.fromhex``'s; a binary32 is held
+  to its two neighbours, being nearer the exact value than either.
 
 A case on which a port answers otherwise is not changed to fit it: it is listed in ``DISPUTED`` and
 written to ``../disputed/`` with the port's answer and the clause.
@@ -48,7 +50,7 @@ SWITCHES = (
     "allow_special_values",
 )
 BOUNDS = ("min", "exclusive_min", "max", "exclusive_max", "multiple_of")
-TARGETS = ("long", "double", "big-integer", "big-decimal")
+TARGETS = ("int64", "binary64", "integer", "decimal")
 
 # Cases on which a port answers otherwise than the suite: id -> what it answers, and the clause.
 DISPUTED: dict[str, str] = {}
@@ -136,7 +138,8 @@ class Grammar:
         self.rules = {
             name: (re.compile(r.full), re.compile(r.pre))
             for name, r in [("number", alt(*number)), ("rational", rational),
-                            ("complex", complex_), ("hex-float", hexfloat)]
+                            ("complex", complex_), ("hex-float", hexfloat),
+                            ("binary32", alt(*number, hexfloat))]
         }  # fmt: skip
 
     def matches(self, rule: str, text: str) -> bool:
@@ -272,16 +275,177 @@ def bits(x: float) -> str:
     return struct.pack(">d", x).hex()
 
 
-def python_reads_hex(text: str) -> bool:
-    """Whether ``float.fromhex``, which reads C99's form and more, reads ``text`` without its
-    separators: every text the grammar accepts, it must."""
+@dataclass(frozen=True)
+class Binary:
+    """An IEEE 754 binary interchange format: ``p`` bits of precision, the largest exponent, and
+    the width of its exponent field."""
+
+    p: int
+    emax: int
+    width: int
+
+    @property
+    def emin(self) -> int:
+        return 1 - self.emax
+
+    @property
+    def tiny(self) -> int:
+        """The exponent of the smallest subnormal's one bit."""
+        return self.emin - self.p + 1
+
+
+BINARY64 = Binary(53, 1023, 11)
+BINARY32 = Binary(24, 127, 8)
+
+
+def encode(fmt: Binary, negative: bool, n: int | None, q: int = 0) -> str:
+    """The bits of ``(-1)^negative * n * 2^q`` in ``fmt``, ``n`` None for an infinity, as lower-case
+    hexadecimal digits."""
+    total = 1 + fmt.width + fmt.p - 1
+    if n is None:
+        word = ((1 << fmt.width) - 1) << (fmt.p - 1)
+    elif n < 1 << (fmt.p - 1):
+        word = n
+    else:
+        word = ((q + fmt.p - 1 + fmt.emax) << (fmt.p - 1)) | (n - (1 << (fmt.p - 1)))
+    word |= int(negative) << (total - 1)
+    return f"{word:0{total // 4}x}"
+
+
+def round_exact(fmt: Binary, negative: bool, num: int, den: int) -> str:
+    """The bits of the value nearest ``num / den`` in ``fmt``, ties to the even one, an infinity
+    past the largest finite value and a zero, signed, below half the smallest subnormal."""
+    if num == 0:
+        return encode(fmt, negative, 0)
+    lead = num.bit_length() - den.bit_length()
+    if (num << max(-lead, 0)) < (den << max(lead, 0)):
+        lead -= 1
+    if lead > fmt.emax:
+        return encode(fmt, negative, None)
+    q = max(lead - fmt.p + 1, fmt.tiny)
+    n, r = divmod(num << max(-q, 0), den << max(q, 0))
+    if 2 * r > den << max(q, 0) or (2 * r == den << max(q, 0) and n % 2 == 1):
+        n += 1
+    if n == 1 << fmt.p:
+        n, q = n >> 1, q + 1
+    if n and n.bit_length() - 1 + q > fmt.emax:
+        return encode(fmt, negative, None)
+    return encode(fmt, negative, n, q)
+
+
+def round_binary(fmt: Binary, negative: bool, m: int, e: int) -> str:
+    """The bits of the value nearest ``m * 2^e``, by ``round_exact``, judging an exponent too long to
+    write out by the place of its leading bit alone."""
+    if m == 0:
+        return encode(fmt, negative, 0)
+    lead = m.bit_length() - 1 + e
+    if lead > fmt.emax:
+        return encode(fmt, negative, None)
+    if lead < fmt.tiny - 1:
+        return encode(fmt, negative, 0)
+    return round_exact(fmt, negative, m << max(e, 0), 1 << max(-e, 0))
+
+
+def hex_parts(text: str) -> tuple[bool, int, int]:
+    """A hexadecimal float's sign, and its significand ``m`` and exponent ``e``, its value being
+    ``m * 2^e`` exactly."""
+    sign, rest = sign_of(text.replace("_", ""))
+    m = re.fullmatch(r"0x([0-9A-Fa-f]*)(?:\.([0-9A-Fa-f]*))?[pP]([+-]?[0-9]+)", rest)
+    whole, fraction, exponent = m[1], m[2] or "", int(m[3])
+    return sign == "-", int(whole + fraction or "0", 16), exponent - 4 * len(fraction)
+
+
+def hex_float_bits(text: str) -> str:
+    """The binary64 of a hexadecimal float, held to ``float.fromhex``'s reading of it."""
+    negative, m, e = hex_parts(text)
+    answer = round_binary(BINARY64, negative, m, e)
     try:
-        float.fromhex(text.replace("_", ""))
+        theirs = bits(float.fromhex(text.replace("_", "")))
     except OverflowError:
-        return True
-    except ValueError:
-        return False
-    return True
+        theirs = encode(BINARY64, negative, None)
+    if theirs != answer:
+        raise SystemExit(f"{text!r}: rounded to {answer}, float.fromhex to {theirs}")
+    return answer
+
+
+def decimal_fraction(text: str, g: Grammar) -> tuple[bool, int, int] | None:
+    """A decimal or integer text's sign, and its exact magnitude as a numerator and a denominator,
+    or None where its exponent puts it beyond every binary format's range."""
+    negative = sign_of(text)[0] == "-"
+    _, rest = sign_of(text)
+    radix = radix_of(rest, g)
+    if radix != 10:
+        return negative, int(rest[2:].replace("_", ""), radix), 1
+    unscaled, scale = decimal_value(text)
+    if unscaled == 0:
+        return negative, 0, 1
+    if not -400 < len(str(abs(unscaled))) - scale < 400:
+        return None
+    if scale >= 0:
+        return negative, abs(unscaled), 10**scale
+    return negative, abs(unscaled) * 10**-scale, 1
+
+
+def binary32_bits(text: str, g: Grammar) -> str:
+    """The binary32 nearest the exact value of a text of ``number`` or ``hex-float``, rounded once,
+    and held to its neighbours: no binary32 lies nearer the exact value."""
+    sign, rest = sign_of(text)
+    negative = sign == "-"
+    if rest[:1] == "." and not rest[1:2].isdigit():
+        return "7fc00000" if rest == ".nan" else encode(BINARY32, negative, None)
+    if g.matches("hex-float", text):
+        negative, m, e = hex_parts(text)
+        return round_binary(BINARY32, negative, m, e)
+    parts = decimal_fraction(text, g)
+    if parts is None:
+        unscaled, scale = decimal_value(text)
+        return encode(BINARY32, negative, None if len(str(abs(unscaled))) > scale else 0)
+    negative, num, den = parts
+    answer = round_exact(BINARY32, negative, num, den)
+    nearest(answer, Fraction(num, den))
+    return answer
+
+
+def binary32_value(word: int) -> Fraction | None:
+    """The magnitude a binary32's bits hold, None for an infinity."""
+    exponent, mantissa = (word >> 23) & 0xFF, word & 0x7FFFFF
+    if exponent == 0xFF:
+        return None
+    if exponent == 0:
+        return Fraction(mantissa, 1 << 149)
+    return Fraction((1 << 23) | mantissa) * Fraction(2) ** (exponent - 150)
+
+
+def nearest(answer: str, exact: Fraction) -> None:
+    """Stops the writer unless ``answer``, a binary32, is the nearest to ``exact``, ties to even: the
+    binary32 on each side of it lies no nearer."""
+    word = int(answer, 16) & 0x7FFFFFFF
+    mine = binary32_value(word)
+    if mine is None:
+        largest = binary32_value(0x7F7FFFFF)
+        if exact < largest + (largest - binary32_value(0x7F7FFFFE)) / 2:
+            raise SystemExit(f"{exact}: rounded to an infinity below the overflow threshold")
+        return
+    gap = abs(exact - mine)
+    for other in (word - 1, word + 1):
+        if 0 <= other <= 0x7F7FFFFF:
+            theirs = abs(exact - binary32_value(other))
+            if theirs < gap or (theirs == gap and word % 2 == 1):
+                raise SystemExit(f"{exact}: rounded to {answer}, not the nearest binary32")
+
+
+def binary64_of_decimal(text: str, g: Grammar) -> str:
+    """The binary64 of a decimal or integer text by ``round_exact``, a decimal's held to
+    ``float``'s, which rounds correctly too."""
+    decimal = radix_of(sign_of(text)[1], g) == 10
+    theirs = bits(float(text.replace("_", ""))) if decimal else None
+    parts = decimal_fraction(text, g)
+    if parts is None:
+        return theirs
+    answer = round_exact(BINARY64, *parts)
+    if decimal and theirs != answer:
+        raise SystemExit(f"{text!r}: rounded to {answer}, float to {theirs}")
+    return answer
 
 
 def exact(text: str, g: Grammar) -> Fraction:
@@ -378,26 +542,19 @@ def read(target: str, options: dict, text: str):
     sign, rest = sign_of(text)
     negative = sign == "-"
     if rest[0] == "." and not rest[1].isdigit():
-        if target != "double":
+        if target != "binary64":
             return "refused", {"reason": "SPECIAL_VALUE", "index": 0}
         value = float("nan") if rest == ".nan" else float("-inf") if negative else float("inf")
         broken = constraint(options, lambda: value)
         return ("refused", {"constraint": broken}) if broken else ("accepted", bits(value))
     radix = radix_of(rest, g)
-    if target == "double":
-        if radix != 10:
-            try:
-                magnitude = float(int(rest[2:].replace("_", ""), radix))
-            except OverflowError:
-                return "refused", {"reason": "RANGE", "index": 0}
-            value = -magnitude if negative else magnitude
-        else:
-            value = float(text.replace("_", ""))
-        if value in (float("inf"), float("-inf")):
+    if target == "binary64":
+        value = binary64_of_decimal(text, g)
+        if value in ("7ff0000000000000", "fff0000000000000"):
             return "refused", {"reason": "RANGE", "index": 0}
         broken = constraint(options, lambda: exact(text, g))
-        return ("refused", {"constraint": broken}) if broken else ("accepted", bits(value))
-    if target == "big-decimal":
+        return ("refused", {"constraint": broken}) if broken else ("accepted", value)
+    if target == "decimal":
         if radix != 10 or not is_decimal(text, g):
             unscaled, scale = int(exact(text, g)), 0
         else:
@@ -407,8 +564,8 @@ def read(target: str, options: dict, text: str):
         broken = constraint(options, lambda: exact(text, g))
         if broken:
             return "refused", {"constraint": broken}
-        return "accepted", {"scale": scale, "unscaled": str(unscaled)}
-    # long and big-integer
+        return "accepted", {"exponent": str(-scale), "unscaled": str(unscaled)}
+    # int64 and integer
     if is_decimal(text, g):
         if not options.get("allow_integral_decimals"):
             return "refused", {"reason": "DECIMAL", "index": marker(text)}
@@ -417,7 +574,7 @@ def read(target: str, options: dict, text: str):
             return "refused", {"reason": "DECIMAL", "index": marker(text)}
         if unscaled == 0:
             value = 0
-        elif target == "long":
+        elif target == "int64":
             if len(str(abs(unscaled))) - scale > 19:
                 return "refused", {"reason": "RANGE", "index": 0}
             value = unscaled * 10**-scale
@@ -430,7 +587,7 @@ def read(target: str, options: dict, text: str):
             value = unscaled * 10**-scale
     else:
         value = int(exact(text, g))
-    if target == "long" and not LONG_MIN <= value <= LONG_MAX:
+    if target == "int64" and not LONG_MIN <= value <= LONG_MAX:
         return "refused", {"reason": "RANGE", "index": 0}
     broken = constraint(options, lambda: Fraction(value))
     return ("refused", {"constraint": broken}) if broken else ("accepted", str(value))
@@ -487,6 +644,12 @@ class Writer:
         if fmt in TARGETS:
             verdict, answer = read(fmt, options, text)
             case[verdict] = answer
+        elif fmt == "binary32":
+            refused = g.judge("binary32", text)
+            if refused:
+                case["refused"] = refused
+            else:
+                case["accepted"] = binary32_bits(text, g)
         elif fmt == "scan":
             refused = g.judge("number", text)
             k = g.viable("number", text)
@@ -496,9 +659,7 @@ class Writer:
                 case["refused"] = {"reason": "END" if k == len(text) else "CHARACTER", "index": k}
         else:
             refused = g.judge(fmt, text)
-            if refused and fmt == "hex-float":
-                case["refused"] = {"reason": "SYNTAX"}
-            elif refused:
+            if refused:
                 case["refused"] = refused
             elif fmt == "number":
                 case["accepted"] = number_form(g, text)
@@ -507,11 +668,7 @@ class Writer:
             elif fmt == "complex":
                 case["accepted"] = complex_form(g, text)
             else:
-                case["accepted"] = True
-                if not python_reads_hex(text):
-                    raise SystemExit(
-                        f"{text!r}: a hexadecimal float Python's float.fromhex refuses"
-                    )
+                case["accepted"] = hex_float_bits(text)
             if (
                 fmt == "number"
                 and not options
@@ -536,9 +693,10 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     choice_hex_float(w)
     choice_reads(w)
     choice_constraints(w)
-    choice_float_token(w)
+    choice_binary64_text(w)
     module_tables(w)
     sampled(w)
+    choice_binary32(w)
     disputed = [lc.Family(name, f"The cases of {name} on which a port and the suite differ.", cases)
                 for name, cases in w.disputed.items()]  # fmt: skip
     return w.families, disputed
@@ -608,7 +766,7 @@ def exact_values(w: Writer) -> None:
     cases = w.family(
         "exact-values",
         "Numbers read to their components and exact value: zeros, a"
-        " long's edges and past them, long runs of digits, scales of every sign.",
+        " 64-bit integer's edges and past them, long runs of digits, scales of every sign.",
     )
     texts = ["0", "-0", "0.0", "-0.0", "0e0", "0e-9", "1", "-1", "9223372036854775807",
              "-9223372036854775808", "9223372036854775808", "-9223372036854775809",
@@ -700,11 +858,23 @@ def choice_complex(w: Writer) -> None:
             w.case(cases, "choice-complex", group, "complex", text, options)
 
 
+HEX_VALUES = [
+    "0x1.000200000000000004p-1060", "-0x1.000200000000000004p-1060",
+    "0x1.fffffffffffff8p1023", "0x1.fffffffffffff7p1023", "-0x1.fffffffffffff8p1023",
+    "0x1p-1075", "0x1.0000000000001p-1075", "-0x1p-1075", "-0x1.0000000000001p-1075",
+    "0x1.00000000000008p0", "0x1.00000000000008000000000000000001p0", "0x1.00000000000018p0",
+    "0x1p99999999999999999999", "0x1p-99999999999999999999", "-0x1p99999999999999999999",
+    "-0x1p-99999999999999999999", "0x0p99999999999999999999", "-0x0.0p-99999999999999999999",
+    " 0x1p0", "0x1p0 ", "0x1p0d", "0x1p0f", "0x1p0D", "0x1.8p1F",
+]  # fmt: skip
+
+
 def choice_hex_float(w: Writer) -> None:
     cases = w.family(
         "choice-hex-float",
         "C99's hexadecimal floating constant as the library narrows"
-        " it: 0x lower case, a digit after the point, no suffix, and a sign allowed.",
+        " it, read to the nearest binary64: 0x lower case, a digit after the point, no"
+        " suffix, and a sign allowed.",
     )
     texts = ["0x1.8p3", "0x1p0", "0x.8p1", "-0x1p-1074", "0x1p-1075", "0x1.fffffffffffffp1023",
              "0x1p1024", "-0x1p1024", "0x1P+3", "0x1p", "0x1.p0", "0X1p0", "0x1", "0x1.8", "0xp1",
@@ -713,6 +883,8 @@ def choice_hex_float(w: Writer) -> None:
     for options, group in [(JSON, "strict"), (ALL_ON, "all-on")]:
         for text in texts:
             w.case(cases, "choice-hex-float", group, "hex-float", text, options)
+    for text in HEX_VALUES:
+        w.case(cases, "choice-hex-float", "values", "hex-float", text)
 
 
 READ_TEXTS = ["0", "-0", "1", "-1", "42", "9223372036854775807", "-9223372036854775808",
@@ -731,14 +903,14 @@ READ_TEXTS = ["0", "-0", "1", "-1", "42", "9223372036854775807", "-9223372036854
 def choice_reads(w: Writer) -> None:
     cases = w.family(
         "choice-reads",
-        "Numbers read to a long, a double, a BigInteger and a"
-        " BigDecimal, with and without integral decimals: the library's targets, ranges"
-        " and refusals.",
+        "Numbers read to a 64-bit integer, a binary64, an integer"
+        " and a decimal, with and without integral decimals: the library's targets,"
+        " ranges and refusals.",
     )
     for target in TARGETS:
         for options, group in [(ALL_ON, "all-on"), ({**ALL_ON, "allow_integral_decimals": True}, "integral"),
                                (JSON, "strict")]:  # fmt: skip
-            if group == "integral" and target in ("double", "big-decimal"):
+            if group == "integral" and target in ("binary64", "decimal"):
                 continue
             for text in READ_TEXTS:
                 if (
@@ -748,6 +920,11 @@ def choice_reads(w: Writer) -> None:
                 ):
                     continue
                 w.case(cases, "choice-reads", f"{target}.{group}", target, text, options)
+    for text in HALFWAY:
+        w.case(cases, "choice-reads", "binary64.halfway", "binary64", text)
+    integral = {"allow_integral_decimals": True}
+    for text in ["99999999999999999999.5", "-99999999999999999999.5", "99999999999999999999.0"]:
+        w.case(cases, "choice-reads", "int64.past-range", "int64", text, integral)
 
 
 CONSTRAINT_OPTIONS = [{"min": "0"}, {"exclusive_min": "0"}, {"max": "10"}, {"exclusive_max": "10"},
@@ -769,7 +946,7 @@ def choice_constraints(w: Writer) -> None:
     for target in TARGETS:
         for bounds in CONSTRAINT_OPTIONS:
             options = {**ALL_ON, **bounds}
-            if target in ("long", "big-integer"):
+            if target in ("int64", "integer"):
                 options["allow_integral_decimals"] = True
             for text in CONSTRAINT_TEXTS:
                 w.case(cases, "choice-constraints", target, target, text, options)
@@ -795,19 +972,24 @@ def choice_constraints(w: Writer) -> None:
         ]:
             assert builds(bounds)
             w.case(cases, "choice-constraints", f"{target}.coherent", target, "1", bounds)
+    for bounds, text in [({"max": "10"}, "1e2147483648"), ({"min": "0"}, "-1e2147483648"),
+                         ({"exclusive_max": "1e20"}, "5e9999999999"), ({"min": "0"}, "1e2147483648"),
+                         ({"max": "10"}, "-1e2147483648")]:  # fmt: skip
+        options = {"allow_integral_decimals": True, **bounds}
+        w.case(cases, "choice-constraints", "integer.past-zeros", "integer", text, options)
 
 
-def choice_float_token(w: Writer) -> None:
+def choice_binary64_text(w: Writer) -> None:
     cases = w.family(
-        "choice-float-token",
-        "The special doubles written in the grammar's own spelling,"
-        " .nan, +.inf and -.inf, which every switch on reads back.",
+        "choice-binary64-text",
+        "The special binary64 values written in the grammar's own"
+        " spelling, .nan, +.inf and -.inf, which every switch on reads back.",
     )
     for value, text in [(float("nan"), ".nan"), (float("inf"), "+.inf"), (float("-inf"), "-.inf")]:
         cases.append(
             {
-                "id": w.next_id("choice-float-token", "special"),
-                "format": "float-token",
+                "id": w.next_id("choice-binary64-text", "special"),
+                "format": "binary64-text",
                 "value": bits(value),
                 "written": text,
             }
@@ -818,8 +1000,9 @@ def choice_float_token(w: Writer) -> None:
 def module_tables(w: Writer) -> None:
     cases = w.family(
         "module-tables",
-        "The texts the Java module's grammar tests state, read with"
-        " every switch off and every one on, as number, rational and complex.",
+        "Texts first stated as one port's grammar tests, of which no"
+        " port is the reference, read with every switch off and every one on, as number,"
+        " rational and complex.",
     )
     texts = ["_", "-.inf", "-.nan", "-0.0", "-0x1A", "-2.5j", "-2/3", "-2e-3", "-3.5-2e1j", "-42",
              ".", ".5", ".inf", ".Inf", ".infinity", ".Infinity", ".nan", ".NAN", "", "+.infinity",
@@ -841,6 +1024,49 @@ def module_tables(w: Writer) -> None:
                 w.case(cases, "module-tables", f"{group}.rational", "rational", text, options)
             if text[-1:] in ("i", "j"):
                 w.case(cases, "module-tables", f"{group}.complex", "complex", text, options)
+
+
+# Decimal texts of more than 20 significant digits at a point halfway between two binary64 values,
+# and beside it: 1 + 2^-53, 1 + 3 * 2^-53, 2^53 + 1, and half the smallest subnormal.
+HALFWAY = [
+    "1.00000000000000011102230246251565404236316680908203125",
+    "1.00000000000000011102230246251565404236316680908203126",
+    "1.00000000000000011102230246251565404236316680908203124",
+    "1.00000000000000033306690738754696212708950042724609375",
+    "1.00000000000000033306690738754696212708950042724609374",
+    "9007199254740993.000000000000000000001",
+    "9007199254740992.999999999999999999999",
+    "-9007199254740993.0000000000000000000",
+    "2.4703282292062327208828439643411068618252990130716238221279284125033775363510437593264991818081799618989828234772285886546332835517796989819938739800539093906315035659515570226392290858392449105184435931802849936536152500319370457678249219365623669863658480757001585769269903706311928279558551332927834338409351978015531246597263579574622766465272827220056374006485499977096599470454020828166226237857393450736339007967761930577506740176324673600968951340535537458516661134223766678604162159680461914467291840300530057530849048765391711386591646239524912623653881879636239373280423891018672348497668235089863388587925628302755995657524455507255189313690836254779186948667994968324049705821028513185451396213837722826145437693412532098591327667236328125e-324",
+    "2.4703282292062327208828439643411068618252990130716238221279284125033775363510437593264991818081799618989828234772285886546332835517796989819938739800539093906315035659515570226392290858392449105184435931802849936536152500319370457678249219365623669863658480757001585769269903706311928279558551332927834338409351978015531246597263579574622766465272827220056374006485499977096599470454020828166226237857393450736339007967761930577506740176324673600968951340535537458516661134223766678604162159680461914467291840300530057530849048765391711386591646239524912623653881879636239373280423891018672348497668235089863388587925628302755995657524455507255189313690836254779186948667994968324049705821028513185451396213837722826145437693412532098591327667236328126e-324",
+]  # fmt: skip
+
+# Texts of the binary32 nearest their exact value, among them those that rounding first to a
+# binary64 and then to a binary32 gets wrong: 1 + 2^-24 + 2^-60, and decimal kin of 1 + 2^-24.
+BINARY32_TEXTS = [
+    "0", "-0", "1", "-1", "0.1", "1.5", "16777216", "16777217", "16777219", "3.4028235e38",
+    "3.40282356779733661637539395458142568448e38", "3.40282356779733661637539395458142568447e38",
+    "1e39", "-1e39", "1.4e-45", "7e-46", "7.1e-46", "1e-46", "-1e-46", "1e99999999999",
+    "1e-99999999999", "0x1p0", "0x1.8p3", "0x1.000001p0", "0x1.000001000000001p0",
+    "0x1.000003p0", "0x1p-149", "0x1p-150", "0x1.0000000000001p-150", "-0x1p-150", "0x1p128",
+    "0x1.fffffep127", "0x1.ffffffp127", "0x1.fffffefp127",
+    "1.000000059604644775390625", "1.0000000596046447753906251", "1.0000000596046447753906249",
+    "1.000000178813934326171875", "1.0000001788139343261718749", "",
+    "1.", "0x1p", "1f", "0x1p0f", " 1", "+1", ".5", "1_0", ".nan", "0x1F",
+]  # fmt: skip
+
+
+def choice_binary32(w: Writer) -> None:
+    cases = w.family(
+        "choice-binary32",
+        "Decimal and hexadecimal texts read to the nearest binary32,"
+        " rounded once from their exact value, with every switch off and every one on.",
+    )
+    for options, group in [(JSON, "strict"), (ALL_ON, "all-on")]:
+        for text in BINARY32_TEXTS:
+            w.case(cases, "choice-binary32", group, "binary32", text, options)
+    for text in [".inf", "-.inf", "+.infinity", "0x1_0p-1_0", "1_000.5", "0b1", "0xFFFFFF1", "0o7"]:
+        w.case(cases, "choice-binary32", "all-on", "binary32", text, ALL_ON)
 
 
 FRAGMENTS = ["-", "+", "0", "1", "9", "00", "12", ".", ".5", "e", "E", "e+", "e-", "_", "x", "0x",
@@ -894,7 +1120,7 @@ def sampled(w: Writer) -> None:
         text = numeral(rng)
         options = dict(rng.choice([ALL_ON, JSON]))
         target = rng.choice(("number", *TARGETS))
-        if target in ("long", "big-integer") and rng.random() < 0.5:
+        if target in ("int64", "integer") and rng.random() < 0.5:
             options["allow_integral_decimals"] = True
         w.case(cases, "sampled", "numerals", target, text, options)
 

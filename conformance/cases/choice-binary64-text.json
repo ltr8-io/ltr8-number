@@ -1,0 +1,5 @@
+{"family": "choice-binary64-text", "about": "The special binary64 values written in the grammar's own spelling, .nan, +.inf and -.inf, which every switch on reads back.", "cases": [
+{"id": "choice-binary64-text.special.1", "format": "binary64-text", "value": "7ff8000000000000", "written": ".nan"},
+{"id": "choice-binary64-text.special.2", "format": "binary64-text", "value": "7ff0000000000000", "written": "+.inf"},
+{"id": "choice-binary64-text.special.3", "format": "binary64-text", "value": "fff0000000000000", "written": "-.inf"}
+]}

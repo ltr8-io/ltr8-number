@@ -14,12 +14,10 @@ alike. This repository is the project's hub, and holds what the ports share and 
 the issues, the conformance suite and the versions, for every language. The documentation of the
 ltr8 libraries is published at https://ltr8.io.
 
-The project is being set up. The library is being prepared within the [TSON](https://tson.io)
-implementations for Java and TypeScript, which write and confirm it first, and it moves to the
-ports here once they have confirmed it. Until then no port holds an implementation, the
-conformance suite is not written, and nothing is released. What the library answers is settled
-when it moves, and [`docs/surface.md`](docs/surface.md) gives each question and its name in each
-language then.
+The project is being set up. The library is written and confirmed in Java and TypeScript first,
+and it moves to the ports here once both have confirmed it; nothing is released until then.
+[`docs/surface.md`](docs/surface.md) gives each question and its name in each language, and
+[`docs/differences.md`](docs/differences.md) where the ports differ on purpose.
 
 ## The ports
 
@@ -46,7 +44,8 @@ No project version is released. The first is 1.0.0.
 ## Conformance
 
 The conformance suite is kept here, under [`conformance/`](conformance/README.md). It is what "the
-ports agree" means. It is not written yet: its README says what it is held to.
+ports agree" means. Its stated cases are written, in [`conformance/cases/`](conformance/cases/),
+with the contract a port's reader is held to; the comparison of ports is not.
 
 ## No port is the reference
 

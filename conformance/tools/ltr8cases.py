@@ -1,7 +1,8 @@
 """The case format of the ltr8 hubs: the layout of a family's file, the checks of the contract that
-``docs/case-format.md`` in ltr8-io-standards states, the check of a README's tables of families and
-of capabilities, and planted faults. Each hub holds a copy of this file, byte for byte, written by
-ltr8-io-standards' ``conformance/tools/sync.py``; a change is made there and synced.
+``docs/case-format.md`` in ltr8-io-standards states, the check of a README's line stating the
+version and its tables of families, of capabilities and of choices, and planted faults. Each hub
+holds a copy of this file, byte for byte, written by ltr8-io-standards'
+``conformance/tools/sync.py``; a change is made there and synced.
 
 A hub's ``check.py`` builds a ``Spec`` of its formats and calls ``main_check``; its
 ``write_cases.py`` builds ``Family`` objects and calls ``main_write``.
@@ -28,6 +29,7 @@ REFUSAL_KEYS = ("reason", "index", "constraint", "options")
 FILE_KEYS = ("family", "about", "cases")
 SUBJECTS = ("input", "octets", "value")
 LARGEST = 2**53 - 1
+VERSION = 2
 
 NAME = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*")
 FAMILY_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
@@ -36,6 +38,9 @@ ROW = re.compile(r"^\| \[`([^`]+)`\]\(([^)]+)\) \| ([0-9,]+) \|")
 TOTAL = re.compile(r"^\| Total \| ([0-9,]+) \|")
 CAPABILITY = re.compile(r"^\| `([^`]+)` \| ([0-9,]+) \|")
 CAPABILITIES = "## The capabilities"
+CHOICES = "## The choices"
+VERSION_LINE = re.compile(r"^The cases are written to version ([0-9]+) of the case format\.$")
+BEGIN = "<!-- common: begin -->"
 
 
 # Text values
@@ -89,16 +94,61 @@ def utf8_index(value: str | list[int], index: int) -> int:
     return len("".join(map(chr, code_points(value)[:index])).encode("utf-8", "surrogatepass"))
 
 
-def marks(case: dict) -> list[str]:
-    """The capabilities a case asks, each of which a port may declare it lacks."""
+def is_code_points(value) -> bool:
+    """Whether a JSON value is a text written as its code points: no shape holds an array of
+    integers one of which is a surrogate but as a text."""
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(type(c) is int for c in value)
+        and any(map(is_surrogate, value))
+    )
+
+
+def holds_code_points(value) -> bool:
+    if is_code_points(value):
+        return True
+    if isinstance(value, dict):
+        return any(holds_code_points(v) for v in value.values())
+    if isinstance(value, list):
+        return any(holds_code_points(v) for v in value)
+    return False
+
+
+def texts_fault(value, where: str, faults: list[str]) -> None:
+    """Every string within a value, and every array of code points, held to the contract's text."""
+    if isinstance(value, str) or is_code_points(value):
+        fault = text_fault(value)
+        if fault:
+            faults.append(f"{where}: {fault}")
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            texts_fault(v, f"{where}.{k}", faults)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            texts_fault(v, f"{where}[{i}]", faults)
+
+
+def as_text(value) -> str:
+    """A text value as a Python string, a lone surrogate held as itself."""
+    return value if isinstance(value, str) else "".join(map(chr, value))
+
+
+def marks(case: dict, spec: Spec | None = None) -> list[str]:
+    """The capabilities a case asks, each of which a port may declare it lacks: the contract's, and
+    the hub's own that ``spec`` marks."""
     out = []
     if "octets" in case:
         out.append("octets")
-    if isinstance(case.get("input"), list) or isinstance(case.get("written"), list):
+    if any(holds_code_points(case.get(k)) for k in ("options", "input", "value", "accepted")) or (
+        holds_code_points(case.get("written"))
+    ):
         out.append("lone_surrogates")
     refused = case.get("refused")
     if "value" in case and isinstance(refused, dict) and isinstance(refused.get("reason"), str):
         out.append(refused["reason"])
+    if spec is not None:
+        out.extend(spec.marks(case))
     return out
 
 
@@ -167,6 +217,8 @@ class Format:
     ``value``; ``octets`` whether it may hold ``octets``; ``written`` whether an accepted case holds
     ``written``. ``value`` answers what is wrong with an accepted value or a ``value``, or None.
     ``constraints`` names the options a value may break, and the rules: those that are no option.
+    ``whether`` says the format answers only whether a text is of it: ``accepted`` is a boolean,
+    and a case refuses nothing but its options.
     """
 
     name: str
@@ -179,11 +231,15 @@ class Format:
     constraints: frozenset[str] = frozenset()
     value: Callable = lambda v: None
     options_refused: bool = False
+    whether: bool = False
 
 
 @dataclass
 class Spec:
+    """A hub's formats, and ``marks``, the capabilities of the hub's own a case's content marks."""
+
     formats: dict[str, Format]
+    marks: Callable[[dict], list[str]] = lambda case: []
 
 
 def a_bool(v):
@@ -211,10 +267,11 @@ def a_string(pattern: str | None = None):
 
 
 def strings(pattern: str | None = None):
+    """A check of an array of strings, the empty array among them: a list is the set it holds."""
     one = a_string(pattern)
 
     def check(v):
-        if not isinstance(v, list) or not v:
+        if not isinstance(v, list):
             return "no array of strings"
         for s in v:
             fault = one(s)
@@ -295,6 +352,9 @@ def check_case(case, family: str, spec: Spec, faults: list[str], disputed: bool 
     if list(case) != [k for k in keys if k in case]:
         faults.append(f"{where}: the keys {list(case)} are not in the contract's order")
     no_null(case, where, faults)
+    for key in ("options", "value", "accepted"):
+        if key in case:
+            texts_fault(case[key], f"{where}: {key}", faults)
     if disputed and not isinstance(case.get("dispute"), str):
         faults.append(f"{where}: no dispute")
     prefix = family + "."
@@ -362,9 +422,14 @@ def check_case(case, family: str, spec: Spec, faults: list[str], disputed: bool 
         if answers not in expected:
             faults.append(f"{where}: holds {answers}, not one of {expected}")
             return
+    if fmt.whether and case.get("refused", {"options": True}) != {"options": True}:
+        faults.append(f"{where}: {fmt.name} answers whether, and refuses nothing but options")
     if "refused" in case:
         check_refusal(case["refused"], case, fmt, where, faults)
-    if "accepted" in case:
+    if "accepted" in case and fmt.whether:
+        if not isinstance(case["accepted"], bool):
+            faults.append(f"{where}: {fmt.name} answers whether, and accepted is no boolean")
+    elif "accepted" in case:
         fault = fmt.value(case["accepted"])
         if fault:
             faults.append(f"{where}: the accepted value is {fault}")
@@ -466,7 +531,7 @@ def check_file(
                 faults.append(f"{path.name}: the id {cid} is also in {ids[cid]}")
             ids[cid] = path.name
         if capabilities is not None and isinstance(case, dict):
-            for mark in marks(case):
+            for mark in marks(case, spec):
                 capabilities[mark] = capabilities.get(mark, 0) + 1
     if isinstance(about, str) and all(isinstance(c, dict) for c in cases):
         try:
@@ -483,7 +548,11 @@ def raw_text(path: Path) -> str:
 
 
 def check_readme(
-    cases_dir: Path, counts: dict[str, int], capabilities: dict[str, int], faults: list[str]
+    cases_dir: Path,
+    counts: dict[str, int],
+    capabilities: dict[str, int],
+    ids: dict[str, str],
+    faults: list[str],
 ) -> None:
     readme = cases_dir / "README.md"
     if not readme.exists():
@@ -492,7 +561,9 @@ def check_readme(
     listed: dict[str, int] = {}
     total = None
     lines = readme.read_text(encoding="utf-8").splitlines()
+    check_version(lines, faults)
     check_capabilities(lines, capabilities, faults)
+    check_choices(lines, ids, faults)
     for line in lines:
         row = ROW.match(line)
         if row:
@@ -512,6 +583,36 @@ def check_readme(
             faults.append(f"README.md: {name} has {counts[name]:,} cases, not {listed[name]:,}")
     if total != sum(counts.values()):
         faults.append(f"README.md: the total is {sum(counts.values()):,} cases, not {total}")
+
+
+def check_version(lines: list[str], faults: list[str]) -> None:
+    """The README's line stating the version its cases are written to, before the contract."""
+    head = lines[: lines.index(BEGIN)] if BEGIN in lines else lines
+    stated = [int(m[1]) for m in map(VERSION_LINE.match, head) if m]
+    if len(stated) != 1:
+        faults.append("README.md: no one line before the contract stating the format's version")
+    elif stated[0] != VERSION:
+        faults.append(f"README.md: the cases are written to version {stated[0]}, not {VERSION}")
+
+
+def check_choices(lines: list[str], ids: dict[str, str], faults: list[str]) -> None:
+    """The README's table of choices met within families of the standard's answers: each row's
+    last cell names, in backquotes, ids of the suite."""
+    within = False
+    for line in lines:
+        if line.startswith("## "):
+            within = line == CHOICES
+        if not within or not line.startswith("| ") or set(line) <= set("|- "):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        named = re.findall(r"`([^`]+)`", cells[-1])
+        if cells[-1] == "Cases":
+            continue
+        if not named:
+            faults.append(f"README.md: the choice {cells[0]!r} names no case")
+        for cid in named:
+            if cid not in ids:
+                faults.append(f"README.md: the choice {cells[0]!r} names {cid}, not in the suite")
 
 
 def check_capabilities(lines: list[str], capabilities: dict[str, int], faults: list[str]) -> None:
@@ -548,7 +649,7 @@ def check_suite(cases_dir: Path, spec: Spec, faults: list[str]) -> dict[str, int
         faults.append(f"no *.json in {cases_dir}")
     elif not sum(counts.values()):
         faults.append(f"no case in any file of {cases_dir}")
-    check_readme(cases_dir, counts, capabilities, faults)
+    check_readme(cases_dir, counts, capabilities, ids, faults)
     disputed = cases_dir.parent / "disputed"
     if disputed.is_dir():
         for path in family_files(disputed):
