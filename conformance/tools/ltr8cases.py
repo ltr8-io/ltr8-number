@@ -1,0 +1,744 @@
+"""The case format of the ltr8 hubs: the layout of a family's file, the checks of the contract that
+``docs/case-format.md`` in ltr8-io-standards states, the check of a README's table of families, and
+planted faults. Each hub holds a copy of this file, byte for byte, written by ltr8-io-standards'
+``conformance/tools/sync.py``; a change is made there and synced.
+
+A hub's ``check.py`` builds a ``Spec`` of its formats and calls ``main_check``; its
+``write_cases.py`` builds ``Family`` objects and calls ``main_write``.
+
+usage: ltr8cases.py plant --kind answer|layout --cases DIR --out DIR
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import re
+import shutil
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+CASE_KEYS = (
+    "id", "format", "options", "input", "octets", "value", "refused", "accepted", "written"
+)
+REFUSAL_KEYS = ("reason", "index", "constraint", "options")
+FILE_KEYS = ("family", "about", "cases")
+SUBJECTS = ("input", "octets", "value")
+LARGEST = 2**53 - 1
+
+NAME = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*")
+FAMILY_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+OCTETS = re.compile(r"([0-9a-f]{2})*")
+ROW = re.compile(r"^\| \[`([^`]+)`\]\(([^)]+)\) \| ([0-9,]+) \|")
+TOTAL = re.compile(r"^\| Total \| ([0-9,]+) \|")
+
+
+# Text values
+
+
+def is_surrogate(c: int) -> bool:
+    return 0xD800 <= c <= 0xDFFF
+
+
+def text(value: str | list[int]) -> str | list[int]:
+    """The text value of a string or of a list of code points: a string, or exactly when it holds a
+    lone surrogate, the list of its code points."""
+    cps = [ord(c) for c in value] if isinstance(value, str) else list(value)
+    for a, b in itertools.pairwise(cps):
+        if 0xD800 <= a <= 0xDBFF and 0xDC00 <= b <= 0xDFFF:
+            raise ValueError(f"a high surrogate before a low one is no text value: {cps[:20]}")
+    if any(map(is_surrogate, cps)):
+        return cps
+    return "".join(map(chr, cps))
+
+
+def code_points(value: str | list[int]) -> list[int]:
+    return [ord(c) for c in value] if isinstance(value, str) else list(value)
+
+
+def text_fault(value) -> str | None:
+    """What is wrong with a text value, or None."""
+    if isinstance(value, str):
+        if any(is_surrogate(ord(c)) for c in value):
+            return "a string holding a lone surrogate"
+        return None
+    if not isinstance(value, list):
+        return f"a {type(value).__name__}, neither a string nor an array"
+    if not all(type(c) is int and 0 <= c <= 0x10FFFF for c in value):
+        return "an array holding something other than code points"
+    if not any(map(is_surrogate, value)):
+        return "an array holding no lone surrogate, which must be a string"
+    for a, b in itertools.pairwise(value):
+        if 0xD800 <= a <= 0xDBFF and 0xDC00 <= b <= 0xDFFF:
+            return "an array holding a high surrogate directly before a low one"
+    return None
+
+
+def utf16_index(value: str | list[int], index: int) -> int:
+    """The UTF-16 index of the code-point index ``index`` into a text value."""
+    return sum(2 if c > 0xFFFF else 1 for c in code_points(value)[:index])
+
+
+def utf8_index(value: str | list[int], index: int) -> int:
+    """The octet index of the code-point index ``index`` into a text value's UTF-8."""
+    return len("".join(map(chr, code_points(value)[:index])).encode("utf-8", "surrogatepass"))
+
+
+# The layout
+
+
+def ordered(case: dict) -> dict:
+    """A case with its keys and its refusal's in the contract's order, and every other object's keys
+    in ascending order. A disputed case's ``dispute`` comes last."""
+    unknown = set(case) - set(CASE_KEYS) - {"dispute"}
+    if unknown:
+        raise ValueError(f"a case with keys the contract does not name: {sorted(unknown)}")
+    out = {}
+    for key in CASE_KEYS + ("dispute",):
+        if key not in case:
+            continue
+        value = case[key]
+        if key == "refused":
+            value = {k: value[k] for k in REFUSAL_KEYS if k in value}
+        elif key in ("options", "value", "accepted"):
+            value = sort_keys(value)
+        out[key] = value
+    return out
+
+
+def sort_keys(value):
+    if isinstance(value, dict):
+        return {k: sort_keys(value[k]) for k in sorted(value)}
+    if isinstance(value, list):
+        return [sort_keys(v) for v in value]
+    return value
+
+
+def dump_family(family: str, about: str, cases: list[dict]) -> str:
+    """A family's file as the contract lays it out: one object, ASCII only, one case a line."""
+    head = json.dumps({"family": family, "about": about}, ensure_ascii=True)[:-1]
+    lines = [json.dumps(ordered(case), ensure_ascii=True) for case in cases]
+    body = ",\n".join(lines)
+    return f'{head}, "cases": [\n{body}\n]}}\n' if lines else f'{head}, "cases": [\n]}}\n'
+
+
+def family_files(cases_dir: Path) -> list[Path]:
+    """Every file of the suite: each regular file of the directory whose name ends in ``.json``."""
+    return sorted(p for p in cases_dir.iterdir() if p.name.endswith(".json") and is_regular(p))
+
+
+def irregular_entries(cases_dir: Path) -> list[Path]:
+    return sorted(p for p in cases_dir.iterdir() if p.name.endswith(".json") and not is_regular(p))
+
+
+def is_regular(path: Path) -> bool:
+    # A symbolic link is refused even to a regular file: readers differ on following one.
+    return path.is_file() and not path.is_symlink()
+
+
+# A hub's formats
+
+
+@dataclass
+class Format:
+    """What the contract leaves to a hub, for one format.
+
+    ``options`` maps each option's name to a function answering what is wrong with a value of it,
+    or None. ``reasons`` maps each reason to whether it names an index. ``reads`` and ``writes`` say
+    whether a case may hold ``input`` and ``value``; ``octets`` whether it may hold ``octets``;
+    ``written`` whether an accepted case holds ``written``. ``value`` answers what is wrong with an
+    accepted value or a ``value``, or None. ``constraints`` names the options a value may break.
+    """
+
+    name: str
+    reads: bool = True
+    writes: bool = False
+    octets: bool = False
+    written: bool = False
+    options: dict[str, Callable] = field(default_factory=dict)
+    reasons: dict[str, bool] = field(default_factory=dict)
+    constraints: frozenset[str] = frozenset()
+    value: Callable = lambda v: None
+    options_refused: bool = False
+
+
+@dataclass
+class Spec:
+    formats: dict[str, Format]
+
+
+def a_bool(v):
+    return None if isinstance(v, bool) else "no boolean"
+
+
+def an_int(lo: int = 0, hi: int = LARGEST):
+    def check(v):
+        return None if type(v) is int and lo <= v <= hi else f"no integer from {lo} to {hi}"
+
+    return check
+
+
+def a_string(pattern: str | None = None):
+    compiled = re.compile(pattern) if pattern else None
+
+    def check(v):
+        if not isinstance(v, str):
+            return "no string"
+        if compiled and not compiled.fullmatch(v):
+            return f"a string not of the form {pattern}"
+        return None
+
+    return check
+
+
+def strings(pattern: str | None = None):
+    one = a_string(pattern)
+
+    def check(v):
+        if not isinstance(v, list) or not v:
+            return "no array of strings"
+        for s in v:
+            fault = one(s)
+            if fault:
+                return fault
+        return None
+
+    return check
+
+
+def an_octet_string(v):
+    return None if isinstance(v, str) and OCTETS.fullmatch(v) else "no lower-case base16 octets"
+
+
+def an_object(fields: dict[str, Callable], optional: frozenset[str] = frozenset()):
+    """A check of an object holding exactly ``fields``, each checked, those of ``optional`` possibly
+    absent."""
+
+    def check(v):
+        if not isinstance(v, dict):
+            return "no object"
+        unknown = set(v) - set(fields)
+        if unknown:
+            return f"an object with unknown keys {sorted(unknown)}"
+        missing = set(fields) - set(v) - optional
+        if missing:
+            return f"an object missing {sorted(missing)}"
+        for k, f in fields.items():
+            if k in v:
+                fault = f(v[k])
+                if fault:
+                    return f"{k}: {fault}"
+        return None
+
+    return check
+
+
+# Checking
+
+
+def no_duplicates(pairs):
+    keys = [k for k, _ in pairs]
+    if len(keys) != len(set(keys)):
+        raise ValueError(f"a key appears twice: {sorted(k for k in keys if keys.count(k) > 1)}")
+    return dict(pairs)
+
+
+def no_constant(name):
+    raise ValueError(f"{name} is no JSON number the suite admits")
+
+
+def no_null(value, where: str, faults: list[str]) -> None:
+    if value is None:
+        faults.append(f"{where}: null")
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            no_null(v, f"{where}.{k}", faults)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            no_null(v, f"{where}[{i}]", faults)
+    elif type(value) is int and abs(value) > LARGEST:
+        faults.append(f"{where}: an integer beyond 2^53 - 1")
+    elif isinstance(value, float):
+        faults.append(f"{where}: a number that is no integer")
+
+
+def check_case(case, family: str, spec: Spec, faults: list[str], disputed: bool = False) -> None:
+    cid = case.get("id", "?") if isinstance(case, dict) else "?"
+    where = f"{family}: case {cid}"
+    if not isinstance(case, dict):
+        faults.append(f"{where}: not an object")
+        return
+    keys = CASE_KEYS + (("dispute",) if disputed else ())
+    unknown = set(case) - set(keys)
+    if unknown:
+        faults.append(f"{where}: unknown keys {sorted(unknown)}")
+        return
+    if list(case) != [k for k in keys if k in case]:
+        faults.append(f"{where}: the keys {list(case)} are not in the contract's order")
+    no_null(case, where, faults)
+    if disputed and not isinstance(case.get("dispute"), str):
+        faults.append(f"{where}: no dispute")
+    prefix = family + "."
+    if not (isinstance(cid, str) and cid.startswith(prefix) and NAME.fullmatch(cid[len(prefix) :])):
+        faults.append(f"{where}: the id is no string of the form {family}.NAME")
+    fmt = spec.formats.get(case.get("format"))
+    if fmt is None:
+        faults.append(f"{where}: the format {case.get('format')!r} is not the hub's")
+        return
+    if "options" in case:
+        options = case["options"]
+        if not isinstance(options, dict) or not options:
+            faults.append(f"{where}: options is no object of at least one option")
+            return
+        for name, value in options.items():
+            check = fmt.options.get(name)
+            if check is None:
+                faults.append(f"{where}: {fmt.name} has no option {name!r}")
+            else:
+                fault = check(value)
+                if fault:
+                    faults.append(f"{where}: the option {name} is {fault}")
+    subjects = [k for k in SUBJECTS if k in case]
+    if len(subjects) > 1:
+        faults.append(f"{where}: holds {subjects}, of which at most one is allowed")
+        return
+    subject = subjects[0] if subjects else None
+    answers = [k for k in ("refused", "accepted", "written") if k in case]
+    if subject is None:
+        if answers != ["refused"] or case["refused"] != {"options": True} or "options" not in case:
+            faults.append(f"{where}: a case of no subject holds options and refused options")
+        elif not fmt.options_refused:
+            faults.append(f"{where}: {fmt.name} refuses no options")
+        return
+    if subject == "input":
+        if not fmt.reads:
+            faults.append(f"{where}: {fmt.name} reads no text")
+        fault = text_fault(case["input"])
+        if fault:
+            faults.append(f"{where}: the input is {fault}")
+            return
+    if subject == "octets":
+        if not fmt.octets:
+            faults.append(f"{where}: {fmt.name} reads no octets")
+        fault = an_octet_string(case["octets"])
+        if fault:
+            faults.append(f"{where}: octets is {fault}")
+            return
+        try:
+            bytes.fromhex(case["octets"]).decode("utf-8")
+            faults.append(f"{where}: octets that are UTF-8 of a text, which is written as input")
+        except UnicodeDecodeError:
+            pass
+    if subject == "value":
+        if not fmt.writes:
+            faults.append(f"{where}: {fmt.name} writes no value")
+        fault = fmt.value(case["value"])
+        if fault:
+            faults.append(f"{where}: the value is {fault}")
+        if answers not in (["refused"], ["written"]):
+            faults.append(f"{where}: a value with {answers}, not one of refused and written")
+            return
+    else:
+        expected = [["refused"], ["accepted", "written"] if fmt.written else ["accepted"]]
+        if answers not in expected:
+            faults.append(f"{where}: holds {answers}, not one of {expected}")
+            return
+    if "refused" in case:
+        check_refusal(case["refused"], case, fmt, where, faults)
+    if "accepted" in case:
+        fault = fmt.value(case["accepted"])
+        if fault:
+            faults.append(f"{where}: the accepted value is {fault}")
+    if "written" in case:
+        fault = text_fault(case["written"])
+        if fault:
+            faults.append(f"{where}: written is {fault}")
+
+
+def check_refusal(refused, case: dict, fmt: Format, where: str, faults: list[str]) -> None:
+    if not isinstance(refused, dict) or not refused:
+        faults.append(f"{where}: refused is no object")
+        return
+    in_order = [k for k in REFUSAL_KEYS if k in refused]
+    if list(refused) != in_order or set(refused) - set(REFUSAL_KEYS):
+        faults.append(f"{where}: refused holds {list(refused)}, not the contract's keys in order")
+        return
+    if "reason" in refused:
+        if set(refused) - {"reason", "index"}:
+            faults.append(f"{where}: a reason beside {sorted(set(refused) - {'reason', 'index'})}")
+            return
+        reason = refused["reason"]
+        if reason not in fmt.reasons:
+            faults.append(f"{where}: {fmt.name} has no reason {reason!r}")
+            return
+        if fmt.reasons[reason] != ("index" in refused):
+            which = "an" if fmt.reasons[reason] else "no"
+            faults.append(f"{where}: the reason {reason} names {which} index")
+        if "index" in refused:
+            index = refused["index"]
+            subject = case.get("input", case.get("octets"))
+            if "octets" in case:
+                length = len(case["octets"]) // 2
+            elif "input" in case:
+                length = len(code_points(subject))
+            else:
+                length = LARGEST
+            if type(index) is not int or not 0 <= index <= length:
+                faults.append(f"{where}: the index {index!r} is no index into the input")
+    elif "constraint" in refused:
+        if set(refused) != {"constraint"}:
+            faults.append(f"{where}: a constraint beside other keys")
+        elif refused["constraint"] not in fmt.constraints:
+            faults.append(f"{where}: {fmt.name} has no constraint {refused['constraint']!r}")
+        elif refused["constraint"] not in case.get("options", {}):
+            faults.append(f"{where}: the constraint {refused['constraint']} is no option of it")
+    elif refused != {"options": True}:
+        faults.append(f"{where}: refused holds none of reason, constraint and options")
+    elif "input" in case or "octets" in case or "value" in case:
+        faults.append(f"{where}: options refused, in a case with a subject")
+
+
+def read_file(path: Path, faults: list[str]) -> dict | None:
+    raw = path.read_bytes()
+    if raw.startswith(b"\xef\xbb\xbf"):
+        faults.append(f"{path.name}: a byte order mark")
+        return None
+    bad = [i for i, b in enumerate(raw) if not (0x20 <= b <= 0x7E or b == 0x0A)]
+    if bad:
+        faults.append(f"{path.name}: a byte that is not printable ASCII or a line feed at {bad[0]}")
+        return None
+    try:
+        data = json.loads(raw, object_pairs_hook=no_duplicates, parse_constant=no_constant)
+    except ValueError as e:
+        faults.append(f"{path.name}: not JSON the suite admits: {e}")
+        return None
+    if not isinstance(data, dict) or list(data) != list(FILE_KEYS):
+        faults.append(f"{path.name}: not an object of exactly {list(FILE_KEYS)}, in order")
+        return None
+    return data
+
+
+def check_file(
+    path: Path, spec: Spec, ids: dict, faults: list[str], disputed=False
+) -> tuple[str, int]:
+    data = read_file(path, faults)
+    if data is None:
+        return path.stem, 0
+    family, about, cases = data["family"], data["about"], data["cases"]
+    if family != path.stem:
+        faults.append(f"{path.name}: the family is {family!r}, not the file's name")
+    if not FAMILY_NAME.fullmatch(path.stem):
+        faults.append(f"{path.name}: a family's name is lower-case words joined by '-'")
+    if not isinstance(about, str) or not about.endswith(".") or "\n" in about:
+        faults.append(f"{path.name}: about is no sentence")
+    if not isinstance(cases, list):
+        faults.append(f"{path.name}: cases is no array")
+        return path.stem, 0
+    for case in cases:
+        check_case(case, path.stem, spec, faults, disputed)
+        cid = case.get("id") if isinstance(case, dict) else None
+        if isinstance(cid, str):
+            if cid in ids:
+                faults.append(f"{path.name}: the id {cid} is also in {ids[cid]}")
+            ids[cid] = path.name
+    if isinstance(about, str) and all(isinstance(c, dict) for c in cases):
+        try:
+            laid_out = dump_family(family, about, cases)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            laid_out = None
+        if raw_text(path) != laid_out:
+            faults.append(f"{path.name}: not laid out as the contract lays a file out")
+    return path.stem, len(cases)
+
+
+def raw_text(path: Path) -> str:
+    return path.read_bytes().decode("ascii", "replace")
+
+
+def check_readme(cases_dir: Path, counts: dict[str, int], faults: list[str]) -> None:
+    readme = cases_dir / "README.md"
+    if not readme.exists():
+        faults.append("README.md: missing")
+        return
+    listed: dict[str, int] = {}
+    total = None
+    for line in readme.read_text(encoding="utf-8").splitlines():
+        row = ROW.match(line)
+        if row:
+            name, link, count = row.groups()
+            if link != f"{name}.json":
+                faults.append(f"README.md: the row for {name} links {link}")
+            listed[name] = int(count.replace(",", ""))
+        found = TOTAL.match(line)
+        if found:
+            total = int(found.group(1).replace(",", ""))
+    for name in sorted(set(counts) | set(listed)):
+        if name not in listed:
+            faults.append(f"README.md: no row for {name}.json")
+        elif name not in counts:
+            faults.append(f"README.md: a row for {name}, which has no file")
+        elif listed[name] != counts[name]:
+            faults.append(f"README.md: {name} has {counts[name]:,} cases, not {listed[name]:,}")
+    if total != sum(counts.values()):
+        faults.append(f"README.md: the total is {sum(counts.values()):,} cases, not {total}")
+
+
+def check_suite(cases_dir: Path, spec: Spec, faults: list[str]) -> dict[str, int]:
+    ids: dict[str, str] = {}
+    for entry in irregular_entries(cases_dir):
+        faults.append(f"{entry.name}: named as a file of the suite, and no regular file")
+    counts = dict(check_file(p, spec, ids, faults) for p in family_files(cases_dir))
+    if not counts:
+        faults.append(f"no *.json in {cases_dir}")
+    elif not sum(counts.values()):
+        faults.append(f"no case in any file of {cases_dir}")
+    check_readme(cases_dir, counts, faults)
+    disputed = cases_dir.parent / "disputed"
+    if disputed.is_dir():
+        for path in family_files(disputed):
+            check_file(path, spec, {}, faults, disputed=True)
+    return counts
+
+
+# Writing
+
+
+@dataclass
+class Family:
+    name: str
+    about: str
+    cases: list[dict]
+
+
+def written_files(families: list[Family]) -> dict[str, str]:
+    seen: set[str] = set()
+    for family in families:
+        for case in family.cases:
+            if case["id"] in seen:
+                raise ValueError(f"the id {case['id']} is written twice")
+            seen.add(case["id"])
+    return {f"{f.name}.json": dump_family(f.name, f.about, f.cases) for f in families}
+
+
+def check_written(directory: Path, families: list[Family], faults: list[str]) -> None:
+    for name, content in written_files(families).items():
+        path = directory / name
+        if not path.exists() or path.read_bytes() != content.encode("ascii"):
+            faults.append(f"{path.name}: not as write_cases.py writes it")
+
+
+def write(directory: Path, families: list[Family]) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, content in written_files(families).items():
+        (directory / name).write_bytes(content.encode("ascii"))
+
+
+def main_check(
+    spec: Spec, cases_dir: Path, families: Callable[[], tuple[list, list]] | None
+) -> None:
+    """Checks the suite in ``cases_dir`` against the contract and ``spec``, and, given the hub's
+    writer, that the suite and the disputed cases are as it writes them. Exits 1 on any fault."""
+    faults: list[str] = []
+    counts = check_suite(cases_dir, spec, faults)
+    if families is not None:
+        suite, disputed = families()
+        check_written(cases_dir, suite, faults)
+        check_written(cases_dir.parent / "disputed", disputed, faults)
+    for fault in faults[:200]:
+        print(fault)
+    if len(faults) > 200:
+        print(f"... and {len(faults) - 200} more")
+    total = sum(counts.values())
+    print(f"{len(counts)} files, {total:,} cases: " + ("no fault" if not faults else "FAULTS"))
+    sys.exit(1 if faults else 0)
+
+
+def main_write(here: Path, families: Callable[[], tuple[list, list]], argv=None) -> None:
+    """Writes the hub's families into ``cases/`` and its disputed cases into ``disputed/``; with
+    ``--check``, writes nothing and exits 1 where a file differs."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+    suite, disputed = families()
+    cases_dir = here.parent / "cases"
+    disputed_dir = here.parent / "disputed"
+    if args.check:
+        faults: list[str] = []
+        check_written(cases_dir, suite, faults)
+        check_written(disputed_dir, disputed, faults)
+        for fault in faults:
+            print(fault)
+        sys.exit(1 if faults else 0)
+    write(cases_dir, suite)
+    if disputed:
+        write(disputed_dir, disputed)
+    for family in suite:
+        print(f"{family.name}: {len(family.cases)}")
+    print(f"{len(suite)} families, {sum(len(f.cases) for f in suite):,} cases;"
+          f" {sum(len(f.cases) for f in disputed)} disputed")  # fmt: skip
+
+
+# Planted faults
+
+
+def plant(kind: str, cases_dir: Path, out: Path) -> list[str]:
+    """Copies the suite to ``out``, planting faults of ``kind``, and answers what was changed."""
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(cases_dir, out)
+    files = family_files(out)
+    loaded = [(p, json.loads(p.read_text(encoding="ascii"))) for p in files]
+    if kind == "answer":
+        return plant_answers(loaded)
+    if kind == "layout":
+        return plant_layout(files)
+    raise ValueError(kind)
+
+
+def plant_answers(loaded: list[tuple[Path, dict]]) -> list[str]:
+    """Four cases' answers changed, each of a kind: an index, a value, a verdict, a written text."""
+    changed: list[str] = []
+    wanted = ["index", "value", "verdict", "written"]
+    touched: set[Path] = set()
+    for kind in wanted:
+        for path, data in loaded:
+            fitting = (c for c in data["cases"] if c["id"] not in changed and fits(kind, c, data))
+            case = next(fitting, None)
+            if case is None:
+                continue
+            mutate(kind, case, data)
+            changed.append(case["id"])
+            touched.add(path)
+            break
+    for path, data in loaded:
+        if path in touched:
+            laid_out = dump_family(data["family"], data["about"], data["cases"])
+            path.write_text(laid_out, encoding="ascii")
+    return changed
+
+
+def fits(kind: str, case: dict, data: dict) -> bool:
+    refused = case.get("refused", {})
+    if kind == "index":
+        return "index" in refused
+    if kind == "value":
+        return "accepted" in case and changeable(case["accepted"])
+    if kind == "verdict":
+        return "accepted" in case and "input" in case and donor(case, data) is not None
+    return "written" in case and isinstance(case["written"], str)
+
+
+def donor(case: dict, data: dict) -> dict | None:
+    """A refusal of another case of the file, of the same format and options and with a reason: a
+    verdict turned to it names a reason the format has, so a reader fails the case rather than
+    finding a fault."""
+    for other in data["cases"]:
+        refused = other.get("refused", {})
+        same = other["format"] == case["format"] and other.get("options") == case.get("options")
+        if same and "reason" in refused:
+            return refused
+    return None
+
+
+def changeable(value) -> bool:
+    if isinstance(value, (str, bool)) or type(value) is int:
+        return True
+    if isinstance(value, dict):
+        return any(changeable(v) for v in value.values())
+    if isinstance(value, list):
+        return any(changeable(v) for v in value)
+    return False
+
+
+def mutate(kind: str, case: dict, data: dict) -> None:
+    if kind == "index":
+        case["refused"]["index"] += 1
+    elif kind == "value":
+        case["accepted"] = changed(case["accepted"])
+    elif kind == "verdict":
+        refusal = dict(donor(case, data))
+        if "index" in refusal:
+            refusal["index"] = 0
+        del case["accepted"]
+        case.pop("written", None)
+        case["refused"] = refusal
+    else:
+        case["written"] = case["written"] + "x"
+
+
+def changed(value):
+    """The value with its first scalar changed."""
+    if isinstance(value, bool):
+        return not value
+    if type(value) is int:
+        return value + 1
+    if isinstance(value, str):
+        if not value:
+            return "00"
+        c = value[-1]
+        return value[:-1] + ("1" if c == "0" else "0")
+    if isinstance(value, dict):
+        out = dict(value)
+        for k in sorted(out):
+            if changeable(out[k]):
+                out[k] = changed(out[k])
+                return out
+    if isinstance(value, list):
+        out = list(value)
+        for i, v in enumerate(out):
+            if changeable(v):
+                out[i] = changed(v)
+                return out
+    return value
+
+
+def plant_layout(files: list[Path]) -> list[str]:
+    """Four files' layout breached, each of a kind."""
+    if len(files) < 4:
+        files = (files * 4)[:4]
+    notes = []
+    lines = files[0].read_text(encoding="ascii").split("\n")
+    case = json.loads(lines[1].rstrip(","))
+    keys = list(case)
+    swapped = {keys[1]: case[keys[1]], keys[0]: case[keys[0]], **{k: case[k] for k in keys[2:]}}
+    lines[1] = json.dumps(swapped) + ("," if lines[1].endswith(",") else "")
+    files[0].write_text("\n".join(lines), encoding="ascii")
+    notes.append(f"{files[0].name}: keys out of order in {case['id']}")
+
+    text1 = files[1].read_text(encoding="ascii")
+    files[1].write_text(text1.replace('", "', '",  "', 1), encoding="ascii")
+    notes.append(f"{files[1].name}: a second space after a comma")
+
+    lines = files[2].read_text(encoding="ascii").split("\n")
+    first = json.loads(lines[1].rstrip(","))
+    if len(lines) > 3:
+        second = json.loads(lines[2].rstrip(","))
+        second["id"] = first["id"]
+        lines[2] = json.dumps(second) + ("," if lines[2].endswith(",") else "")
+    files[2].write_text("\n".join(lines), encoding="ascii")
+    notes.append(f"{files[2].name}: the id {first['id']} repeated")
+
+    raw = files[3].read_bytes()
+    files[3].write_bytes(raw.replace(b'"about": "', b'"about": "\xc3\xa9', 1))
+    notes.append(f"{files[3].name}: a byte beyond ASCII in about")
+    return notes
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    planting = sub.add_parser("plant")
+    planting.add_argument("--kind", choices=["answer", "layout"], required=True)
+    default = Path(__file__).resolve().parent.parent / "cases"
+    planting.add_argument("--cases", type=Path, default=default)
+    planting.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    for note in plant(args.kind, args.cases, args.out):
+        print(note)
+
+
+if __name__ == "__main__":
+    main()
