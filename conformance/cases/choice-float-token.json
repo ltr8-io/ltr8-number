@@ -1,0 +1,5 @@
+{"family": "choice-float-token", "about": "The special doubles written in the grammar's own spelling, .nan, +.inf and -.inf, which every switch on reads back.", "cases": [
+{"id": "choice-float-token.special.1", "format": "float-token", "value": "7ff8000000000000", "written": ".nan"},
+{"id": "choice-float-token.special.2", "format": "float-token", "value": "7ff0000000000000", "written": "+.inf"},
+{"id": "choice-float-token.special.3", "format": "float-token", "value": "fff0000000000000", "written": "-.inf"}
+]}

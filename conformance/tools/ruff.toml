@@ -1,0 +1,17 @@
+# The settings of ltr8-iregex's suite tools, which these follow.
+line-length = 100
+target-version = "py311"
+
+[lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "RUF", "PL", "PT", "PIE", "RET", "TID"]
+ignore = [
+  "PLR0911",
+  "PLR0912",
+  "PLR0913",
+  "PLR0915",
+  "PLR2004", # octets, lengths and limits are written as the standards write them
+]
+
+[lint.per-file-ignores]
+# A hub's writer holds its tables of texts dense on purpose, one row a line where it fits.
+"write_cases.py" = ["E501"]
