@@ -1,4 +1,4 @@
-{"family": "exact-values", "about": "Numbers read to their components and exact value: zeros, a long's edges and past them, long runs of digits, scales of every sign.", "cases": [
+{"family": "exact-values", "about": "Numbers read to their components and exact value: zeros, a 64-bit integer's edges and past them, long runs of digits, scales of every sign.", "cases": [
 {"id": "exact-values.strict.1", "format": "number", "input": "0", "accepted": {"digits": "0", "kind": "integer", "value": "0"}},
 {"id": "exact-values.strict.2", "format": "number", "input": "-0", "accepted": {"digits": "0", "kind": "integer", "sign": "-", "value": "0"}},
 {"id": "exact-values.strict.3", "format": "number", "input": "0.0", "accepted": {"fraction": "0", "integer": "0", "kind": "float", "scale": 1, "unscaled": "0"}},

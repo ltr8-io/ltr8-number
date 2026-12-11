@@ -1,4 +1,4 @@
-{"family": "module-tables", "about": "The texts the Java module's grammar tests state, read with every switch off and every one on, as number, rational and complex.", "cases": [
+{"family": "module-tables", "about": "Texts first stated as one port's grammar tests, of which no port is the reference, read with every switch off and every one on, as number, rational and complex.", "cases": [
 {"id": "module-tables.strict.number.1", "format": "number", "input": "_", "refused": {"reason": "CHARACTER", "index": 0}},
 {"id": "module-tables.strict.number.2", "format": "number", "input": "-.inf", "refused": {"reason": "CHARACTER", "index": 1}},
 {"id": "module-tables.strict.number.3", "format": "number", "input": "-.nan", "refused": {"reason": "CHARACTER", "index": 1}},
