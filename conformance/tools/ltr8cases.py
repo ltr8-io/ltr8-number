@@ -147,10 +147,11 @@ class Format:
     """What the contract leaves to a hub, for one format.
 
     ``options`` maps each option's name to a function answering what is wrong with a value of it,
-    or None. ``reasons`` maps each reason to whether it names an index. ``reads`` and ``writes`` say
-    whether a case may hold ``input`` and ``value``; ``octets`` whether it may hold ``octets``;
-    ``written`` whether an accepted case holds ``written``. ``value`` answers what is wrong with an
-    accepted value or a ``value``, or None. ``constraints`` names the options a value may break.
+    or None. ``reasons`` maps each reason to whether it names an index where a text is read; a
+    value's refusal names none. ``reads`` and ``writes`` say whether a case may hold ``input`` and
+    ``value``; ``octets`` whether it may hold ``octets``; ``written`` whether an accepted case holds
+    ``written``. ``value`` answers what is wrong with an accepted value or a ``value``, or None.
+    ``constraints`` names the options a value may break, and the rules: those that are no option.
     """
 
     name: str
@@ -374,10 +375,13 @@ def check_refusal(refused, case: dict, fmt: Format, where: str, faults: list[str
         if reason not in fmt.reasons:
             faults.append(f"{where}: {fmt.name} has no reason {reason!r}")
             return
-        if fmt.reasons[reason] != ("index" in refused):
+        if "value" in case:
+            if "index" in refused:
+                faults.append(f"{where}: a value's refusal names an index")
+        elif fmt.reasons[reason] != ("index" in refused):
             which = "an" if fmt.reasons[reason] else "no"
             faults.append(f"{where}: the reason {reason} names {which} index")
-        if "index" in refused:
+        if "index" in refused and "value" not in case:
             index = refused["index"]
             subject = case.get("input", case.get("octets"))
             if "octets" in case:
@@ -389,12 +393,13 @@ def check_refusal(refused, case: dict, fmt: Format, where: str, faults: list[str
             if type(index) is not int or not 0 <= index <= length:
                 faults.append(f"{where}: the index {index!r} is no index into the input")
     elif "constraint" in refused:
+        broken = refused["constraint"]
         if set(refused) != {"constraint"}:
             faults.append(f"{where}: a constraint beside other keys")
-        elif refused["constraint"] not in fmt.constraints:
-            faults.append(f"{where}: {fmt.name} has no constraint {refused['constraint']!r}")
-        elif refused["constraint"] not in case.get("options", {}):
-            faults.append(f"{where}: the constraint {refused['constraint']} is no option of it")
+        elif broken not in fmt.constraints:
+            faults.append(f"{where}: {fmt.name} has no constraint {broken!r}")
+        elif broken in fmt.options and broken not in case.get("options", {}):
+            faults.append(f"{where}: the constraint {broken} is no option of it")
     elif refused != {"options": True}:
         faults.append(f"{where}: refused holds none of reason, constraint and options")
     elif "input" in case or "octets" in case or "value" in case:
