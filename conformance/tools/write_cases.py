@@ -23,6 +23,7 @@ written to ``../disputed/`` with the port's answer and the clause.
 from __future__ import annotations
 
 import itertools
+import math
 import random
 import re
 import struct
@@ -135,8 +136,8 @@ class Grammar:
         self.rules = {
             name: (re.compile(r.full), re.compile(r.pre))
             for name, r in [("number", alt(*number)), ("rational", rational),
-                            ("complex", complex_), ("hex-float", hexfloat)]  # fmt: skip
-        }
+                            ("complex", complex_), ("hex-float", hexfloat)]
+        }  # fmt: skip
 
     def matches(self, rule: str, text: str) -> bool:
         return self.rules[rule][0].fullmatch(text) is not None
@@ -253,7 +254,9 @@ def complex_form(g: Grammar, text: str) -> dict:
     sign, rest = sign_of(text)
     body = rest[:-1]
     # The middle sign is the first + or - not directly after an exponent's e.
-    middle = next((i for i in range(1, len(body)) if body[i] in "+-" and body[i - 1] not in "eE"), None)
+    middle = next(
+        (i for i in range(1, len(body)) if body[i] in "+-" and body[i - 1] not in "eE"), None
+    )
     if middle is None:
         form = {"imaginary": body}
         if sign:
@@ -288,7 +291,11 @@ def exact(text: str, g: Grammar) -> Fraction:
         value = int(rest[2:].replace("_", ""), radix)
         return Fraction(-value if sign == "-" else value)
     unscaled, scale = decimal_value(text)
-    return Fraction(unscaled) / Fraction(10) ** scale if scale >= 0 else Fraction(unscaled * 10**-scale)
+    return (
+        Fraction(unscaled) / Fraction(10) ** scale
+        if scale >= 0
+        else Fraction(unscaled * 10**-scale)
+    )
 
 
 def marker(text: str) -> int:
@@ -296,7 +303,7 @@ def marker(text: str) -> int:
 
 
 def is_decimal(text: str, g: Grammar) -> bool:
-    sign, rest = sign_of(text)
+    _, rest = sign_of(text)
     return radix_of(rest, g) == 10 and any(c in rest for c in ".eE")
 
 
@@ -312,13 +319,13 @@ def constraint(options: dict, value_of) -> str | None:
 
     def below(bound: str) -> bool:
         if special:
-            return value != value or value < 0
+            return math.isnan(value) or value < 0
         limit = Fraction(Decimal(options[bound]))
         return value < limit if bound == "min" else value <= limit
 
     def above(bound: str) -> bool:
         if special:
-            return value != value or value > 0
+            return math.isnan(value) or value > 0
         limit = Fraction(Decimal(options[bound]))
         return value > limit if bound == "max" else value >= limit
 
@@ -326,9 +333,10 @@ def constraint(options: dict, value_of) -> str | None:
         return lo
     if hi and above(hi):
         return hi
-    if "multiple_of" in options:
-        if special or (value / Fraction(Decimal(options["multiple_of"]))).denominator != 1:
-            return "multiple_of"
+    if "multiple_of" in options and (
+        special or (value / Fraction(Decimal(options["multiple_of"]))).denominator != 1
+    ):
+        return "multiple_of"
     return None
 
 
@@ -344,7 +352,7 @@ def builds(options: dict) -> bool:
     hi = next((b for b in ("max", "exclusive_max") if b in options), None)
     if lo and hi:
         low, high = Fraction(Decimal(options[lo])), Fraction(Decimal(options[hi]))
-        if low > high or low == high and (lo == "exclusive_min" or hi == "exclusive_max"):
+        if low > high or (low == high and (lo == "exclusive_min" or hi == "exclusive_max")):
             return False
         if step is not None:
             first = (low // step) + 1 if lo == "exclusive_min" else -((-low) // step)
@@ -501,10 +509,15 @@ class Writer:
             else:
                 case["accepted"] = True
                 if not python_reads_hex(text):
-                    raise SystemExit(f"{text!r}: a hexadecimal float Python's float.fromhex refuses")
-            if fmt == "number" and not options:
-                if (refused is None) != (RFC_8259.fullmatch(text) is not None):
-                    raise SystemExit(f"{text!r}: the grammar and RFC 8259's expression disagree")
+                    raise SystemExit(
+                        f"{text!r}: a hexadecimal float Python's float.fromhex refuses"
+                    )
+            if (
+                fmt == "number"
+                and not options
+                and (refused is None) != (RFC_8259.fullmatch(text) is not None)
+            ):
+                raise SystemExit(f"{text!r}: the grammar and RFC 8259's expression disagree")
         self.add(cases, family, case)
         return case
 
@@ -544,15 +557,21 @@ RFC_REFUSED = ["+1", ".5", "5.", "01", "-01", "00", "1_000", "0x1F", "0o7", "0b1
 
 
 def rfc_8259(w: Writer) -> None:
-    cases = w.family("rfc-8259", "RFC 8259 section 6's number and section 13's examples, and texts"
-                     " it refuses, read with every switch off.")
+    cases = w.family(
+        "rfc-8259",
+        "RFC 8259 section 6's number and section 13's examples, and texts"
+        " it refuses, read with every switch off.",
+    )
     for text in RFC_ACCEPTED + RFC_REFUSED:
         w.case(cases, "rfc-8259", "number", "number", text)
 
 
 def short_texts(w: Writer) -> None:
-    cases = w.family("short-texts", "Every text of up to two characters over the characters a"
-                     " number is made of, read with every switch off and with every switch on.")
+    cases = w.family(
+        "short-texts",
+        "Every text of up to two characters over the characters a"
+        " number is made of, read with every switch off and with every switch on.",
+    )
     alphabet = "019-+.eE_xon/"
     for n in range(3):
         for chars in itertools.product(alphabet, repeat=n):
@@ -562,8 +581,11 @@ def short_texts(w: Writer) -> None:
 
 
 def refusals(w: Writer) -> None:
-    cases = w.family("refusals", "Numbers cut at each place and broken at each place by a character"
-                     " no number continues with, refused at the end or at that character.")
+    cases = w.family(
+        "refusals",
+        "Numbers cut at each place and broken at each place by a character"
+        " no number continues with, refused at the end or at that character.",
+    )
     for options, texts in [(JSON, ["-12.5e+3", "0.25", "1E-7", "-0"]),
                            (ALL_ON, ["+1_0.5_5e-1_2", "-0x1_F", "0o17", "-0b10", ".5e3", "-.infinity",
                                      ".nan"])]:  # fmt: skip
@@ -572,12 +594,22 @@ def refusals(w: Writer) -> None:
             for cut in range(len(text)):
                 w.case(cases, "refusals", f"{group}.cut", "number", text[:cut], options)
             for at in range(len(text) + 1):
-                w.case(cases, "refusals", f"{group}.broken", "number", text[:at] + "#" + text[at:], options)
+                w.case(
+                    cases,
+                    "refusals",
+                    f"{group}.broken",
+                    "number",
+                    text[:at] + "#" + text[at:],
+                    options,
+                )
 
 
 def exact_values(w: Writer) -> None:
-    cases = w.family("exact-values", "Numbers read to their components and exact value: zeros, a"
-                     " long's edges and past them, long runs of digits, scales of every sign.")
+    cases = w.family(
+        "exact-values",
+        "Numbers read to their components and exact value: zeros, a"
+        " long's edges and past them, long runs of digits, scales of every sign.",
+    )
     texts = ["0", "-0", "0.0", "-0.0", "0e0", "0e-9", "1", "-1", "9223372036854775807",
              "-9223372036854775808", "9223372036854775808", "-9223372036854775809",
              "18446744073709551616", "1" + "0" * 60, "-" + "9" * 80, "0." + "0" * 40 + "1",
@@ -592,8 +624,11 @@ def exact_values(w: Writer) -> None:
 
 
 def scans(w: Writer) -> None:
-    cases = w.family("scans", "Where a number opening a text ends, or where the text stops being a"
-                     " number first, as a tokenizer reads one out of a larger text.")
+    cases = w.family(
+        "scans",
+        "Where a number opening a text ends, or where the text stops being a"
+        " number first, as a tokenizer reads one out of a larger text.",
+    )
     texts = ["12,", "-0.5e3]", "1.x", "1e+", "01", "1-2", "0x", "1e5e", "-", "", "1.5.5", "123",
              "1 2", "-0]", "1e", "1E-7}", "0.0.", "5.]", "007", "1__0", "1_0", "+1", ".5", "1/2",
              "3+4i", "1ex", "1e+x", "0.e"]  # fmt: skip
@@ -611,9 +646,12 @@ SWITCH_TEXTS = ["+1", "+0.5", "+1e5", "+.inf", ".5", "-.5", ".5e3", ".", "._5", 
 
 
 def choice_switches(w: Writer) -> None:
-    cases = w.family("choice-switches", "The texts each of the five switches admits, read with every"
-                     " switch off, each alone, and all on: grammars wider than RFC 8259 that the"
-                     " library makes its own.")
+    cases = w.family(
+        "choice-switches",
+        "The texts each of the five switches admits, read with every"
+        " switch off, each alone, and all on: grammars wider than RFC 8259 that the"
+        " library makes its own.",
+    )
     for options in EACH:
         group = next(iter(options), "strict").replace("_", "-") if len(options) < 2 else "all-on"
         for text in SWITCH_TEXTS:
@@ -621,8 +659,11 @@ def choice_switches(w: Writer) -> None:
 
 
 def choice_special_values(w: Writer) -> None:
-    cases = w.family("choice-special-values", "The special values spelled as YAML 1.2.2's core schema"
-                     " spells them and otherwise, lower case only, .infinity read, .nan never signed.")
+    cases = w.family(
+        "choice-special-values",
+        "The special values spelled as YAML 1.2.2's core schema"
+        " spells them and otherwise, lower case only, .infinity read, .nan never signed.",
+    )
     for text in [".nan", ".NaN", ".NAN", ".inf", ".Inf", ".INF", ".infinity", ".Infinity", "+.inf",
                  "-.inf", "+.infinity", "-.infinity", "-.nan", "+.nan", "nan", "inf", "NaN",
                  "Infinity", ".na", ".in", ".infinit", ".infinityy", ".nann", "..inf", ". inf",
@@ -631,8 +672,11 @@ def choice_special_values(w: Writer) -> None:
 
 
 def choice_rational(w: Writer) -> None:
-    cases = w.family("choice-rational", "The library's own rational form, a numerator over a"
-                     " denominator with no leading zero, with every switch off and every one on.")
+    cases = w.family(
+        "choice-rational",
+        "The library's own rational form, a numerator over a"
+        " denominator with no leading zero, with every switch off and every one on.",
+    )
     texts = ["1/2", "-2/3", "0/5", "2/4", "1/0", "1/05", "01/2", "1/-3", "-1/2", "+1/2", "1/", "/2",
              "1", "1//2", "1/1_000", "1_0/3", "1/2/3", "1.5/2", "1/2.5", "1e2/3", " 1/2", "1 /2",
              "123456789012345678901234567890/987654321098765432109876543210", "0/1", "-0/1"]  # fmt: skip
@@ -642,8 +686,11 @@ def choice_rational(w: Writer) -> None:
 
 
 def choice_complex(w: Writer) -> None:
-    cases = w.family("choice-complex", "The library's own complex form, a real and an imaginary"
-                     " magnitude or an imaginary alone, with every switch off and every one on.")
+    cases = w.family(
+        "choice-complex",
+        "The library's own complex form, a real and an imaginary"
+        " magnitude or an imaginary alone, with every switch off and every one on.",
+    )
     texts = ["3+4i", "3-4j", "4i", "-2.5j", "-3.5-2e1j", "0.5-0.25i", "0.5i", "0e3j", "3 4i", "3,4i",
              "3+4", "3+i", "i", "+4i", "-.5-.5j", ".5i", "1e+5i", "1e+5+1e-5i", "1_0+2i", "3+4_0i",
              "3+.5i", "1.5-2e1j", "00i", "3+04i", "3++4i", "3+4ii", "3+4k", "1e5", "3-", "-",
@@ -654,8 +701,11 @@ def choice_complex(w: Writer) -> None:
 
 
 def choice_hex_float(w: Writer) -> None:
-    cases = w.family("choice-hex-float", "C99's hexadecimal floating constant as the library narrows"
-                     " it: 0x lower case, a digit after the point, no suffix, and a sign allowed.")
+    cases = w.family(
+        "choice-hex-float",
+        "C99's hexadecimal floating constant as the library narrows"
+        " it: 0x lower case, a digit after the point, no suffix, and a sign allowed.",
+    )
     texts = ["0x1.8p3", "0x1p0", "0x.8p1", "-0x1p-1074", "0x1p-1075", "0x1.fffffffffffffp1023",
              "0x1p1024", "-0x1p1024", "0x1P+3", "0x1p", "0x1.p0", "0X1p0", "0x1", "0x1.8", "0xp1",
              "0x1p3f", "0x1p3L", "+0x1p3", "0x1_0p3", "0x1p1_0", "0xGp1", "0x1.8p+3", "0x0p0",
@@ -679,16 +729,23 @@ READ_TEXTS = ["0", "-0", "1", "-1", "42", "9223372036854775807", "-9223372036854
 
 
 def choice_reads(w: Writer) -> None:
-    cases = w.family("choice-reads", "Numbers read to a long, a double, a BigInteger and a"
-                     " BigDecimal, with and without integral decimals: the library's targets, ranges"
-                     " and refusals.")
+    cases = w.family(
+        "choice-reads",
+        "Numbers read to a long, a double, a BigInteger and a"
+        " BigDecimal, with and without integral decimals: the library's targets, ranges"
+        " and refusals.",
+    )
     for target in TARGETS:
         for options, group in [(ALL_ON, "all-on"), ({**ALL_ON, "allow_integral_decimals": True}, "integral"),
                                (JSON, "strict")]:  # fmt: skip
             if group == "integral" and target in ("double", "big-decimal"):
                 continue
             for text in READ_TEXTS:
-                if group == "strict" and not RFC_8259.fullmatch(text) and text not in ("", "+1", ".5"):
+                if (
+                    group == "strict"
+                    and not RFC_8259.fullmatch(text)
+                    and text not in ("", "+1", ".5")
+                ):
                     continue
                 w.case(cases, "choice-reads", f"{target}.{group}", target, text, options)
 
@@ -703,9 +760,12 @@ CONSTRAINT_TEXTS = ["0", "-0.0", "1", "-1", "10", "10.00001", "0.1", "0.2", "0.3
 
 
 def choice_constraints(w: Writer) -> None:
-    cases = w.family("choice-constraints", "The bounds and the step judged on the exact value a text"
-                     " writes, the lower bound first, then the upper, then the step, and options that"
-                     " build no parser.")
+    cases = w.family(
+        "choice-constraints",
+        "The bounds and the step judged on the exact value a text"
+        " writes, the lower bound first, then the upper, then the step, and options that"
+        " build no parser.",
+    )
     for target in TARGETS:
         for bounds in CONSTRAINT_OPTIONS:
             options = {**ALL_ON, **bounds}
@@ -720,26 +780,47 @@ def choice_constraints(w: Writer) -> None:
                        {"min": "0.1", "max": "0.9", "multiple_of": "1"},
                        {"exclusive_min": "0", "exclusive_max": "1", "multiple_of": "1"}]:  # fmt: skip
             assert not builds(bounds)
-            cases.append({"id": w.next_id("choice-constraints", f"{target}.refused"), "format": target,
-                          "options": bounds, "refused": {"options": True}})
-        for bounds in [{"min": "1", "max": "1"}, {"min": "0.2", "max": "0.8"},
-                       {"exclusive_min": "0", "exclusive_max": "2", "multiple_of": "1"}]:
+            cases.append(
+                {
+                    "id": w.next_id("choice-constraints", f"{target}.refused"),
+                    "format": target,
+                    "options": bounds,
+                    "refused": {"options": True},
+                }
+            )
+        for bounds in [
+            {"min": "1", "max": "1"},
+            {"min": "0.2", "max": "0.8"},
+            {"exclusive_min": "0", "exclusive_max": "2", "multiple_of": "1"},
+        ]:
             assert builds(bounds)
             w.case(cases, "choice-constraints", f"{target}.coherent", target, "1", bounds)
 
 
 def choice_float_token(w: Writer) -> None:
-    cases = w.family("choice-float-token", "The special doubles written in the grammar's own spelling,"
-                     " .nan, +.inf and -.inf, which every switch on reads back.")
+    cases = w.family(
+        "choice-float-token",
+        "The special doubles written in the grammar's own spelling,"
+        " .nan, +.inf and -.inf, which every switch on reads back.",
+    )
     for value, text in [(float("nan"), ".nan"), (float("inf"), "+.inf"), (float("-inf"), "-.inf")]:
-        cases.append({"id": w.next_id("choice-float-token", "special"), "format": "float-token",
-                      "value": bits(value), "written": text})
+        cases.append(
+            {
+                "id": w.next_id("choice-float-token", "special"),
+                "format": "float-token",
+                "value": bits(value),
+                "written": text,
+            }
+        )
         assert grammar(ALL_ON).matches("number", text)
 
 
 def module_tables(w: Writer) -> None:
-    cases = w.family("module-tables", "The texts the Java module's grammar tests state, read with"
-                     " every switch off and every one on, as number, rational and complex.")
+    cases = w.family(
+        "module-tables",
+        "The texts the Java module's grammar tests state, read with"
+        " every switch off and every one on, as number, rational and complex.",
+    )
     texts = ["_", "-.inf", "-.nan", "-0.0", "-0x1A", "-2.5j", "-2/3", "-2e-3", "-3.5-2e1j", "-42",
              ".", ".5", ".inf", ".Inf", ".infinity", ".Infinity", ".nan", ".NAN", "", "+.infinity",
              "+.nan", "+0.0", "+42", "0.25", "0.5-0.25i", "0.5", "0.5i", "0", "0/5", "00", "007", "01",
@@ -797,9 +878,12 @@ def digits_of(rng: random.Random, alphabet: str, count: int) -> str:
 
 
 def sampled(w: Writer) -> None:
-    cases = w.family("sampled", "Texts joined from the pieces numbers are made of, and numerals of"
-                     " every kind of value, drawn with a fixed seed and read under several grammars and"
-                     " as each target.")
+    cases = w.family(
+        "sampled",
+        "Texts joined from the pieces numbers are made of, and numerals of"
+        " every kind of value, drawn with a fixed seed and read under several grammars and"
+        " as each target.",
+    )
     rng = random.Random(8259)
     for _ in range(150):
         text = "".join(rng.choice(FRAGMENTS) for _ in range(1 + rng.randrange(6)))
@@ -809,7 +893,7 @@ def sampled(w: Writer) -> None:
     for _ in range(150):
         text = numeral(rng)
         options = dict(rng.choice([ALL_ON, JSON]))
-        target = rng.choice(("number",) + TARGETS)
+        target = rng.choice(("number", *TARGETS))
         if target in ("long", "big-integer") and rng.random() < 0.5:
             options["allow_integral_decimals"] = True
         w.case(cases, "sampled", "numerals", target, text, options)
