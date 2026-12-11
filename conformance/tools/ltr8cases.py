@@ -1,7 +1,7 @@
 """The case format of the ltr8 hubs: the layout of a family's file, the checks of the contract that
-``docs/case-format.md`` in ltr8-io-standards states, the check of a README's table of families, and
-planted faults. Each hub holds a copy of this file, byte for byte, written by ltr8-io-standards'
-``conformance/tools/sync.py``; a change is made there and synced.
+``docs/case-format.md`` in ltr8-io-standards states, the check of a README's tables of families and
+of capabilities, and planted faults. Each hub holds a copy of this file, byte for byte, written by
+ltr8-io-standards' ``conformance/tools/sync.py``; a change is made there and synced.
 
 A hub's ``check.py`` builds a ``Spec`` of its formats and calls ``main_check``; its
 ``write_cases.py`` builds ``Family`` objects and calls ``main_write``.
@@ -34,6 +34,8 @@ FAMILY_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 OCTETS = re.compile(r"([0-9a-f]{2})*")
 ROW = re.compile(r"^\| \[`([^`]+)`\]\(([^)]+)\) \| ([0-9,]+) \|")
 TOTAL = re.compile(r"^\| Total \| ([0-9,]+) \|")
+CAPABILITY = re.compile(r"^\| `([^`]+)` \| ([0-9,]+) \|")
+CAPABILITIES = "## The capabilities"
 
 
 # Text values
@@ -85,6 +87,19 @@ def utf16_index(value: str | list[int], index: int) -> int:
 def utf8_index(value: str | list[int], index: int) -> int:
     """The octet index of the code-point index ``index`` into a text value's UTF-8."""
     return len("".join(map(chr, code_points(value)[:index])).encode("utf-8", "surrogatepass"))
+
+
+def marks(case: dict) -> list[str]:
+    """The capabilities a case asks, each of which a port may declare it lacks."""
+    out = []
+    if "octets" in case:
+        out.append("octets")
+    if isinstance(case.get("input"), list) or isinstance(case.get("written"), list):
+        out.append("lone_surrogates")
+    refused = case.get("refused")
+    if "value" in case and isinstance(refused, dict) and isinstance(refused.get("reason"), str):
+        out.append(refused["reason"])
+    return out
 
 
 # The layout
@@ -427,8 +442,9 @@ def read_file(path: Path, faults: list[str]) -> dict | None:
 
 
 def check_file(
-    path: Path, spec: Spec, ids: dict, faults: list[str], disputed=False
+    path: Path, spec: Spec, ids: dict, faults: list[str], disputed=False, capabilities=None
 ) -> tuple[str, int]:
+    """Checks a family's file, counting in ``capabilities``, where given, the cases each marks."""
     data = read_file(path, faults)
     if data is None:
         return path.stem, 0
@@ -449,6 +465,9 @@ def check_file(
             if cid in ids:
                 faults.append(f"{path.name}: the id {cid} is also in {ids[cid]}")
             ids[cid] = path.name
+        if capabilities is not None and isinstance(case, dict):
+            for mark in marks(case):
+                capabilities[mark] = capabilities.get(mark, 0) + 1
     if isinstance(about, str) and all(isinstance(c, dict) for c in cases):
         try:
             laid_out = dump_family(family, about, cases)
@@ -463,14 +482,18 @@ def raw_text(path: Path) -> str:
     return path.read_bytes().decode("ascii", "replace")
 
 
-def check_readme(cases_dir: Path, counts: dict[str, int], faults: list[str]) -> None:
+def check_readme(
+    cases_dir: Path, counts: dict[str, int], capabilities: dict[str, int], faults: list[str]
+) -> None:
     readme = cases_dir / "README.md"
     if not readme.exists():
         faults.append("README.md: missing")
         return
     listed: dict[str, int] = {}
     total = None
-    for line in readme.read_text(encoding="utf-8").splitlines():
+    lines = readme.read_text(encoding="utf-8").splitlines()
+    check_capabilities(lines, capabilities, faults)
+    for line in lines:
         row = ROW.match(line)
         if row:
             name, link, count = row.groups()
@@ -491,16 +514,41 @@ def check_readme(cases_dir: Path, counts: dict[str, int], faults: list[str]) -> 
         faults.append(f"README.md: the total is {sum(counts.values()):,} cases, not {total}")
 
 
+def check_capabilities(lines: list[str], capabilities: dict[str, int], faults: list[str]) -> None:
+    """The README's table of capabilities against the cases each marks: a README with no section
+    lists none."""
+    listed: dict[str, int] = {}
+    within = False
+    for line in lines:
+        if line.startswith("## "):
+            within = line == CAPABILITIES
+        row = CAPABILITY.match(line) if within else None
+        if row:
+            listed[row[1]] = int(row[2].replace(",", ""))
+    for name in sorted(set(capabilities) | set(listed)):
+        if name not in listed:
+            faults.append(f"README.md: no row for the capability {name}")
+        elif name not in capabilities:
+            faults.append(f"README.md: a row for the capability {name}, which no case marks")
+        elif listed[name] != capabilities[name]:
+            faults.append(
+                f"README.md: {name} marks {capabilities[name]:,} cases, not {listed[name]:,}"
+            )
+
+
 def check_suite(cases_dir: Path, spec: Spec, faults: list[str]) -> dict[str, int]:
     ids: dict[str, str] = {}
+    capabilities: dict[str, int] = {}
     for entry in irregular_entries(cases_dir):
         faults.append(f"{entry.name}: named as a file of the suite, and no regular file")
-    counts = dict(check_file(p, spec, ids, faults) for p in family_files(cases_dir))
+    counts = dict(
+        check_file(p, spec, ids, faults, capabilities=capabilities) for p in family_files(cases_dir)
+    )
     if not counts:
         faults.append(f"no *.json in {cases_dir}")
     elif not sum(counts.values()):
         faults.append(f"no case in any file of {cases_dir}")
-    check_readme(cases_dir, counts, faults)
+    check_readme(cases_dir, counts, capabilities, faults)
     disputed = cases_dir.parent / "disputed"
     if disputed.is_dir():
         for path in family_files(disputed):
