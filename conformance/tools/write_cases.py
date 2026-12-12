@@ -56,6 +56,10 @@ SWITCHES = (
 BOUNDS = ("min", "exclusive_min", "max", "exclusive_max", "multiple_of")
 MAX_TEXT_LENGTH = 128  # the default of the option max_text_length
 TARGETS = ("int64", "binary64", "integer", "decimal")
+# The decimal digits every host measured holds in an integer however it is built: JavaScriptCore's,
+# the least, which docs/differences.md gives. No case reads an integer of more.
+HELD_DIGITS = 313_592
+PAST_HELD = 10**HELD_DIGITS
 
 # Cases on which a port answers otherwise than the suite: id -> what it answers, and the clause.
 DISPUTED: dict[str, str] = {}
@@ -608,17 +612,21 @@ def read(target: str, options: dict, text: str):
         else:
             if limit is not None and len(str(abs(unscaled))) - scale > limit:
                 return "refused", TOO_LONG
-            if -scale > INT_MAX:
+            if len(str(abs(unscaled))) - scale > HELD_DIGITS:
                 broken = constraint_far(options, unscaled, scale)
                 if broken:
                     return "refused", {"constraint": broken}
-                return "refused", {"reason": "RANGE", "index": 0}
+                if -scale > INT_MAX:
+                    return "refused", {"reason": "RANGE", "index": 0}
+                raise SystemExit(f"{text[:40]!r}: an integer whose answer is its host's")
             value = unscaled * 10**-scale
     else:
         value = int(exact(text, g))
     if target == "int64" and not LONG_MIN <= value <= LONG_MAX:
         return "refused", {"reason": "RANGE", "index": 0}
     broken = constraint(options, lambda: Fraction(value))
+    if not broken and abs(value) >= PAST_HELD:
+        raise SystemExit(f"{text[:40]!r}: an integer whose answer is its host's")
     return ("refused", {"constraint": broken}) if broken else ("accepted", str(value))
 
 
@@ -681,7 +689,7 @@ class Writer:
         case = {"id": self.next_id(family, group), "format": fmt}
         if options:
             case["options"] = options
-        case["input"] = text
+        case["input"] = lc.text(text)
         g = grammar(options)
         if fmt in TARGETS:
             verdict, answer = read(fmt, options, text)
@@ -1273,6 +1281,7 @@ COUNTED = {
 
 READS = ("number", "rational", "complex", "hex-float", "binary32", *TARGETS)
 SMILE, BOLD_ONE = "\U0001f600", "\U0001d7cf"
+HIGH, LOW = "\ud800", "\udc00"
 
 # Texts of the default limit's length that no format reads, refused for their form; and of one
 # character more, refused for their length, though nothing in them begins a number.
@@ -1294,7 +1303,7 @@ def choice_length_limit(w: Writer) -> None:
         LIMIT_FAMILY,
         "Texts at and past the length limit, 128 characters by default, set lower, set higher and"
         " taken away, refused for their length before their form is read; an integer of more digits"
-        " than it; and a scan, which has none.",
+        " than it; a scan, which has none; and limits that build no grammar.",
     )
 
     def add(group: str, fmt: str, text: str, options: dict) -> None:
@@ -1327,6 +1336,13 @@ def choice_length_limit(w: Writer) -> None:
         add("malformed", "number", text, JSON)
     for text in [run(n - 1) + BOLD_ONE, SMILE + run(n - 1), SMILE + run(n)]:
         add("supplementary", "number", text, JSON)
+    for fmt in READS:
+        add("lone-surrogate", fmt, run(n - 1) + HIGH, JSON)
+        add("lone-surrogate", fmt, run(n) + HIGH, JSON)
+    # A low surrogate before a high one is two characters, and no pair.
+    for text in [HIGH * n, HIGH * (n + 1), LOW + run(n - 1), LOW + run(n), run(n - 2) + LOW + HIGH,
+                 run(n - 1) + LOW + HIGH]:  # fmt: skip
+        add("lone-surrogate", "number", text, JSON)
 
     for text in INTEGER_VALUES:
         add("integer-value", "integer", text, INTEGRAL)
@@ -1345,6 +1361,9 @@ def choice_length_limit(w: Writer) -> None:
         add("bound", fmt, run(n + 1), {"max": "10"})
         add("long-bound", fmt, "1", {"min": LONG_BOUND})
         add("long-bound", fmt, "1", {"exclusive_max": LONG_BOUND})
+    for fmt in TARGETS:
+        add("long-bound", fmt, run(n), {"min": LONG_BOUND})
+        add("long-bound", fmt, run(n + 1), {"min": LONG_BOUND})
     for text in ["1e128", "1e700000000"]:
         add("exponent-alone", "int64", text, INTEGRAL)
         for fmt in ("number", "binary32", "binary64", "decimal"):
@@ -1356,6 +1375,10 @@ def choice_length_limit(w: Writer) -> None:
         add("higher", fmt, text, {**options, "max_text_length": n + 1})
     for text in ["1e128", "1e129"]:
         add("higher", "integer", text, {**INTEGRAL, "max_text_length": n + 1})
+    for fmt, options, text in of_length(1000) + of_length(1001):
+        add("higher", fmt, text, {**options, "max_text_length": 1000})
+    for text in ["1e999", "1e1000"]:
+        add("higher", "integer", text, {**INTEGRAL, "max_text_length": 1000})
     for fmt, options, text in of_length(n + 1):
         add("unlimited", fmt, text, {**options, "max_text_length": lc.UNLIMITED})
     for text in [run(5000), "x" + run(n), run(n) + "x", run(n) + SMILE]:
@@ -1368,6 +1391,17 @@ def choice_length_limit(w: Writer) -> None:
                           ("x" * (n + 1), JSON), ("0x" + run(n, HEX_CYCLE) + ",", RADIX),
                           ("12345,", {"max_text_length": 2}), ("1.2x", {"max_text_length": 1})]:  # fmt: skip
         add("scan", "scan", text, options)
+
+    for fmt, limits in [*((fmt, (0, -1)) for fmt in (*READS, "scan")), ("number", (-n, INT_MIN))]:
+        for limit in limits:
+            cases.append(
+                {
+                    "id": w.next_id(LIMIT_FAMILY, "refused"),
+                    "format": fmt,
+                    "options": {"max_text_length": limit},
+                    "refused": {"options": True},
+                }
+            )
 
 
 if __name__ == "__main__":

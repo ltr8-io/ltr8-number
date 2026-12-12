@@ -80,12 +80,13 @@ A case is a JSON object with these keys, in this order:
 - `options`: absent, or an object of the options the question is asked under, each named and
   valued as this README's table of options says for the format. An option the object does not
   name is unset, and one this README gives a default then holds it. An option that is a limit and
-  has a default also takes the string `unlimited`, which sets no limit. Which reads the question
-  is asked of follows from the object (Judging a case). An option whose value is a list is the set
-  the list holds, never a way of saying the option is unset. A list this README says admits what
-  it holds admits nothing when it is empty, so no parser is made with it and the case refuses the
-  options; a list that excludes what it holds excludes nothing when it is empty, and the parser is
-  made as the options are written.
+  has a default also takes the string `unlimited`, which sets no limit. Such a limit is 1 or more:
+  no parser is made with one of 0 or below, and a case that holds one refuses the options. Which
+  reads the question is asked of follows from the object (Judging a case). An option whose value is
+  a list is the set the list holds, never a way of saying the option is unset. A list this README
+  says admits what it holds admits nothing when it is empty, so no parser is made with it and the
+  case refuses the options; a list that excludes what it holds excludes nothing when it is empty,
+  and the parser is made as the options are written.
 - At most one of:
   - `input`: a text value (below), read by the format.
   - `octets`: a string of lower-case base16 digits, the octets read by a format this README says
@@ -188,9 +189,9 @@ case:
   alone.
 - **Refused, with a constraint.** The raising read raises the port's constraint refusal, naming
   the case's option or rule, and the refusal answered without raising names the same. So does the
-  judgement by the case's options of the value read with none that constrains it, unless the
-  constraint is on the text: no value is then judged, and the judgement is not asked. Every other
-  read refuses.
+  judgement, by the case's options, of the value read under no bound and no limit, a limit that has
+  a default being taken away and not left out. Where the constraint is on the text, no value is
+  judged, and the judgement is not asked. Every other read refuses.
 - **Refused, the options.** Making the parser with the case's options is refused. This is a
   verdict alone: a case never states why options admit nothing, and the names a port gives to why
   are its own, in its language's idiom.
@@ -298,9 +299,11 @@ binary64. No accepted case holds `written`. A format is named by what its value 
 
 Every format that reads a text holds a limit on the text's length, `scan` apart: the option
 `max_text_length`, an integer of 1 or more, which is 128 where a case does not set it, and no limit
-where it is `unlimited`. The limit is the library's own, and no standard's. It counts every
-character of the text, each a code point: signs, points, separators, prefixes and letters among
-them, and both parts of a rational or a complex. A read of a range counts the range's.
+where it is `unlimited`. No grammar is made with a limit of 0 or below, nor with one that is no
+integer, which no case can state and each port tests for itself. The limit is the library's own, and
+no standard's. It counts every character of the text, each a code point: signs, points, separators,
+prefixes and letters among them, and both parts of a rational or a complex. A read of a range counts
+the range's.
 
 It is judged first, before any character is read. A text past it is refused for its length whether
 or not it is of the format: 128 letters are refused `CHARACTER` at 0, and 129 for their length.
@@ -432,10 +435,13 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   So by default `1e127` is read, `1e128` and `1e700000000` are refused for it whatever the bounds,
   and `0e700000000` is 0. A based integer is judged by its text alone, as every text is by the other
   typed reads: `1e128` is `RANGE` to `int64`, and `binary64` and `decimal` read it.
-- `integer` refuses, as `RANGE`, a decimal whose value needs more than 2^31 - 1 zeros after its
-  significant digits, where `max_text_length` admits so many. That count is the library's own range,
-  what a port writes out, and not the integer's: so a bound the value breaks, judged on its digits
-  and its exponent, is named before it, and `RANGE` only where no bound breaks.
+- What an `integer` holds, where `max_text_length` admits it, is its host's, as the value is its
+  host's type. A value the host's integer cannot hold is `RANGE`, at 0, whether its exponent, its
+  digits or its prefix makes it so long. It is judged from the digits and the exponent before
+  anything is built, and is never the host's own error. A decimal that needs more than 2^31 - 1
+  zeros after its significant digits is `RANGE` in every port, whatever its host holds; below that,
+  each port refuses where its host stops (Allowed differences). A bound the value breaks, judged on
+  its digits and its exponent, is named before either, and `RANGE` only where no bound breaks.
 - `binary64` rounds to nearest, ties to even, as IEEE 754 does; a value that rounds to an infinity
   is `RANGE`, a special value reads as what it says, and `-0` reads as negative zero. A based
   integer rounds the same way, and a decimal of any number of digits is rounded once from its
@@ -470,11 +476,12 @@ grammar or by its type is refused for that first, but for the `RANGE` of `intege
 bounds, the lower is judged first, then the upper, then the step. NaN breaks every bound and is no
 multiple; an infinity breaks the bound on its side and is no multiple.
 
-A parser is not built, and the case is `{"options": true}`, where `min` and `exclusive_min` are
-both set, or `max` and `exclusive_max`; where `multiple_of` is not above zero; where the lower
-bound is above the upper, or equal to it with either exclusive; or where no multiple of
-`multiple_of` lies between them. Whether options are coherent is judged apart from the read they
-are given to: a `min` of `1e30` builds a parser whose `int64` read refuses every text.
+A parser is not built, and the case is `{"options": true}`, where `max_text_length` is 0 or below,
+in every format that takes it, `scan` among them; where `min` and `exclusive_min` are both set, or
+`max` and `exclusive_max`; where `multiple_of` is not above zero; where the lower bound is above the
+upper, or equal to it with either exclusive; or where no multiple of `multiple_of` lies between
+them. Whether options are coherent is judged apart from the read they are given to: a `min` of
+`1e30` builds a parser whose `int64` read refuses every text.
 
 ## Writing
 
@@ -488,6 +495,18 @@ A port whose entry in [`../../docs/differences.md`](../../docs/differences.md) s
 binary32 twice is held, on a `binary32` case that accepts a text, to the binary32 nearest the
 binary64 nearest the text's exact value, and on every other case as stated.
 
+A port's `integer` is `RANGE` where its host's integer stops, and the same file says where each host
+does. No case needs a rule for it. The suite states none whose answer turns on a value of more
+digits than every host measured holds and of no more than 2^31 - 1 zeros: an `integer` of more than
+313,592 digits is in the suite only where it is past those zeros, or where what refuses it is not
+its host's: the limit, a bound, or `DECIMAL`. `../tools/write_cases.py` stops at any other.
+
+## The capabilities
+
+| Capability | Cases | A port lacks it where |
+|---|---:|---|
+| `lone_surrogates` | 24 | its string cannot hold a lone surrogate |
+
 ## The families
 
 | Family | Cases | What it aims at | Answers from |
@@ -497,7 +516,7 @@ binary64 nearest the text's exact value, and on every other case as stated.
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-constraints`](choice-constraints.json) | 643 | Bounds and steps on each typed read, their order, an integer past the zeros the library writes out, an infinity under a bound within the doubles and past them, and options that build no parser | the library's options, this README |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
-| [`choice-length-limit`](choice-length-limit.json) | 366 | Texts at the length limit and past it, by default, set lower, set higher and taken away, well formed and malformed; an integer whose exponent takes it past the limit; a scan past it | the library's limit, this README |
+| [`choice-length-limit`](choice-length-limit.json) | 466 | Texts at the length limit and past it, by default, set lower, set higher and taken away, well formed and malformed; an integer whose exponent takes it past the limit; a scan past it; a limit that builds no grammar | the library's limit, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-reads`](choice-reads.json) | 571 | Each typed read: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
 | [`choice-special-values`](choice-special-values.json) | 29 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity` |
@@ -509,7 +528,7 @@ binary64 nearest the text's exact value, and on every other case as stated.
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 3,506 | | |
+| Total | 3,606 | | |
 
 A case of a family other than `choice-length-limit` that the default limit would refuse states
 `unlimited`.

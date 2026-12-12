@@ -89,7 +89,13 @@ A_DECIMAL = lc.an_object({"unscaled": lc.a_string(INTEGER), "exponent": an_expon
 def formed(name: str, value) -> lc.Format:
     """A format a grammar reads, refused for its form or its length."""
     return lc.Format(
-        name, options=GRAMMAR, reasons=SYNTAX, constraints=LIMIT, defaults=LIMIT, value=value
+        name,
+        options=GRAMMAR,
+        reasons=SYNTAX,
+        constraints=LIMIT,
+        defaults=LIMIT,
+        value=value,
+        options_refused=True,
     )
 
 
@@ -113,7 +119,12 @@ SPEC = lc.Spec(
         "number": formed("number", a_number_form),
         # A scan is read under a grammar that holds a limit, and is never refused for it.
         "scan": lc.Format(
-            "scan", options=GRAMMAR, reasons=SYNTAX, value=lc.an_object({"end": lc.an_int()})
+            "scan",
+            options=GRAMMAR,
+            reasons=SYNTAX,
+            defaults=LIMIT,
+            value=lc.an_object({"end": lc.an_int()}),
+            options_refused=True,
         ),
         "rational": formed("rational", A_RATIONAL),
         "complex": formed("complex", A_COMPLEX),

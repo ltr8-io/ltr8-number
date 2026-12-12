@@ -18,8 +18,10 @@ platform's own is marked so.
 | A grammar made from the five switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` |
 | The five switches | `allowPlusSign`, `allowLeadingPoint`, `allowSeparators`, `allowRadixPrefixes`, `allowSpecialValues` | the same five names, fields of `NumberGrammarOptions` |
 | The grammar of every switch off | `NumberGrammar.JSON` | `JSON_NUMBER_GRAMMAR` |
-| The limit on a text's length, 128 characters unless set | `maxTextLength` | `maxTextLength`, a field of `NumberGrammarOptions` |
+| The limit on a text's length, 128 characters unless set, which `integer` holds on its value's digits too | `maxTextLength` | `maxTextLength`, a field of `NumberGrammarOptions` |
 | No limit | `unlimitedTextLength()` of the builder | `maxTextLength: Infinity` |
+
+The names of the limit, `MAX_TEXT_LENGTH` below among them, are settled, and no port has them yet.
 
 ## The formats of a text
 

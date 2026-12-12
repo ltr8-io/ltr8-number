@@ -257,11 +257,17 @@ def an_int(lo: int = 0, hi: int = LARGEST):
 
 
 def a_limit(v):
-    """A check of an option that is a limit with a default: a count, or no limit."""
+    """A check of an option that is a limit with a default: a count, or no limit. A count below 1
+    builds no parser, and only a case that refuses its options holds one."""
     if v == UNLIMITED:
         return None
     fault = an_int(1)(v)
     return f"{fault}, nor {UNLIMITED!r}" if fault else None
+
+
+def below_limit(name: str, value, fmt: Format) -> bool:
+    """Whether an option that is a limit with a default is one that builds no parser."""
+    return fmt.options[name] is a_limit and type(value) is int and value < 1
 
 
 def a_string(pattern: str | None = None):
@@ -384,7 +390,7 @@ def check_case(case, family: str, spec: Spec, faults: list[str], disputed: bool 
             check = fmt.options.get(name)
             if check is None:
                 faults.append(f"{where}: {fmt.name} has no option {name!r}")
-            else:
+            elif not (below_limit(name, value, fmt) and case.get("refused") == {"options": True}):
                 fault = check(value)
                 if fault:
                     faults.append(f"{where}: the option {name} is {fault}")
