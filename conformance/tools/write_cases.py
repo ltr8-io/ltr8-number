@@ -11,6 +11,7 @@ regular expressions built from its ABNF, and from Python's own exact arithmetic,
 - A refusal's index is the end of the text's longest prefix that some text of the production
   begins with, found with the production's prefix closure; the reason is ``END`` where that is the
   whole text and ``CHARACTER`` otherwise.
+- A text of more characters than the length limit is refused for that before any of this.
 - A value is ``int``'s and ``fractions.Fraction``'s. A binary64 or binary32 is rounded here from
   the exact value, to nearest with ties to even, as IEEE 754 does, and the binary64 of a decimal
   text is held to ``float``'s and of a hexadecimal text to ``float.fromhex``'s; a binary32 is held
@@ -40,6 +41,9 @@ sys.path.insert(0, str(HERE))
 
 import ltr8cases as lc  # noqa: E402
 
+# Python refuses to read or write an integer of more than 4,300 digits unless told otherwise.
+sys.set_int_max_str_digits(0)
+
 INT_MIN, INT_MAX = -(2**31), 2**31 - 1
 LONG_MIN, LONG_MAX = -(2**63), 2**63 - 1
 SWITCHES = (
@@ -50,6 +54,7 @@ SWITCHES = (
     "allow_special_values",
 )
 BOUNDS = ("min", "exclusive_min", "max", "exclusive_max", "multiple_of")
+MAX_TEXT_LENGTH = 128  # the default of the option max_text_length
 TARGETS = ("int64", "binary64", "integer", "decimal")
 
 # Cases on which a port answers otherwise than the suite: id -> what it answers, and the clause.
@@ -148,10 +153,15 @@ class Grammar:
     def viable(self, rule: str, text: str) -> int:
         """The length of the longest prefix of ``text`` that some text of ``rule`` begins with."""
         pre = self.rules[rule][1]
-        k = 0
-        while k < len(text) and pre.fullmatch(text, 0, k + 1):
-            k += 1
-        return k
+        # Every prefix of a text of the prefix closure is in it too, so the longest is found by halving.
+        low, high = 0, len(text)
+        while low < high:
+            middle = (low + high + 1) // 2
+            if pre.fullmatch(text, 0, middle):
+                low = middle
+            else:
+                high = middle - 1
+        return low
 
     def judge(self, rule: str, text: str):
         """``None`` where ``rule`` reads ``text`` whole, otherwise the refusal."""
@@ -159,6 +169,21 @@ class Grammar:
             return None
         k = self.viable(rule, text)
         return {"reason": "END" if k == len(text) else "CHARACTER", "index": k}
+
+
+def limit_of(options: dict | None) -> int | None:
+    """The length limit a case is read under, None for no limit."""
+    limit = (options or {}).get("max_text_length", MAX_TEXT_LENGTH)
+    return None if limit == lc.UNLIMITED else limit
+
+
+TOO_LONG = {"constraint": "max_text_length"}
+
+
+def too_long(options: dict | None, text: str) -> bool:
+    """Whether a text holds more characters, each a code point, than the limit of a case."""
+    limit = limit_of(options)
+    return limit is not None and len(text) > limit
 
 
 GRAMMARS: dict[frozenset, Grammar] = {}
@@ -535,7 +560,9 @@ def stripped(unscaled: int, scale: int) -> tuple[int, int]:
 
 def read(target: str, options: dict, text: str):
     """The answer of a typed read: ``("refused", refusal)`` or ``("accepted", value)``."""
-    g = grammar(options)
+    if too_long(options, text):
+        return "refused", TOO_LONG
+    g, limit = grammar(options), limit_of(options)
     refused = g.judge("number", text)
     if refused:
         return "refused", refused
@@ -579,6 +606,8 @@ def read(target: str, options: dict, text: str):
                 return "refused", {"reason": "RANGE", "index": 0}
             value = unscaled * 10**-scale
         else:
+            if limit is not None and len(str(abs(unscaled))) - scale > limit:
+                return "refused", TOO_LONG
             if -scale > INT_MAX:
                 broken = constraint_far(options, unscaled, scale)
                 if broken:
@@ -608,7 +637,18 @@ def constraint_far(options: dict, unscaled: int, scale: int) -> str | None:
     return None
 
 
+def limited(fmt: str, options: dict, text: str) -> bool:
+    """Whether a case is refused for the length limit, of its text or of the integer it builds."""
+    if fmt in TARGETS:
+        return read(fmt, options, text) == ("refused", TOO_LONG)
+    return fmt != "scan" and too_long(options, text)
+
+
 # The cases.
+
+# The one family whose cases the limit refuses. A case of any other that the limit would refuse
+# states that there is none.
+LIMIT_FAMILY = "choice-length-limit"
 
 
 class Writer:
@@ -636,6 +676,8 @@ class Writer:
 
     def case(self, cases, family, group, fmt, text, options=None) -> dict:
         options = {k: v for k, v in (options or {}).items() if v is not False}
+        if family != LIMIT_FAMILY and limited(fmt, options, text):
+            options["max_text_length"] = lc.UNLIMITED
         case = {"id": self.next_id(family, group), "format": fmt}
         if options:
             case["options"] = options
@@ -644,6 +686,8 @@ class Writer:
         if fmt in TARGETS:
             verdict, answer = read(fmt, options, text)
             case[verdict] = answer
+        elif fmt != "scan" and too_long(options, text):
+            case["refused"] = TOO_LONG
         elif fmt == "binary32":
             refused = g.judge("binary32", text)
             if refused:
@@ -697,6 +741,7 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     module_tables(w)
     sampled(w)
     choice_binary32(w)
+    choice_length_limit(w)
     disputed = [lc.Family(name, f"The cases of {name} on which a port and the suite differ.", cases)
                 for name, cases in w.disputed.items()]  # fmt: skip
     return w.families, disputed
@@ -925,6 +970,9 @@ def choice_reads(w: Writer) -> None:
     integral = {"allow_integral_decimals": True}
     for text in ["99999999999999999999.5", "-99999999999999999999.5", "99999999999999999999.0"]:
         w.case(cases, "choice-reads", "int64.past-range", "int64", text, integral)
+    for text in ["1e18446744073709551617", "-1e18446744073709551617", "10e-18446744073709551617",
+                 "1e-18446744073709551615"]:  # fmt: skip
+        w.case(cases, "choice-reads", "int64.exponent-past-64-bits", "int64", text, integral)
 
 
 CONSTRAINT_OPTIONS = [{"min": "0"}, {"exclusive_min": "0"}, {"max": "10"}, {"exclusive_max": "10"},
@@ -934,6 +982,19 @@ CONSTRAINT_OPTIONS = [{"min": "0"}, {"exclusive_min": "0"}, {"max": "10"}, {"exc
 CONSTRAINT_TEXTS = ["0", "-0.0", "1", "-1", "10", "10.00001", "0.1", "0.2", "0.3",
                     "0.30000000000000004", "1.5", "7.5", "6", "1e-400", "1e21", ".nan", "-.inf",
                     "0x10"]  # fmt: skip
+
+
+# An infinity under a bound on its own side and on the other, the bounds within the doubles and past
+# them, where a bound rounded to a binary64 is an infinity itself.
+INFINITY_BOUNDS = [
+    (".inf", {"min": "1e300"}), (".inf", {"min": "1e400"}), (".inf", {"exclusive_min": "1e400"}),
+    ("-.inf", {"max": "-1e300"}), ("-.inf", {"max": "-1e400"}),
+    ("-.inf", {"exclusive_max": "-1e400"}),
+    (".inf", {"max": "1e300"}), (".inf", {"max": "1e400"}), (".inf", {"exclusive_max": "1e400"}),
+    ("-.inf", {"min": "-1e300"}), ("-.inf", {"min": "-1e400"}),
+    ("-.inf", {"exclusive_min": "-1e400"}),
+    (".nan", {"min": "1e400"}), (".nan", {"max": "-1e400"}),
+]  # fmt: skip
 
 
 def choice_constraints(w: Writer) -> None:
@@ -977,6 +1038,9 @@ def choice_constraints(w: Writer) -> None:
                          ({"max": "10"}, "-1e2147483648")]:  # fmt: skip
         options = {"allow_integral_decimals": True, **bounds}
         w.case(cases, "choice-constraints", "integer.past-zeros", "integer", text, options)
+    for text, bounds in INFINITY_BOUNDS:
+        options = {"allow_special_values": True, **bounds}
+        w.case(cases, "choice-constraints", "binary64.infinities", "binary64", text, options)
 
 
 def choice_binary64_text(w: Writer) -> None:
@@ -1067,6 +1131,21 @@ def choice_binary32(w: Writer) -> None:
             w.case(cases, "choice-binary32", group, "binary32", text, options)
     for text in [".inf", "-.inf", "+.infinity", "0x1_0p-1_0", "1_000.5", "0b1", "0xFFFFFF1", "0o7"]:
         w.case(cases, "choice-binary32", "all-on", "binary32", text, ALL_ON)
+    for text in BASED_BINARY32_TEXTS:
+        options = {"allow_radix_prefixes": True}
+        w.case(cases, "choice-binary32", "based", "binary32", text, options)
+
+
+# Based integers of 25 significant bits and more: at, beside and either side of the point halfway
+# between two binary32 values, within 64 bits and past them, and at the overflow threshold.
+BASED_BINARY32_TEXTS = [
+    "0x1000001000000001", "-0x1000001000000001", "0x1000001000000000", "0x1000000fffffffff",
+    "0x10000010000000000000001", "0x10000010000000000000000", "0x1000000ffffffffffffffff",
+    "0x3000003000000000000000000", "0o40000004000000000000000001",
+    "0b1" + "0" * 23 + "1" + "0" * 60 + "1", "0b1" + "0" * 23 + "1" + "0" * 61,
+    "0xffffff7fffffffffffffffffffffffff", "0xffffff80000000000000000000000000",
+    "-0xffffff80000000000000000000000000", "-0x1F", "-0o17", "-0b1", "-0x0",
+]  # fmt: skip
 
 
 FRAGMENTS = ["-", "+", "0", "1", "9", "00", "12", ".", ".5", "e", "E", "e+", "e-", "_", "x", "0x",
@@ -1123,6 +1202,172 @@ def sampled(w: Writer) -> None:
         if target in ("int64", "integer") and rng.random() < 0.5:
             options["allow_integral_decimals"] = True
         w.case(cases, "sampled", "numerals", target, text, options)
+
+
+def run(count: int, cycle: str = "1234567890") -> str:
+    """``count`` digits, ``cycle`` over and over, the first of them not zero."""
+    return (cycle * (count // len(cycle) + 1))[:count]
+
+
+HEX_CYCLE, OCTAL_CYCLE, BINARY_CYCLE = "123456789abcdefABCDEF0", "12345670", "10"
+INTEGRAL = {"allow_integral_decimals": True}
+RADIX = {"allow_radix_prefixes": True}
+
+
+def fill(n: int, before: str, after: str = "", cycle: str = "1234567890") -> str:
+    """A text of ``n`` characters, digits between ``before`` and ``after``."""
+    return before + run(n - len(before) - len(after), cycle) + after
+
+
+def separated(n: int) -> str:
+    """A signed integer of ``n`` characters, a separator at every place one may stand."""
+    text = "+" + "_".join(run(n // 2))
+    return text + run(n - len(text))
+
+
+def of_length(n: int) -> list[tuple[str, dict, str]]:
+    """Texts of ``n`` characters, 100 or more, of every kind, for each format that reads a text: the
+    format, the options it needs, and the text."""
+    return [
+        ("number", JSON, fill(n, "")),
+        ("number", JSON, fill(n, "-12.")),
+        ("number", JSON, fill(n, "1.", "e+10")),
+        ("number", JSON, "1e-" + "0" * (n - 4) + "5"),
+        ("number", RADIX, fill(n, "-0x", cycle=HEX_CYCLE)),
+        ("number", RADIX, fill(n, "0o", cycle=OCTAL_CYCLE)),
+        ("number", RADIX, fill(n, "0b", cycle=BINARY_CYCLE)),
+        ("number", ALL_ON, separated(n)),
+        ("rational", JSON, fill(n, "-" + run(60) + "/")),
+        ("complex", JSON, fill(n, "-" + run(60) + ".25e-10+", "i")),
+        ("complex", JSON, fill(n, "-", "j")),
+        ("hex-float", JSON, fill(n, "-0x1.", "p-10", HEX_CYCLE)),
+        ("binary32", JSON, fill(n, "-1.")),
+        ("binary32", JSON, fill(n, "0x1.", "p+0", HEX_CYCLE)),
+        ("int64", INTEGRAL, "7." + "0" * (n - 2)),
+        ("int64", JSON, fill(n, "")),
+        ("int64", JSON, fill(n, "1.")),
+        ("integer", JSON, fill(n, "-")),
+        ("integer", RADIX, "0x" + "f" * (n - 2)),
+        ("binary64", JSON, fill(n, "1.")),
+        ("binary64", JSON, fill(n, "", "e999")),
+        ("decimal", JSON, fill(n, "-1.")),
+    ]
+
+
+# Texts read under a short limit with every switch on, at the limit and one past it: every character
+# is counted, the signs, the points, the separators, the prefixes and the letters among them.
+COUNTED = {
+    "number": (4, ["1234", "12345", "1_23", "1_234", "+123", "+1234", "-123", "-1234", "1.23", "1.234",
+                   ".123", ".1234", "1e23", "1e234", "1e+2", "1e-23", "0x1F", "0x1FF", "0o17", "0o177",
+                   "0b10", "0b101", ".inf", ".nan", "-.inf", ".infinity"]),
+    "rational": (4, ["1/23", "1/234", "12/34", "-1/2", "-1/23", "1/2_3"]),
+    "complex": (4, ["1+2i", "1+23i", "-12j", "-123j", "1e2i", "1.5i", "-1.5i"]),
+    "hex-float": (5, ["0x1p1", "0x1p10", "-0x1p1", "0x.8p1", "0x1P+1"]),
+    "binary32": (5, ["1.234", "1.2345", "-1.23", "-1.234", "0x1p1", "0x1p+1", "0xFFF", "0xFFFF"]),
+    "int64": (4, ["1234", "12345", "7.00", "7.000", "1.23", "1.234", "1e18", "1e99", ".inf", "0xff",
+                  "0xfff", "-123", "-1234"]),
+    "integer": (4, ["1234", "12345", "-123", "-1234", "0xff", "0xfff"]),
+    "binary64": (5, ["1.234", "1.2345", "1e300", "1e999", "1e-99", "1e-999", ".nan"]),
+    "decimal": (5, ["1.234", "1.2345", "1e999", "1e-99", "1e-999", ".nan"]),
+}  # fmt: skip
+
+READS = ("number", "rational", "complex", "hex-float", "binary32", *TARGETS)
+SMILE, BOLD_ONE = "\U0001f600", "\U0001d7cf"
+
+# Texts of the default limit's length that no format reads, refused for their form; and of one
+# character more, refused for their length, though nothing in them begins a number.
+MALFORMED = [
+    ("number", "a"), ("number", " "), ("number", "0"), ("number", "-"), ("number", SMILE),
+    ("rational", "/"), ("complex", "i"), ("hex-float", "x"), ("binary64", "a"),
+]  # fmt: skip
+
+# Integral decimals whose value holds as many digits as the default limit, and more.
+INTEGER_VALUES = ["1e127", "1e128", "-1e127", "-1e128", "1e700000000", "12e126", "12e127", "1.5e127",
+                  "1.5e128", "10e126", "10e127", "100e126", "0.001e130", "0.001e131", "0e700000000",
+                  "-0.0e99999999999", "1e18446744073709551617", "-1e18446744073709551617",
+                  "10e-18446744073709551617", "1.5", "1e-128"]  # fmt: skip
+LONG_BOUND = "1" + "0" * 4999
+
+
+def choice_length_limit(w: Writer) -> None:
+    cases = w.family(
+        LIMIT_FAMILY,
+        "Texts at and past the length limit, 128 characters by default, set lower, set higher and"
+        " taken away, refused for their length before their form is read; an integer of more digits"
+        " than it; and a scan, which has none.",
+    )
+
+    def add(group: str, fmt: str, text: str, options: dict) -> None:
+        w.case(cases, LIMIT_FAMILY, group, fmt, text, options)
+
+    n = MAX_TEXT_LENGTH
+    for fmt, options, text in of_length(n):
+        add("default.at", fmt, text, options)
+    for fmt, options, text in of_length(n + 1):
+        add("default.past", fmt, text, options)
+    for fmt, (limit, texts) in COUNTED.items():
+        integral = INTEGRAL if fmt in ("int64", "integer") else {}
+        for text in texts:
+            add("counted", fmt, text, {**ALL_ON, **integral, "max_text_length": limit})
+
+    for fmt in READS:
+        add("malformed-first", fmt, "x" + run(n - 1), JSON)
+        add("malformed-first", fmt, "x" + run(n), JSON)
+        add("malformed-last", fmt, run(n - 1) + "#", JSON)
+        add("malformed-last", fmt, run(n) + "#", JSON)
+        # One character more in UTF-16 units than in code points: at the limit, and then past it.
+        add("supplementary", fmt, run(n - 1) + SMILE, JSON)
+        add("supplementary", fmt, run(n) + SMILE, JSON)
+    for fmt, character in MALFORMED:
+        add("malformed-all", fmt, character * n, JSON)
+        add("malformed-all", fmt, character * (n + 1), JSON)
+    for text in ["a" * 5000, run(n - 1) + ".", run(n) + ".", run(n - 2) + "e+", run(n - 1) + "e+",
+                 run(64) + "x" + run(n - 65), run(64) + "x" + run(n - 64), "0" + run(n - 1),
+                 "0" + run(n)]:  # fmt: skip
+        add("malformed", "number", text, JSON)
+    for text in [run(n - 1) + BOLD_ONE, SMILE + run(n - 1), SMILE + run(n)]:
+        add("supplementary", "number", text, JSON)
+
+    for text in INTEGER_VALUES:
+        add("integer-value", "integer", text, INTEGRAL)
+    for text in ["1e128", "1e700000000"]:
+        add("integer-value", "integer", text, JSON)
+    for text in ["1e3", "1e4", "10e2", "10e3", ".5e4", ".5e5", "-1e3", "-1e4", "0e99", "0xff", "1e-1"]:  # fmt: skip
+        add("integer-value", "integer", text, {**ALL_ON, **INTEGRAL, "max_text_length": 4})
+    for bounds, text in [({"max": "10"}, "1e127"), ({"max": "10"}, "1e128"),
+                         ({"max": "10"}, "1e700000000"), ({"min": "0"}, "-1e127"),
+                         ({"min": "0"}, "-1e128"), ({"multiple_of": "3"}, "1e127"),
+                         ({"multiple_of": "3"}, "1e128"), ({"max": "10"}, "1.5"),
+                         ({"min": LONG_BOUND}, "1e127"), ({"min": LONG_BOUND}, "1e128")]:  # fmt: skip
+        add("integer-bound", "integer", text, {**INTEGRAL, **bounds})
+    for fmt in TARGETS:
+        add("bound", fmt, run(n), {"max": "10"})
+        add("bound", fmt, run(n + 1), {"max": "10"})
+        add("long-bound", fmt, "1", {"min": LONG_BOUND})
+        add("long-bound", fmt, "1", {"exclusive_max": LONG_BOUND})
+    for text in ["1e128", "1e700000000"]:
+        add("exponent-alone", "int64", text, INTEGRAL)
+        for fmt in ("number", "binary32", "binary64", "decimal"):
+            add("exponent-alone", fmt, text, JSON)
+
+    for fmt, options, text in of_length(n + 1):
+        add("higher", fmt, text, {**options, "max_text_length": n + 1})
+    for fmt, options, text in of_length(n + 2):
+        add("higher", fmt, text, {**options, "max_text_length": n + 1})
+    for text in ["1e128", "1e129"]:
+        add("higher", "integer", text, {**INTEGRAL, "max_text_length": n + 1})
+    for fmt, options, text in of_length(n + 1):
+        add("unlimited", fmt, text, {**options, "max_text_length": lc.UNLIMITED})
+    for text in [run(5000), "x" + run(n), run(n) + "x", run(n) + SMILE]:
+        add("unlimited", "number", text, {"max_text_length": lc.UNLIMITED})
+    for text in ["1e128", "-1e1000"]:
+        add("unlimited", "integer", text, {**INTEGRAL, "max_text_length": lc.UNLIMITED})
+
+    for text, options in [(run(n + 1), JSON), (run(5000) + ",", JSON), (run(n + 1) + ".x", JSON),
+                          (run(n + 1) + ".", JSON), ("-" + run(n) + "e+10]", JSON), ("12," + "x" * n, JSON),
+                          ("x" * (n + 1), JSON), ("0x" + run(n, HEX_CYCLE) + ",", RADIX),
+                          ("12345,", {"max_text_length": 2}), ("1.2x", {"max_text_length": 1})]:  # fmt: skip
+        add("scan", "scan", text, options)
 
 
 if __name__ == "__main__":

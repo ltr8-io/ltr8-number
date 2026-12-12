@@ -14,6 +14,11 @@ alike. This repository is the project's hub, and holds what the ports share and 
 the issues, the conformance suite and the versions, for every language. The documentation of the
 ltr8 libraries is published at https://ltr8.io.
 
+A text of more than 128 characters is refused by default, before it is read, and so is a read to an
+integer whose exponent gives it more than 128 digits. The limit is the library's and no standard's,
+and a caller raises it or takes it away: [`docs/surface.md`](docs/surface.md) names the option. It
+bounds a text's length and not its value, which `max` does.
+
 The project is being set up. The library is written and confirmed in Java and TypeScript first,
 and it moves to the ports here once both have confirmed it; nothing is released until then.
 [`docs/surface.md`](docs/surface.md) gives each question and its name in each language, and

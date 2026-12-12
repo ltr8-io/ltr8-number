@@ -26,7 +26,8 @@ INTEGER = r"-?(0|[1-9][0-9]*)"
 DECIMAL = r"-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?"
 BITS = r"[0-9a-f]{16}"
 BITS32 = r"[0-9a-f]{8}"
-SWITCHES = dict.fromkeys(write_cases.SWITCHES, lc.a_bool)
+LIMIT = frozenset({"max_text_length"})
+GRAMMAR = {**dict.fromkeys(write_cases.SWITCHES, lc.a_bool), "max_text_length": lc.a_limit}
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
 SYNTAX = {"CHARACTER": True, "END": True}
 TYPED = {**SYNTAX, "DECIMAL": True, "SPECIAL_VALUE": True, "RANGE": True}
@@ -85,15 +86,23 @@ def an_exponent(v):
 A_DECIMAL = lc.an_object({"unscaled": lc.a_string(INTEGER), "exponent": an_exponent})
 
 
+def formed(name: str, value) -> lc.Format:
+    """A format a grammar reads, refused for its form or its length."""
+    return lc.Format(
+        name, options=GRAMMAR, reasons=SYNTAX, constraints=LIMIT, defaults=LIMIT, value=value
+    )
+
+
 def typed(name: str, value, integral: bool) -> lc.Format:
-    options = {**SWITCHES, **BOUNDS}
+    options = {**GRAMMAR, **BOUNDS}
     if integral:
         options["allow_integral_decimals"] = lc.a_bool
     return lc.Format(
         name,
         options=options,
         reasons=TYPED,
-        constraints=frozenset(BOUNDS),
+        constraints=LIMIT | frozenset(BOUNDS),
+        defaults=LIMIT,
         value=value,
         options_refused=True,
     )
@@ -101,18 +110,15 @@ def typed(name: str, value, integral: bool) -> lc.Format:
 
 SPEC = lc.Spec(
     {
-        "number": lc.Format("number", options=SWITCHES, reasons=SYNTAX, value=a_number_form),
+        "number": formed("number", a_number_form),
+        # A scan is read under a grammar that holds a limit, and is never refused for it.
         "scan": lc.Format(
-            "scan", options=SWITCHES, reasons=SYNTAX, value=lc.an_object({"end": lc.an_int()})
+            "scan", options=GRAMMAR, reasons=SYNTAX, value=lc.an_object({"end": lc.an_int()})
         ),
-        "rational": lc.Format("rational", options=SWITCHES, reasons=SYNTAX, value=A_RATIONAL),
-        "complex": lc.Format("complex", options=SWITCHES, reasons=SYNTAX, value=A_COMPLEX),
-        "hex-float": lc.Format(
-            "hex-float", options=SWITCHES, reasons=SYNTAX, value=lc.a_string(BITS)
-        ),
-        "binary32": lc.Format(
-            "binary32", options=SWITCHES, reasons=SYNTAX, value=lc.a_string(BITS32)
-        ),
+        "rational": formed("rational", A_RATIONAL),
+        "complex": formed("complex", A_COMPLEX),
+        "hex-float": formed("hex-float", lc.a_string(BITS)),
+        "binary32": formed("binary32", lc.a_string(BITS32)),
         "int64": typed("int64", lc.a_string(INTEGER), True),
         "integer": typed("integer", lc.a_string(INTEGER), True),
         "binary64": typed("binary64", lc.a_string(BITS), False),
