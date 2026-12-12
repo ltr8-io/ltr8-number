@@ -29,6 +29,7 @@ REFUSAL_KEYS = ("reason", "index", "constraint", "options")
 FILE_KEYS = ("family", "about", "cases")
 SUBJECTS = ("input", "octets", "value")
 LARGEST = 2**53 - 1
+UNLIMITED = "unlimited"
 VERSION = 2
 
 NAME = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*")
@@ -216,9 +217,10 @@ class Format:
     value's refusal names none. ``reads`` and ``writes`` say whether a case may hold ``input`` and
     ``value``; ``octets`` whether it may hold ``octets``; ``written`` whether an accepted case holds
     ``written``. ``value`` answers what is wrong with an accepted value or a ``value``, or None.
-    ``constraints`` names the options a value may break, and the rules: those that are no option.
-    ``whether`` says the format answers only whether a text is of it: ``accepted`` is a boolean,
-    and a case refuses nothing but its options.
+    ``constraints`` names the options a value or a text may break, and the rules: those that are no
+    option. ``whether`` says the format answers only whether a text is of it: ``accepted`` is a
+    boolean, and a case refuses nothing but its options. ``defaults`` names the options that hold a
+    default where a case does not set them.
     """
 
     name: str
@@ -232,6 +234,7 @@ class Format:
     value: Callable = lambda v: None
     options_refused: bool = False
     whether: bool = False
+    defaults: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -251,6 +254,20 @@ def an_int(lo: int = 0, hi: int = LARGEST):
         return None if type(v) is int and lo <= v <= hi else f"no integer from {lo} to {hi}"
 
     return check
+
+
+def a_limit(v):
+    """A check of an option that limits a length and has a default: a count, or no limit. A count
+    below 1 builds no parser, and only a case that refuses its options holds one."""
+    if v == UNLIMITED:
+        return None
+    fault = an_int(1)(v)
+    return f"{fault}, nor {UNLIMITED!r}" if fault else None
+
+
+def below_limit(name: str, value, fmt: Format) -> bool:
+    """Whether an option that limits a length and has a default is one that builds no parser."""
+    return fmt.options[name] is a_limit and type(value) is int and value < 1
 
 
 def a_string(pattern: str | None = None):
@@ -373,7 +390,7 @@ def check_case(case, family: str, spec: Spec, faults: list[str], disputed: bool 
             check = fmt.options.get(name)
             if check is None:
                 faults.append(f"{where}: {fmt.name} has no option {name!r}")
-            else:
+            elif not (below_limit(name, value, fmt) and case.get("refused") == {"options": True}):
                 fault = check(value)
                 if fault:
                     faults.append(f"{where}: the option {name} is {fault}")
@@ -479,7 +496,10 @@ def check_refusal(refused, case: dict, fmt: Format, where: str, faults: list[str
         elif broken not in fmt.constraints:
             faults.append(f"{where}: {fmt.name} has no constraint {broken!r}")
         elif broken in fmt.options and broken not in case.get("options", {}):
-            faults.append(f"{where}: the constraint {broken} is no option of it")
+            if broken not in fmt.defaults:
+                faults.append(f"{where}: the constraint {broken} is no option of it")
+        elif case.get("options", {}).get(broken) == UNLIMITED:
+            faults.append(f"{where}: the constraint {broken} is broken, and the case sets no limit")
     elif refused != {"options": True}:
         faults.append(f"{where}: refused holds none of reason, constraint and options")
     elif "input" in case or "octets" in case or "value" in case:

@@ -18,6 +18,10 @@ platform's own is marked so.
 | A grammar made from the five switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` |
 | The five switches | `allowPlusSign`, `allowLeadingPoint`, `allowSeparators`, `allowRadixPrefixes`, `allowSpecialValues` | the same five names, fields of `NumberGrammarOptions` |
 | The grammar of every switch off | `NumberGrammar.JSON` | `JSON_NUMBER_GRAMMAR` |
+| The limit on a text's length, 128 characters unless set, which `integer` holds on its value's digits too | `maxTextLength` | `maxTextLength`, a field of `NumberGrammarOptions` |
+| No limit | `unlimitedTextLength()` of the builder | `maxTextLength: Infinity` |
+
+The names of the limit, `MAX_TEXT_LENGTH` below among them, are settled, and no port has them yet.
 
 ## The formats of a text
 
@@ -28,13 +32,15 @@ platform's own is marked so.
 | `number`: whether | `isValid` | `grammar.isValid` |
 | `rational`: raising, answering nothing, whether | `parseRational`, `tryParseRational`, `isRational` | `grammar.parseRational`, `grammar.tryParseRational`, `grammar.isRational` |
 | `complex`: raising, answering nothing, whether | `parseComplex`, `tryParseComplex`, `isComplex` | `grammar.parseComplex`, `grammar.tryParseComplex`, `grammar.isComplex` |
-| `hex-float`: a raising read | | `grammar.parseHexFloat`, with `hexFloatFormToNumber` |
-| `hex-float`: a read that answers nothing where it refuses | | `grammar.tryParseHexFloat` |
-| `hex-float`: whether | `isHexFloat`; its value is `Double.parseDouble`'s, the JDK's | `grammar.isHexFloat` |
-| `binary32`: a read | | |
+| `hex-float`: a raising read | `parseHexFloat`, the `double` | `grammar.parseHexFloat`, the form, with `hexFloatFormToNumber` |
+| `hex-float`: a read that answers nothing where it refuses | `tryParseHexFloat`, the `double` | `grammar.tryParseHexFloat`, the form |
+| `hex-float`: whether | `isHexFloat` | `grammar.isHexFloat` |
+| `binary32`: a raising read | `parseBinary32`, a `float` | `grammar.parseBinary32`, a `number` |
+| `binary32`: a read that answers nothing where it refuses | | `grammar.tryParseBinary32` |
+| `binary32`: whether | | `grammar.isBinary32` |
 | `scan`: where the number opening a text ends | `scan(text, begin, end)`: the end, or the complement of the index it refuses at | `grammar.scan(text, from)`, `grammar.tryScan` |
 | A read of a range of a larger text | an overload `(text, begin, end)` of every entry point | `scan`'s `from` alone |
-| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to a typed read of a range | |
+| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to `parseHexFloat` or `parseBinary32` of a range | `grammar.refusal`, `grammar.rationalRefusal`, `grammar.complexRefusal`, `grammar.hexFloatRefusal`, `grammar.binary32Refusal`, `grammar.scanRefusal` |
 
 ## The typed reads
 
@@ -48,6 +54,8 @@ platform's own is marked so.
 | `integer` | `parseBigInteger` | `parseBigInt`, `tryParseBigInt` |
 | `binary64` | `parseDouble` | `parseNumber`, `tryParseNumber` |
 | `decimal` | `parseBigDecimal` | `parseDecimal`, `tryParseDecimal` |
+| An integer of -(2^53 - 1) to 2^53 - 1, which the suite has no format for | | `parseSafeInteger`, `tryParseSafeInteger` |
+| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to a typed read of a range | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal` |
 | The judgement of a value by the options | | `parser.violation(value)` |
 
 ## A refusal
@@ -57,8 +65,8 @@ platform's own is marked so.
 | A text refused | `NumberSyntaxException` | `NumberSyntaxError` |
 | Why, and where | `reason()`, `index()` | `reason`, `index` |
 | The reasons | `CHARACTER`, `END`, `DECIMAL`, `SPECIAL_VALUE`, `RANGE` | the same five, as strings |
-| A value the options refuse | `NumberConstraintException` | `NumberConstraintError` |
-| Which option | `constraint()`: the option's name in upper case | `constraint`, the option's name |
+| A value the options refuse, or a text past the length limit | `NumberConstraintException` | `NumberConstraintError` |
+| Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MAX_TEXT_LENGTH` | `constraint`, the same names, as strings |
 
 ## The values
 
