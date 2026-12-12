@@ -628,6 +628,10 @@
 {"id": "choice-constraints.integer.past-zeros.3", "format": "integer", "options": {"allow_integral_decimals": true, "exclusive_max": "1e20", "max_text_length": "unlimited"}, "input": "5e9999999999", "refused": {"constraint": "exclusive_max"}},
 {"id": "choice-constraints.integer.past-zeros.4", "format": "integer", "options": {"allow_integral_decimals": true, "max_text_length": "unlimited", "min": "0"}, "input": "1e2147483648", "refused": {"reason": "RANGE", "index": 0}},
 {"id": "choice-constraints.integer.past-zeros.5", "format": "integer", "options": {"allow_integral_decimals": true, "max": "10", "max_text_length": "unlimited"}, "input": "-1e2147483648", "refused": {"reason": "RANGE", "index": 0}},
+{"id": "choice-constraints.integer.past-zeros.6", "format": "integer", "options": {"allow_integral_decimals": true, "max_text_length": "unlimited", "multiple_of": "3"}, "input": "1e2147483648", "refused": {"constraint": "multiple_of"}},
+{"id": "choice-constraints.integer.past-zeros.7", "format": "integer", "options": {"allow_integral_decimals": true, "max_text_length": "unlimited", "multiple_of": "3"}, "input": "3e2147483648", "refused": {"reason": "RANGE", "index": 0}},
+{"id": "choice-constraints.integer.past-zeros.8", "format": "integer", "options": {"allow_integral_decimals": true, "max": "10", "max_text_length": "unlimited", "multiple_of": "3"}, "input": "1e2147483648", "refused": {"constraint": "max"}},
+{"id": "choice-constraints.integer.past-zeros.9", "format": "integer", "options": {"allow_integral_decimals": true, "max": "10", "max_text_length": "unlimited", "multiple_of": "3"}, "input": "-1e2147483648", "refused": {"constraint": "multiple_of"}},
 {"id": "choice-constraints.binary64.infinities.1", "format": "binary64", "options": {"allow_special_values": true, "min": "1e300"}, "input": ".inf", "accepted": "7ff0000000000000"},
 {"id": "choice-constraints.binary64.infinities.2", "format": "binary64", "options": {"allow_special_values": true, "min": "1e400"}, "input": ".inf", "accepted": "7ff0000000000000"},
 {"id": "choice-constraints.binary64.infinities.3", "format": "binary64", "options": {"allow_special_values": true, "exclusive_min": "1e400"}, "input": ".inf", "accepted": "7ff0000000000000"},
@@ -641,5 +645,14 @@
 {"id": "choice-constraints.binary64.infinities.11", "format": "binary64", "options": {"allow_special_values": true, "min": "-1e400"}, "input": "-.inf", "refused": {"constraint": "min"}},
 {"id": "choice-constraints.binary64.infinities.12", "format": "binary64", "options": {"allow_special_values": true, "exclusive_min": "-1e400"}, "input": "-.inf", "refused": {"constraint": "exclusive_min"}},
 {"id": "choice-constraints.binary64.infinities.13", "format": "binary64", "options": {"allow_special_values": true, "min": "1e400"}, "input": ".nan", "refused": {"constraint": "min"}},
-{"id": "choice-constraints.binary64.infinities.14", "format": "binary64", "options": {"allow_special_values": true, "max": "-1e400"}, "input": ".nan", "refused": {"constraint": "max"}}
+{"id": "choice-constraints.binary64.infinities.14", "format": "binary64", "options": {"allow_special_values": true, "max": "-1e400"}, "input": ".nan", "refused": {"constraint": "max"}},
+{"id": "choice-constraints.int64.range-first.1", "format": "int64", "options": {"allow_integral_decimals": true, "max": "10"}, "input": "1e19", "refused": {"reason": "RANGE", "index": 0}},
+{"id": "choice-constraints.int64.range-first.2", "format": "int64", "options": {"allow_integral_decimals": true, "min": "0"}, "input": "-1e19", "refused": {"reason": "RANGE", "index": 0}},
+{"id": "choice-constraints.int64.range-first.3", "format": "int64", "options": {"allow_integral_decimals": true, "multiple_of": "3"}, "input": "1e19", "refused": {"reason": "RANGE", "index": 0}},
+{"id": "choice-constraints.binary64.range-first.1", "format": "binary64", "options": {"max": "10"}, "input": "1e999", "refused": {"reason": "RANGE", "index": 0}},
+{"id": "choice-constraints.binary64.range-first.2", "format": "binary64", "options": {"min": "0"}, "input": "-1e999", "refused": {"reason": "RANGE", "index": 0}},
+{"id": "choice-constraints.binary64.range-first.3", "format": "binary64", "options": {"multiple_of": "3"}, "input": "1e999", "refused": {"reason": "RANGE", "index": 0}},
+{"id": "choice-constraints.decimal.range-first.1", "format": "decimal", "options": {"max": "10"}, "input": "1e2147483649", "refused": {"reason": "RANGE", "index": 0}},
+{"id": "choice-constraints.decimal.range-first.2", "format": "decimal", "options": {"min": "0"}, "input": "-1e2147483649", "refused": {"reason": "RANGE", "index": 0}},
+{"id": "choice-constraints.decimal.range-first.3", "format": "decimal", "options": {"multiple_of": "3"}, "input": "1e2147483649", "refused": {"reason": "RANGE", "index": 0}}
 ]}

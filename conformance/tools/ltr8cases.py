@@ -257,8 +257,8 @@ def an_int(lo: int = 0, hi: int = LARGEST):
 
 
 def a_limit(v):
-    """A check of an option that is a limit with a default: a count, or no limit. A count below 1
-    builds no parser, and only a case that refuses its options holds one."""
+    """A check of an option that limits a length and has a default: a count, or no limit. A count
+    below 1 builds no parser, and only a case that refuses its options holds one."""
     if v == UNLIMITED:
         return None
     fault = an_int(1)(v)
@@ -266,7 +266,7 @@ def a_limit(v):
 
 
 def below_limit(name: str, value, fmt: Format) -> bool:
-    """Whether an option that is a limit with a default is one that builds no parser."""
+    """Whether an option that limits a length and has a default is one that builds no parser."""
     return fmt.options[name] is a_limit and type(value) is int and value < 1
 
 

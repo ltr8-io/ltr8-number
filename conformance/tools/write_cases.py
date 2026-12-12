@@ -57,7 +57,7 @@ BOUNDS = ("min", "exclusive_min", "max", "exclusive_max", "multiple_of")
 MAX_TEXT_LENGTH = 128  # the default of the option max_text_length
 TARGETS = ("int64", "binary64", "integer", "decimal")
 # The decimal digits every host measured holds in an integer however it is built: JavaScriptCore's,
-# the least, which docs/differences.md gives. No case reads an integer of more.
+# the least, which docs/differences.md gives. No case reads to a value built of an integer of more.
 HELD_DIGITS = 313_592
 PAST_HELD = 10**HELD_DIGITS
 
@@ -238,6 +238,17 @@ def decimal_value(text: str) -> tuple[int, int]:
     return unscaled, len(fraction or "") - exponent
 
 
+def stop_at_host(text: str) -> None:
+    raise SystemExit(f"{text[:40]!r}: a case whose answer is its host's")
+
+
+def held(value: int, text: str) -> int:
+    """An integer a port builds in its host's own type, where every host measured holds it."""
+    if abs(value) >= PAST_HELD:
+        stop_at_host(text)
+    return value
+
+
 def number_form(g: Grammar, text: str) -> dict:
     sign, rest = sign_of(text)
     form: dict = {}
@@ -250,12 +261,12 @@ def number_form(g: Grammar, text: str) -> dict:
     radix = radix_of(rest, g)
     if radix != 10:
         form.update(kind="based-integer", radix=radix, digits=rest[2:])
-        value = int(rest[2:].replace("_", ""), radix)
+        value = held(int(rest[2:].replace("_", ""), radix), text)
         form["value"] = str(-value if sign == "-" else value)
         return form
     if not any(c in rest for c in ".eE"):
         form.update(kind="integer", digits=rest)
-        value = int(rest.replace("_", ""))
+        value = held(int(rest.replace("_", "")), text)
         form["value"] = str(-value if sign == "-" else value)
         return form
     integer, fraction, esign, edigits = float_parts(rest)
@@ -269,7 +280,7 @@ def number_form(g: Grammar, text: str) -> dict:
         if esign:
             form["exponent_sign"] = esign
     unscaled, scale = decimal_value(text)
-    form["unscaled"], form["scale"] = str(unscaled), scale
+    form["unscaled"], form["scale"] = str(held(unscaled, text)), scale
     return form
 
 
@@ -592,6 +603,8 @@ def read(target: str, options: dict, text: str):
             unscaled, scale = decimal_value(text)
             if not INT_MIN <= scale <= INT_MAX:
                 return "refused", {"reason": "RANGE", "index": 0}
+        # A host that cannot hold it answers before any bound is judged.
+        held(unscaled, text)
         broken = constraint(options, lambda: exact(text, g))
         if broken:
             return "refused", {"constraint": broken}
@@ -618,21 +631,19 @@ def read(target: str, options: dict, text: str):
                     return "refused", {"constraint": broken}
                 if -scale > INT_MAX:
                     return "refused", {"reason": "RANGE", "index": 0}
-                raise SystemExit(f"{text[:40]!r}: an integer whose answer is its host's")
+                stop_at_host(text)
             value = unscaled * 10**-scale
     else:
         value = int(exact(text, g))
     if target == "int64" and not LONG_MIN <= value <= LONG_MAX:
         return "refused", {"reason": "RANGE", "index": 0}
     broken = constraint(options, lambda: Fraction(value))
-    if not broken and abs(value) >= PAST_HELD:
-        raise SystemExit(f"{text[:40]!r}: an integer whose answer is its host's")
-    return ("refused", {"constraint": broken}) if broken else ("accepted", str(value))
+    return ("refused", {"constraint": broken}) if broken else ("accepted", str(held(value, text)))
 
 
 def constraint_far(options: dict, unscaled: int, scale: int) -> str | None:
-    """The bound a value of more digits than can be written out breaks: it is past every bound on
-    its side, and no step is judged where a bound breaks first."""
+    """The bound or step a value of more digits than can be written out breaks: it is past every
+    bound on its side, and a step is judged on its digits and its exponent."""
     big = Fraction(10) ** 40 * (1 if unscaled > 0 else -1)
     if any(abs(Fraction(Decimal(options[b]))) >= 10**39 for b in BOUNDS if b in options):
         raise ValueError("a bound too near the value stood in for")
@@ -642,6 +653,12 @@ def constraint_far(options: dict, unscaled: int, scale: int) -> str | None:
         return lo
     if hi and big > 0:
         return hi
+    if "multiple_of" in options:
+        # The value over the step, num / den, is whole where den divides unscaled x num x 10^-scale.
+        over = 1 / Fraction(Decimal(options["multiple_of"]))
+        den = over.denominator
+        if unscaled * over.numerator * pow(10, -scale, den) % den:
+            return "multiple_of"
     return None
 
 
@@ -1005,6 +1022,10 @@ INFINITY_BOUNDS = [
 ]  # fmt: skip
 
 
+# A value past the type of each read that has a range of its own in every port.
+RANGE_FIRST = {"int64": "1e19", "binary64": "1e999", "decimal": "1e2147483649"}
+
+
 def choice_constraints(w: Writer) -> None:
     cases = w.family(
         "choice-constraints",
@@ -1043,12 +1064,22 @@ def choice_constraints(w: Writer) -> None:
             w.case(cases, "choice-constraints", f"{target}.coherent", target, "1", bounds)
     for bounds, text in [({"max": "10"}, "1e2147483648"), ({"min": "0"}, "-1e2147483648"),
                          ({"exclusive_max": "1e20"}, "5e9999999999"), ({"min": "0"}, "1e2147483648"),
-                         ({"max": "10"}, "-1e2147483648")]:  # fmt: skip
+                         ({"max": "10"}, "-1e2147483648"), ({"multiple_of": "3"}, "1e2147483648"),
+                         ({"multiple_of": "3"}, "3e2147483648"),
+                         ({"max": "10", "multiple_of": "3"}, "1e2147483648"),
+                         ({"max": "10", "multiple_of": "3"}, "-1e2147483648")]:  # fmt: skip
         options = {"allow_integral_decimals": True, **bounds}
         w.case(cases, "choice-constraints", "integer.past-zeros", "integer", text, options)
     for text, bounds in INFINITY_BOUNDS:
         options = {"allow_special_values": True, **bounds}
         w.case(cases, "choice-constraints", "binary64.infinities", "binary64", text, options)
+    # A value past its type is refused for that, whatever bound or step it breaks too.
+    for target, past in RANGE_FIRST.items():
+        options = {"allow_integral_decimals": True} if target == "int64" else {}
+        for bounds, text in [({"max": "10"}, past), ({"min": "0"}, "-" + past),
+                             ({"multiple_of": "3"}, past)]:  # fmt: skip
+            group = f"{target}.range-first"
+            w.case(cases, "choice-constraints", group, target, text, {**options, **bounds})
 
 
 def choice_binary64_text(w: Writer) -> None:
@@ -1379,12 +1410,23 @@ def choice_length_limit(w: Writer) -> None:
         add("higher", fmt, text, {**options, "max_text_length": 1000})
     for text in ["1e999", "1e1000"]:
         add("higher", "integer", text, {**INTEGRAL, "max_text_length": 1000})
+    # One text of each format at higher limits still, the last far above it.
+    for limit, length in [(5000, 5000), (5000, 5001), (INT_MAX, 5001)]:
+        for fmt in READS:
+            options, text = next((o, t) for f, o, t in of_length(length) if f == fmt)
+            add("higher", fmt, text, {**options, "max_text_length": limit})
+    for limit, text in [(5000, "1e4999"), (5000, "1e5000"), (INT_MAX, "1e5000")]:
+        add("higher", "integer", text, {**INTEGRAL, "max_text_length": limit})
     for fmt, options, text in of_length(n + 1):
         add("unlimited", fmt, text, {**options, "max_text_length": lc.UNLIMITED})
     for text in [run(5000), "x" + run(n), run(n) + "x", run(n) + SMILE]:
         add("unlimited", "number", text, {"max_text_length": lc.UNLIMITED})
-    for text in ["1e128", "-1e1000"]:
+    for text in ["1e128", "-1e1000", "1e4999", "-123e4997", run(5000)]:
         add("unlimited", "integer", text, {**INTEGRAL, "max_text_length": lc.UNLIMITED})
+    for fmt in ("integer", "decimal"):
+        text = fill(4000, "-0x", cycle=HEX_CYCLE)
+        add("unlimited", fmt, text, {**RADIX, "max_text_length": lc.UNLIMITED})
+    add("unlimited", "decimal", fill(5000, "1."), {"max_text_length": lc.UNLIMITED})
 
     for text, options in [(run(n + 1), JSON), (run(5000) + ",", JSON), (run(n + 1) + ".x", JSON),
                           (run(n + 1) + ".", JSON), ("-" + run(n) + "e+10]", JSON), ("12," + "x" * n, JSON),

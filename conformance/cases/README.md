@@ -79,14 +79,16 @@ A case is a JSON object with these keys, in this order:
   reads a text to a value, writes a value as text, or both.
 - `options`: absent, or an object of the options the question is asked under, each named and
   valued as this README's table of options says for the format. An option the object does not
-  name is unset, and one this README gives a default then holds it. An option that is a limit and
-  has a default also takes the string `unlimited`, which sets no limit. Such a limit is 1 or more:
-  no parser is made with one of 0 or below, and a case that holds one refuses the options. Which
-  reads the question is asked of follows from the object (Judging a case). An option whose value is
-  a list is the set the list holds, never a way of saying the option is unset. A list this README
-  says admits what it holds admits nothing when it is empty, so no parser is made with it and the
-  case refuses the options; a list that excludes what it holds excludes nothing when it is empty,
-  and the parser is made as the options are written.
+  name is unset, and one this README gives a default then holds it. An option that limits a length,
+  of the text or of what it reads to, and that has a default, also takes the string `unlimited`,
+  which sets no limit. Such a limit is 1 or more: no parser is made with one of 0 or below, and a
+  case that holds one refuses the options. An option that limits anything else takes what this
+  README's table says and no `unlimited`. Which reads the question is asked of follows from the
+  object (Judging a case). An option whose value is a list is the set the list holds, never a way
+  of saying the option is unset. A list this README says admits what it holds admits nothing when
+  it is empty, so no parser is made with it and the case refuses the options; a list that excludes
+  what it holds excludes nothing when it is empty, and the parser is made as the options are
+  written.
 - At most one of:
   - `input`: a text value (below), read by the format.
   - `octets`: a string of lower-case base16 digits, the octets read by a format this README says
@@ -156,8 +158,11 @@ outside the text, or inside a character, fails the case: the reader never reads 
 
 A length a format judges a text by, a whole number of quanta or a maximum, counts code points too,
 unless this README says otherwise for the format, and so does one an option states of the text. Most
-texts are ASCII, where every unit agrees. A length an option states of the value is another: it
-counts the value's own unit, which this README names for the option, and not the text's.
+texts are ASCII, where every unit agrees. Where a case holds `octets`, which are no text's UTF-8, a
+length of the text counts the octets, unless this README says otherwise; a case's `input` is counted
+in code points by every read, one of its UTF-8 octets among them. A length an option states of the
+value is another: it counts the value's own unit, which this README names for the option, and not
+the text's.
 
 ## Judging a case
 
@@ -189,9 +194,11 @@ case:
   alone.
 - **Refused, with a constraint.** The raising read raises the port's constraint refusal, naming
   the case's option or rule, and the refusal answered without raising names the same. So does the
-  judgement, by the case's options, of the value read under no bound and no limit, a limit that has
-  a default being taken away and not left out. Where the constraint is on the text, no value is
-  judged, and the judgement is not asked. Every other read refuses.
+  judgement, by the case's options, of the value that the text reads to with every option taken
+  away that names a constraint of the format; a limit on a length that has a default is taken away
+  by `unlimited`, and not by leaving it out. The judgement is not asked where the constraint is on
+  the text, since no value is judged, nor where no read of the port gives the value, as where each
+  holds the rule that is broken. Every other read refuses.
 - **Refused, the options.** Making the parser with the case's options is refused. This is a
   verdict alone: a case never states why options admit nothing, and the names a port gives to why
   are its own, in its language's idiom.
@@ -435,13 +442,19 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   So by default `1e127` is read, `1e128` and `1e700000000` are refused for it whatever the bounds,
   and `0e700000000` is 0. A based integer is judged by its text alone, as every text is by the other
   typed reads: `1e128` is `RANGE` to `int64`, and `binary64` and `decimal` read it.
-- What an `integer` holds, where `max_text_length` admits it, is its host's, as the value is its
-  host's type. A value the host's integer cannot hold is `RANGE`, at 0, whether its exponent, its
-  digits or its prefix makes it so long. It is judged from the digits and the exponent before
-  anything is built, and is never the host's own error. A decimal that needs more than 2^31 - 1
-  zeros after its significant digits is `RANGE` in every port, whatever its host holds; below that,
-  each port refuses where its host stops (Allowed differences). A bound the value breaks, judged on
-  its digits and its exponent, is named before either, and `RANGE` only where no bound breaks.
+- What a value built of the host's integers holds, where `max_text_length` admits it, is its host's:
+  an `integer`, a `decimal`'s `unscaled`, and the `value` or the `unscaled` of a `number` where a
+  port builds it as it reads. One longer than the host can build is refused as `RANGE`, at 0,
+  whether its exponent, its digits or its prefix makes it so long. It is judged from the digits and
+  the exponent before anything is built, and is never the host's own error. Each port refuses where
+  its host stops (Allowed differences). A port that holds a `number`'s digits as written, and builds
+  nothing, reads one of any length. The value of every other read is built of no such integer, and
+  its answer is the same in every port, however long the text.
+- An `integer` that needs more than 2^31 - 1 zeros after its significant digits is `RANGE` in every
+  port, whatever its host holds.
+- `RANGE` is judged before the bounds and the step, but for that of `integer`: a bound or a step
+  the value breaks, judged on its digits and its exponent, is named before it. So a `decimal` its
+  host cannot build is `RANGE` whatever the bounds.
 - `binary64` rounds to nearest, ties to even, as IEEE 754 does; a value that rounds to an infinity
   is `RANGE`, a special value reads as what it says, and `-0` reads as negative zero. A based
   integer rounds the same way, and a decimal of any number of digits is rounded once from its
@@ -495,11 +508,13 @@ A port whose entry in [`../../docs/differences.md`](../../docs/differences.md) s
 binary32 twice is held, on a `binary32` case that accepts a text, to the binary32 nearest the
 binary64 nearest the text's exact value, and on every other case as stated.
 
-A port's `integer` is `RANGE` where its host's integer stops, and the same file says where each host
-does. No case needs a rule for it. The suite states none whose answer turns on a value of more
-digits than every host measured holds and of no more than 2^31 - 1 zeros: an `integer` of more than
-313,592 digits is in the suite only where it is past those zeros, or where what refuses it is not
-its host's: the limit, a bound, or `DECIMAL`. `../tools/write_cases.py` stops at any other.
+An `integer`, a `decimal` and, where a port builds its value as it reads, a `number` are `RANGE`
+where the host's integer stops (Typed reads), and the same file says where each host does. No case
+needs a rule for it, since the suite states none whose answer is the host's. A value whose integer
+has more than 313,592 digits, which is as many as every host measured holds, is in the suite only
+where every port refuses it, and for the same thing: the limit, the form, `DECIMAL`, an `integer`'s
+bound or step, an `integer` past 2^31 - 1 zeros, or a `decimal`'s exponent.
+`../tools/write_cases.py` stops at any other, of any format.
 
 ## The capabilities
 
@@ -514,9 +529,9 @@ its host's: the limit, a bound, or `DECIMAL`. `../tools/write_cases.py` stops at
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal, hexadecimal and based texts read to the nearest binary32, rounded once, those that two roundings get wrong among them | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
-| [`choice-constraints`](choice-constraints.json) | 643 | Bounds and steps on each typed read, their order, an integer past the zeros the library writes out, an infinity under a bound within the doubles and past them, and options that build no parser | the library's options, this README |
+| [`choice-constraints`](choice-constraints.json) | 656 | Bounds and steps on each typed read, their order, an integer past the zeros the library writes out, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
-| [`choice-length-limit`](choice-length-limit.json) | 466 | Texts at the length limit and past it, by default, set lower, set higher and taken away, well formed and malformed; an integer whose exponent takes it past the limit; a scan past it; a limit that builds no grammar | the library's limit, this README |
+| [`choice-length-limit`](choice-length-limit.json) | 502 | Texts at the length limit and past it, by default, set lower, set higher and taken away, well formed and malformed; an integer whose exponent takes it past the limit; a scan past it; a limit that builds no grammar | the library's limit, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-reads`](choice-reads.json) | 571 | Each typed read: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
 | [`choice-special-values`](choice-special-values.json) | 29 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity` |
@@ -528,7 +543,7 @@ its host's: the limit, a bound, or `DECIMAL`. `../tools/write_cases.py` stops at
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 3,606 | | |
+| Total | 3,655 | | |
 
 A case of a family other than `choice-length-limit` that the default limit would refuse states
 `unlimited`.
