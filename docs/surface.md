@@ -77,7 +77,10 @@ platform's own is marked so.
 | The decimal a float form is | `NumberForms.toBigDecimal(form)` | `numberFormToDecimal(form)` |
 | An exact decimal | `java.math.BigDecimal`, the JDK's | `Decimal`: `{ unscaled, exponent }` |
 | An exact fraction | `Rational` | `Rational` |
+| The fraction a `rational`'s form is | | `rationalFormToRational(form)` |
+| Whether two fractions are the same number | `equals`, and `compareTo` for their order | `compareRationals(a, b)`, 0 where they are |
 | An exact complex number | `Complex` | `Complex` |
+| The complex number a `complex`'s form is | | `complexFormToComplex(form)` |
 
 ## A write
 

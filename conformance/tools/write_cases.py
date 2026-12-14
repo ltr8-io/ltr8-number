@@ -1042,6 +1042,20 @@ FAR_BOUNDS = [
 RANGE_FIRST = {"int64": "1e19", "binary64": "1e999", "decimal": "1e2147483649"}
 
 
+NEGATIVE_BASED = [
+    (text, {option: bound})
+    for texts, bounds in [
+        (("-0xF", "-0o17", "-0b1111"),
+         [("min", "-15"), ("min", "-14"), ("exclusive_min", "-16"), ("exclusive_min", "-15"),
+          ("max", "-15"), ("max", "-16"), ("exclusive_max", "-14"), ("exclusive_max", "-15"),
+          ("multiple_of", "5"), ("multiple_of", "4")]),
+        (("-0x0", "-0o0", "-0b0"), [("min", "0"), ("exclusive_max", "0")]),
+    ]
+    for text in texts
+    for option, bound in bounds
+]  # fmt: skip
+
+
 def choice_constraints(w: Writer) -> None:
     cases = w.family(
         "choice-constraints",
@@ -1103,6 +1117,11 @@ def choice_constraints(w: Writer) -> None:
         w.case(cases, "choice-constraints", f"{target}.zero-bound", target, "1", {"min": "0e8192"})
         for bounds in [{"min": "0e8193"}, {"max": "0e-8193"}]:
             w.refused(cases, "choice-constraints", f"{target}.zero-bound", target, bounds)
+    # A based integer is judged with its sign: -15 in each radix, beside it and at it, and a zero.
+    for target in TARGETS:
+        for text, bounds in NEGATIVE_BASED:
+            group, options = f"{target}.negative-based", {"allow_radix_prefixes": True, **bounds}
+            w.case(cases, "choice-constraints", group, target, text, options)
 
 
 def choice_binary64_text(w: Writer) -> None:

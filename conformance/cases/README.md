@@ -361,8 +361,9 @@ binary32     = number / hex-float
 The prefixes `0x`, `0o` and `0b` are lower case; the hexadecimal digits are of either case. A
 separator stands between two digits of one run, never first, last or doubled, and never beside a
 point, a prefix or an exponent's letter. A special value is lower case, and `.nan` takes no sign.
-`rational`, `complex` and `hex-float` are read under the same switches, of which only
-`allow_plus_sign`, `allow_separators` and `allow_leading_point` change them; `hex-float` needs no
+`rational`, `complex` and `hex-float` are read under the same switches. `allow_plus_sign` and
+`allow_separators` change all three, and `allow_leading_point` changes `complex` alone: `0x.8p1` is
+a `hex-float` under no switch, and no `rational` has a point. `hex-float` needs no
 `allow_radix_prefixes`. A hexadecimal float has no suffix: `0x1p0f` and `0x1p0d` are refused.
 
 ### Refusals of the grammar
@@ -422,6 +423,20 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   ten to the power of `exponent`. Both are as written: `1.50` is 150 and -2, `1e3` 1 and 3, an
   integer of any radix 0. A zero's unscaled value is `0`, signed or not.
 
+### Exact fractions and complex numbers
+
+A port may read the form of a `rational` or a `complex` on to its exact value. No case states that
+value, so each port tests these for itself:
+
+- **An exact fraction** is an integer over another, the lower above zero and the sign on the upper,
+  so that `-6/4` is -6 over 4 or -3 over 2, and `-0/5` is a zero of no sign. It is the number and
+  not the text: a port finds `6/4` and `3/2` equal. Whether it holds the two as written or in lowest
+  terms is the port's. The form holds them as written in every port.
+- **An exact complex number** is two decimals, each as `decimal` reads its part, and 0 for a real
+  part not written. Where either part is past `decimal`'s range, the whole is refused: no part is
+  rounded, left out or made a zero. A port that answers with the refusal of a text gives `RANGE` at
+  0, as `decimal` does, and one that answers with its host's refusal of a number gives that.
+
 ### Typed reads
 
 `int64`, `integer`, `binary64` and `decimal` first read the text as `number`, and refuse it as
@@ -444,6 +459,9 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   the bounds, and `0e700000000` is 0. A based integer is judged by its text alone, as every text is
   by the other typed reads: `1e128` is `RANGE` to `int64`, and `binary64` and `decimal` read it. No
   `integer` is `RANGE`.
+- `max_length` so names two limits of an `integer`: the octets of its text, and the digits of its
+  value. A port's message is its own, and is true of the one broken: `1e128` is five octets, so it
+  does not say that the text is too long.
 - `RANGE` is judged before the bounds and the step.
 - `binary64` rounds to nearest, ties to even, as IEEE 754 does; a value that rounds to an infinity
   is `RANGE`, a special value reads as what it says, and `-0` reads as negative zero. A based
@@ -484,6 +502,10 @@ A grammar is not built, and the case is `{"options": true}`, where `min_length` 
 for `scan` as for the rest. A `min_length` of 0 admits every length. One that is no integer builds
 none either, which no case can state and each port tests for itself.
 
+A port whose type for a length holds no negative cannot be given one, and that is its refusal: its
+reader passes the 22 cases of a `min_length` or a `max_length` below zero, as cases run and not
+skipped, and asserts their number.
+
 A bound or a step has at most 1,024 digits, those of its unscaled value as `decimal` reads it, and
 the power of ten beside them is -8,192 to 8,192: `0.1e8193` is within it.
 
@@ -506,6 +528,13 @@ A port whose entry in [`../../docs/differences.md`](../../docs/differences.md) s
 binary32 twice is held, on a `binary32` case that accepts a text, to the binary32 nearest the
 binary64 nearest the text's exact value, and on every other case as stated.
 
+A port whose entry there says that a `max_length` of 0 is one not set makes a grammar of the default
+from it. Ten cases refuse that option, one a format that takes it and each with no other option. On
+each, such a port is held to this in place of the refusal: the grammar is made, and the format's
+read refuses a text of 129 octets for `max_length` and not one of 128. Of `scan`, which no length
+holds, the grammar is made and no more. The ten are run and not skipped. No port reads a bound of 0
+as one not set.
+
 ## The capabilities
 
 | Capability | Cases | A port lacks it where |
@@ -519,7 +548,7 @@ binary64 nearest the text's exact value, and on every other case as stated.
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal, hexadecimal and based texts read to the nearest binary32, rounded once, those that two roundings get wrong among them | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
-| [`choice-constraints`](choice-constraints.json) | 866 | Bounds and steps on each typed read, their order, a bound at and past the greatest size it may have, an exponent far past every bound, a zero under a step of a higher power of ten, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
+| [`choice-constraints`](choice-constraints.json) | 1,010 | Bounds and steps on each typed read, their order, a bound at and past the greatest size it may have, an exponent far past every bound, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
 | [`choice-length-limit`](choice-length-limit.json) | 810 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, whose length is their octets; an integer whose exponent takes it past the limit; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
@@ -533,7 +562,7 @@ binary64 nearest the text's exact value, and on every other case as stated.
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 4,173 | | |
+| Total | 4,317 | | |
 
 A case of a family other than `choice-length-limit` that the default limit would refuse states a
 `max_length` of 1,024, unless that would refuse it too.
