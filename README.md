@@ -20,17 +20,28 @@ for where a number ends has no limit. The limit is the library's and no standard
 it, to 1,024 at most: [`docs/surface.md`](docs/surface.md) names the option. A longer text takes a
 parser of one's own. The limit bounds a text's length and not its value, which `max` does.
 
-The project is being set up. The library is written and confirmed in Java and TypeScript first,
-and it moves to the ports here once both have confirmed it; nothing is released until then.
-[`docs/surface.md`](docs/surface.md) gives each question and its name in each language, and
-[`docs/differences.md`](docs/differences.md) where the ports differ on purpose.
+The library reads to a binary64 and to a binary32, and to no other format of IEEE 754. A binary128
+and a binary256, `float128` and `float256`, are not supported. That is a decision on what the
+library is for. Both are rare in data interchange, and call for handling of the caller's own. None
+of the languages that the library is written in, or is next to be, has a stable built-in type for
+either: Java, TypeScript, Rust, Go and Python.
+
+In place of them, the form of a number holds its text whole, whatever its exponent. Its exact
+decimal does not cover the range: it has at most 1,024 digits written out, where a binary128 goes to
+about 1.19e4932.
+
+The project is being set up. The library is written in Java, TypeScript, Rust and Go, and nothing is
+released. [`docs/surface.md`](docs/surface.md) gives each question and its name in each language,
+and [`docs/differences.md`](docs/differences.md) where the ports differ on purpose.
 
 ## The ports
 
-| Port       | Repository                                                                  | Package               | Released | Minimum runtime               |
-| ---------- | --------------------------------------------------------------------------- | --------------------- | -------- | ----------------------------- |
-| Java       | [ltr8-number-java](https://github.com/ltr8-io/ltr8-number-java)             | `io.ltr8:ltr8-number` | nothing  | Java 21                       |
-| TypeScript | [ltr8-number-typescript](https://github.com/ltr8-io/ltr8-number-typescript) | `@ltr8/number`        | nothing  | Node 24, or a current browser |
+| Port       | Repository                                                                  | Package                             | Released | Minimum runtime               |
+| ---------- | --------------------------------------------------------------------------- | ----------------------------------- | -------- | ----------------------------- |
+| Java       | [ltr8-number-java](https://github.com/ltr8-io/ltr8-number-java)             | `io.ltr8:ltr8-number`               | nothing  | Java 21                       |
+| TypeScript | [ltr8-number-typescript](https://github.com/ltr8-io/ltr8-number-typescript) | `@ltr8/number`                      | nothing  | Node 24, or a current browser |
+| Rust       | [ltr8-number-rust](https://github.com/ltr8-io/ltr8-number-rust)             | `ltr8-number`                       | nothing  | Rust 1.85                     |
+| Go         | [ltr8-number-go](https://github.com/ltr8-io/ltr8-number-go)                 | `github.com/ltr8-io/ltr8-number-go` | nothing  | Go 1.26                       |
 
 This table is the record of what is released, and is changed with each release. Each port's
 README says how to install and use it.

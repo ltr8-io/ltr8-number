@@ -44,7 +44,7 @@ anything that gives its bytes, a `str` or bytes that may be no UTF-8, and an ind
 |---|---|---|---|
 | A parser made from a grammar and options | `NumberParser.builder(grammar)` ... `.build()` | `numberParser(options)` | `NumberParser::builder(grammar)` ... `.build()`; `NumberParser::new(grammar)` of no option |
 | Whether a decimal that is an integer reads as one | `allowIntegralDecimals` | `allowIntegralDecimals` | `allow_integral_decimals` |
-| Whether a text that rounds to an infinity is refused, for the three reads of a float | `refuseOverflow` | `refuseOverflow` | `refuse_overflow` |
+| Whether a text that rounds to an infinity is refused, for the four reads of a float | `refuseOverflow` | `refuseOverflow` | `refuse_overflow` |
 | The bounds and the step | `min`, `exclusiveMin`, `max`, `exclusiveMax`, `multipleOf` | the same five names | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each given a `NumberBound`: an integer, a `BigInt` or a `BigDecimal` |
 | Options that make no parser | `IllegalArgumentException` from `build()` | `RangeError` from `numberParser`; `numberOptionViolations(options)` | `BuildError` from `build()` |
 | `int64` | `parseLong` | `parseInt64`, `tryParseInt64` | `parser.parse::<i64>` |
@@ -52,10 +52,17 @@ anything that gives its bytes, a `str` or bytes that may be no UTF-8, and an ind
 | `binary64` | `parseDouble` | `parseNumber`, `tryParseNumber` | `parser.parse::<f64>` |
 | `binary32` | `parseBinary32`, a `float` | `parseBinary32`, `tryParseBinary32`, a `number` | `parser.parse_binary32`, an `f32` |
 | `hex-float` | `parseHexFloat`, a `double` | `parseHexFloat`, `tryParseHexFloat`, a `number` | `parser.parse_hex_float`, an `f64` |
+| `hex-float32` | `parseHexFloat32`, a `float` | `parseHexFloat32`, `tryParseHexFloat32`, a `number` | `parser.parse_hex_float32`, an `f32` |
 | `decimal` | `parseBigDecimal` | `parseDecimal`, `tryParseDecimal` | `parser.parse::<BigDecimal>` |
 | An integer of -(2^53 - 1) to 2^53 - 1, which the suite has no format for | | `parseSafeInteger`, `tryParseSafeInteger` | |
-| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to a typed read of a range | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.binary32Refusal`, `parser.hexFloatRefusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal` | the `Err` of every read |
+| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to a typed read of a range | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.binary32Refusal`, `parser.hexFloatRefusal`, `parser.hexFloat32Refusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal` | the `Err` of every read |
 | The judgement of a value by the options | | `parser.violation(value)` | |
+
+No port reads to a binary128 or a binary256, `float128` and `float256`, and that is a decision on
+what the library is for: [`conformance/cases/README.md`](../conformance/cases/README.md), A float,
+has the reasons. The form of a `number` holds a text past the greatest binary64 whole. `decimal`
+gives its exact value, of 1,024 digits written out at most, which does not cover the range of
+either.
 
 ## A refusal
 

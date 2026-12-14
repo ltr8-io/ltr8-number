@@ -140,6 +140,7 @@ SPEC = lc.Spec(
         "rational": formed("rational", A_RATIONAL),
         "complex": formed("complex", A_COMPLEX),
         "hex-float": typed("hex-float", lc.a_string(BITS), "refuse_overflow", RANGED),
+        "hex-float32": typed("hex-float32", lc.a_string(BITS32), "refuse_overflow", RANGED),
         "binary32": typed("binary32", lc.a_string(BITS32), "refuse_overflow", RANGED),
         "int64": typed("int64", lc.a_string(INTEGER), "allow_integral_decimals"),
         "integer": typed("integer", lc.a_string(INTEGER), "allow_integral_decimals", UNRANGED),
@@ -160,6 +161,7 @@ CODES = {
     "binary64": ("d", "Q", 0x7FF << 52),
     "hex-float": ("d", "Q", 0x7FF << 52),
     "binary32": ("f", "I", 0xFF << 23),
+    "hex-float32": ("f", "I", 0xFF << 23),
 }
 WRITTEN = re.compile(
     r"([+-]?)(?:(\.inf(?:inity)?|\.nan)|(0[xob])([0-9a-f]*)(?:\.([0-9a-f]*))?(?:p([+-]?[0-9]+))?"
@@ -229,6 +231,8 @@ def broken(options: dict, value: str | Fraction, negative: bool) -> str | None:
 def float_fault(case: dict) -> str | None:
     """What is wrong with the answer of a read of a float, once its length and its form are read."""
     code, options = CODES[case["format"]], case.get("options", {})
+    if ("p" in case["input"].lower()) != case["format"].startswith("hex-float"):
+        return "a hexadecimal float read as a number, or a number as one"
     negative, value = written(case["input"])
     special = isinstance(value, str)
     if not special and options.get("refuse_overflow") and is_nearest(code, code[2], value):
