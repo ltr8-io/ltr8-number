@@ -15,23 +15,24 @@ this repository for changes and updates the website from them, so what is on `ma
 website's source. The manager does not edit the website: what the website should say is written
 here.
 
-The project is being set up. The library is written and confirmed in Java and TypeScript first,
-and it moves to the ports here once both have confirmed it; nothing is released until then. The
-conformance suite's stated cases are written, in `conformance/cases/`.
+The project is being set up. The library is written in Java, TypeScript, Rust and Go, and nothing is
+released. The conformance suite's stated cases are written, in `conformance/cases/`, and each port's
+own test asks them. The comparison of ports is not written.
 
-What the library answers is not settled here. It is settled when the library moves, and each
-question joins `docs/surface.md` then. A question of it before that is a proposal, and an issue
-here.
+What the library answers is settled here: `conformance/cases/README.md` states it, and
+`docs/surface.md` names each question in each port. A change to either is an issue here first.
 
 ## The ports
 
 Each is its own repository, a sibling directory of this one, with its own `CLAUDE.md`, build,
 history and release steps. Its issues are here.
 
-| Port       | Directory                   | Repository                       | Package                              |
-| ---------- | --------------------------- | -------------------------------- | ------------------------------------ |
-| Java       | `../ltr8-number-java`       | `ltr8-io/ltr8-number-java`       | `io.ltr8:ltr8-number`, Maven Central |
-| TypeScript | `../ltr8-number-typescript` | `ltr8-io/ltr8-number-typescript` | `@ltr8/number`, npm                  |
+| Port       | Directory                   | Repository                       | Package                                          |
+| ---------- | --------------------------- | -------------------------------- | ------------------------------------------------ |
+| Java       | `../ltr8-number-java`       | `ltr8-io/ltr8-number-java`       | `io.ltr8:ltr8-number`, Maven Central             |
+| TypeScript | `../ltr8-number-typescript` | `ltr8-io/ltr8-number-typescript` | `@ltr8/number`, npm                              |
+| Rust       | `../ltr8-number-rust`       | `ltr8-io/ltr8-number-rust`       | `ltr8-number`, crates.io                         |
+| Go         | `../ltr8-number-go`         | `ltr8-io/ltr8-number-go`         | `github.com/ltr8-io/ltr8-number-go`, a Go module |
 
 A new port's directory is `../ltr8-number-<language>` and its repository
 `ltr8-io/ltr8-number-<language>`.
@@ -55,17 +56,18 @@ A new port's directory is `../ltr8-number-<language>` and its repository
   defines. Two ports that differ are settled by reading the standard, and the reading is quoted
   in the issue. Never by which port is older, or published, or in the majority.
 - **A library's runtime dependencies are of the ltr8 family alone.** A port may depend at runtime
-  on another ltr8 library, and on nothing outside the family.
+  on another ltr8 library, and on nothing outside the family. Rust is the exception: the port there
+  may depend on a crate for a value the language has no type for, and takes `bigdecimal`.
 - **The value's type is the host's, where it has one.** A port uses its language's built-in type
   for a number's value where there is one, an immutable one preferred, and defines no new type
   beside it: it parses strictly itself, answers with the host's type, and adds what the type lacks
   as functions over it. Where the host has no such type, or its type cannot hold the standard's
   value exactly, the port defines its own. The ports agree in their answers, not in their types.
-- **A parser refuses with a typed syntax exception** that carries a stable reason code and an
-  index. The reason and the index are the contract between ports; the message is each port's own.
-  Beside that raising read a port may give the reads the case format's contract names: one that
-  answers nothing where it refuses, an absent value in the port's idiom, and one that answers a
-  boolean.
+- **A parser refuses with a typed syntax exception** that carries a stable reason code and an index,
+  and in a language that raises none, with a typed error it returns. The reason and the index are
+  the contract between ports; the message is each port's own. Beside that read a port may give the
+  reads the case format's contract names: one that answers nothing where it refuses, an absent value
+  in the port's idiom, and one that answers a boolean.
 - **All work goes through a pull request**, here and in every port. Nothing is committed to `main`
   directly, and `main` is protected so that it takes only a pull request whose checks passed.
 - **A pull request of code is assessed by an agent that did not write it.** The assessor is given

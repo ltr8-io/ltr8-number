@@ -52,5 +52,5 @@ marks: [`conformance/cases/README.md`](../conformance/cases/README.md) lists the
 |---|---|
 | Java | none |
 | TypeScript | none |
-| Rust | `lone_surrogates`: its text is UTF-8, which holds none |
+| Rust | `lone_surrogates`: its text is UTF-8 or bytes, and neither holds one |
 | Go | `lone_surrogates`: its text is bytes, and the three that UTF-8 would give a surrogate are no UTF-8 |
