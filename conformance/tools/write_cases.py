@@ -170,7 +170,8 @@ class Grammar:
 
 
 def most_of(options: dict) -> int:
-    """The greatest length of a text, which an integer's digits are held to as well."""
+    """The greatest length of a text, which the digits of an integer and of a decimal are held to as
+    well."""
     return options.get("max_length", MAX_LENGTH)
 
 
@@ -572,6 +573,14 @@ def stripped(unscaled: int, scale: int) -> tuple[int, int]:
     return unscaled, scale
 
 
+def written_digits(unscaled: int, scale: int) -> int:
+    """The digits of a decimal written out with no exponent: its own, the zeros its scale puts after
+    them, or those it puts before them and one before the point. A zero of no fraction has one."""
+    if scale > 0:
+        return max(len(str(abs(unscaled))), scale + 1)
+    return len(str(abs(unscaled))) - scale if unscaled else 1
+
+
 def read(target: str, options: dict, text: str):
     """The answer of a typed read: ``("refused", refusal)`` or ``("accepted", value)``."""
     refused = length_refusal(options, text)
@@ -601,8 +610,13 @@ def read(target: str, options: dict, text: str):
             unscaled, scale = int(exact(text, g)), 0
         else:
             unscaled, scale = decimal_value(text)
-            if not INT_MIN <= scale <= INT_MAX:
-                return "refused", {"reason": "RANGE", "index": 0}
+            digits = written_digits(unscaled, scale)
+            if not re.search("[eE]", text) and digits > len(text):
+                raise SystemExit(f"{text!r}: more digits than characters, with no exponent")
+            if digits > most_of(options):
+                return "refused", TOO_LONG
+            # A zero keeps the places after its point, and no power of ten.
+            scale = scale if unscaled else max(scale, 0)
         broken = constraint(options, lambda: exact(text, g))
         if broken:
             return "refused", {"constraint": broken}
@@ -633,7 +647,7 @@ def read(target: str, options: dict, text: str):
 
 
 def limited(fmt: str, options: dict, text: str) -> bool:
-    """Whether a case is refused for the greatest length, of its text or of the integer it builds."""
+    """Whether a case is refused for the greatest length, of its text or of the value it builds."""
     if fmt in TARGETS:
         return read(fmt, options, text) == ("refused", TOO_LONG)
     return fmt != "scan" and length_refusal(options, text) == TOO_LONG
@@ -1018,8 +1032,8 @@ BOUND_SIZES = ["1" + "0" * (UPPER - 1), "1" + "0" * UPPER, "1e8192", "1e8193", "
                "0.1e8193", "1.0e-8192"]  # fmt: skip
 
 
-# Exponents at the edges of a decimal's, and past a binary64's least, each under every bound and a
-# step; and steps of the most factors of two.
+# Exponents past any decimal of the greatest length, and past a binary64's least, each under every
+# bound and a step; and steps of the most factors of two.
 FAR_TEXTS = {
     "decimal": ["1e2147483648", "-1e2147483648", "1e-2147483647", "-1e-2147483647"],
     "binary64": ["1e-99999999999", "-1e-99999999999"],
@@ -1038,8 +1052,33 @@ FAR_BOUNDS = [
 ]
 
 
-# A value past the type of each read that has a range of its own in every port.
+# A decimal of the greatest length, under each bound and a step, and the step of most factors of two
+# that it is a multiple of, and one more.
+EDGE_TEXTS = [f"{sign}1e{e}" for sign in ("", "-") for e in (UPPER - 1, 1 - UPPER)]
+EDGE_BOUNDS = [
+    ("1e1023", {"max": "1e8192"}), ("1e-1023", {"min": "1e-8192"}),
+    ("1e-1023", {"multiple_of": "1e-8192"}), ("1e1023", {"multiple_of": str(2**1023)}),
+    ("1e1023", {"multiple_of": str(2**1024)}),
+]  # fmt: skip
+
+
+# A value past the type of each read that has a range of its own, and a decimal past the greatest
+# length.
 RANGE_FIRST = {"int64": "1e19", "binary64": "1e999", "decimal": "1e2147483649"}
+
+
+NEGATIVE_BASED = [
+    (text, {option: bound})
+    for texts, bounds in [
+        (("-0xF", "-0o17", "-0b1111"),
+         [("min", "-15"), ("min", "-14"), ("exclusive_min", "-16"), ("exclusive_min", "-15"),
+          ("max", "-15"), ("max", "-16"), ("exclusive_max", "-14"), ("exclusive_max", "-15"),
+          ("multiple_of", "5"), ("multiple_of", "4")]),
+        (("-0x0", "-0o0", "-0b0"), [("min", "0"), ("exclusive_max", "0")]),
+    ]
+    for text in texts
+    for option, bound in bounds
+]  # fmt: skip
 
 
 def choice_constraints(w: Writer) -> None:
@@ -1094,6 +1133,9 @@ def choice_constraints(w: Writer) -> None:
            for t, texts in FAR_TEXTS.items() for text in texts for b in BOUNDS]  # fmt: skip
     for target, text, bounds in far + FAR_BOUNDS:
         w.case(cases, "choice-constraints", f"{target}.far-exponent", target, text, bounds)
+    edge = [(text, {b: "3" if b == "multiple_of" else "10"}) for text in EDGE_TEXTS for b in BOUNDS]
+    for text, bounds in edge + EDGE_BOUNDS:
+        w.case(cases, "choice-constraints", "decimal.edge-exponent", "decimal", text, bounds)
     # A zero is a multiple of a step of any power of ten.
     for target in ("decimal", "binary64"):
         for text, step in [("0", "10"), ("0.0", "3"), ("0", "1e3"), ("0.0", "1e3")]:
@@ -1103,6 +1145,11 @@ def choice_constraints(w: Writer) -> None:
         w.case(cases, "choice-constraints", f"{target}.zero-bound", target, "1", {"min": "0e8192"})
         for bounds in [{"min": "0e8193"}, {"max": "0e-8193"}]:
             w.refused(cases, "choice-constraints", f"{target}.zero-bound", target, bounds)
+    # A based integer is judged with its sign: -15 in each radix, beside it and at it, and a zero.
+    for target in TARGETS:
+        for text, bounds in NEGATIVE_BASED:
+            group, options = f"{target}.negative-based", {"allow_radix_prefixes": True, **bounds}
+            w.case(cases, "choice-constraints", group, target, text, options)
 
 
 def choice_binary64_text(w: Writer) -> None:
@@ -1352,15 +1399,32 @@ INTEGER_VALUES = ["1e127", "1e128", "-1e127", "-1e128", "1e700000000", "12e126",
                   "10e-18446744073709551617", "1.5", "1e-128"]  # fmt: skip
 LONG_BOUND = "1" + "0" * (UPPER - 1)
 
+# Decimals of as many digits as the default limit when written out, and of more: large, small, signed
+# and zero, of one digit and of several, a based integer among them, which is held to its text alone.
+DECIMAL_VALUES = ["1e127", "1e128", "-1e127", "-1e128", "1e-127", "1e-128", "-1e-127", "-1e-128",
+                  "12e126", "12e127", "1.5e127", "1.5e128", "15e-127", "15e-128", "10e126", "10e127",
+                  "10e-127", "10e-128", "0.001e130", "0.001e131", "0.001e-124", "0.001e-125",
+                  "1" * 100 + "e28", "1" * 100 + "e29", "1" * 100 + "e-127", "1" * 100 + "e-128",
+                  "1" * 123 + "e-10", "1.5", "1000e-3",
+                  "0e127", "0e128", "0e-127", "0e-128", "-0e-127", "-0e-128", "0.00", "-0.00", "0.00e1",
+                  "0.00e2", "0.00e3", "0.00e-125", "0.00e-126", "0e3", "-0e3", "0e700000000",
+                  "-0e700000000", "0e-80000000", "1e700000000", "1e-20000000", "1e-80000000",
+                  "-1e-80000000", "1e2147483648", "1e2147483649", "1e18446744073709551617",
+                  "1e-18446744073709551617", "0e18446744073709551617",
+                  "0e-18446744073709551617"]  # fmt: skip
+DECIMAL_SHORT = ["1e4", "1e5", "1e-4", "1e-5", "+1e4", "+1e5", "+1e-4", "+1e-5", ".5e-3", ".5e-4", "0e-4",
+                 "0e-5", "0e9", "1_0e3", "1_0e4", ".0001", "0.001", ".00_1", "12345", "0x1F", "0xFFF",
+                 "-0b11"]  # fmt: skip
+
 
 def choice_length_limit(w: Writer) -> None:
     cases = w.family(
         LIMIT_FAMILY,
         "Texts at and past the length limit, 128 by default, set lower, set higher and to its"
         " upper bound, and at, below and past a least length, refused for their length before their"
-        " form is read; texts beyond ASCII, whose length is their octets; an integer of more"
-        " digits than the limit; a scan, which is held to no length; and options on the length that"
-        " build no grammar.",
+        " form is read; texts beyond ASCII, whose length is their octets; an integer and a"
+        " decimal of more digits than the limit; a scan, which is held to no length; and options"
+        " on the length that build no grammar.",
     )
 
     def add(group: str, fmt: str, text: str, options: dict) -> None:
@@ -1402,6 +1466,24 @@ def choice_length_limit(w: Writer) -> None:
         add("integer-value", "integer", text, JSON)
     for text in ["1e3", "1e4", "10e2", "10e3", ".5e4", ".5e5", "-1e3", "-1e4", "0e99", "0xff", "1e-1"]:  # fmt: skip
         add("integer-value", "integer", text, {**ALL_ON, **INTEGRAL, "max_length": 4})
+    for text in DECIMAL_VALUES:
+        add("decimal-value", "decimal", text, JSON)
+    for text in DECIMAL_SHORT:
+        add("decimal-value", "decimal", text, {**ALL_ON, "max_length": 5})
+    for text in ["0x" + "f" * (n - 2), "-0x" + "f" * (n - 3), "0o" + "7" * (n - 2)]:
+        add("decimal-value", "decimal", text, RADIX)
+    for text in ["1e1023", "1e1024", "-1e1023", "-1e1024", "1e-1023", "1e-1024", "-1e-1023", "-1e-1024",
+                 "0e1024", "0e-1023", "0e-1024", "1e-80000000"]:  # fmt: skip
+        add("decimal-value", "decimal", text, {"max_length": UPPER})
+    add("decimal-value", "decimal", "0x" + "f" * (UPPER - 2), {**RADIX, "max_length": UPPER})
+    # The digits are judged before the bounds.
+    for bounds, text in [({"max": "10"}, "1e127"), ({"max": "10"}, "1e128"), ({"min": "0"}, "-1e127"),
+                         ({"min": "0"}, "-1e128"), ({"min": "0", "max": "100"}, "1e-127"),
+                         ({"min": "0", "max": "100"}, "1e-80000000"), ({"multiple_of": "1"}, "1e-127"),
+                         ({"multiple_of": "1"}, "1e-128"), ({"min": "1"}, "0e-127"),
+                         ({"min": "1"}, "0e-128"), ({"min": "1"}, "0e128"),
+                         ({"multiple_of": "3"}, "0e128")]:  # fmt: skip
+        add("decimal-bound", "decimal", text, bounds)
     for bounds, text in [({"max": "10"}, "1e127"), ({"max": "10"}, "1e128"),
                          ({"max": "10"}, "1e700000000"), ({"min": "0"}, "-1e127"),
                          ({"min": "0"}, "-1e128"), ({"multiple_of": "3"}, "1e127"),
@@ -1419,6 +1501,9 @@ def choice_length_limit(w: Writer) -> None:
     for text in ["1e128", "1e700000000"]:
         add("exponent-alone", "int64", text, INTEGRAL)
         for fmt in ("number", "binary32", "binary64", "decimal"):
+            add("exponent-alone", fmt, text, JSON)
+    for text in ["1e-128", "1e-80000000", "-1e-80000000"]:
+        for fmt in ("number", "binary32", "binary64"):
             add("exponent-alone", fmt, text, JSON)
 
     for fmt, options, text in of_length(n + 1):

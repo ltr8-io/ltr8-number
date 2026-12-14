@@ -11,76 +11,84 @@ range of a larger text, the making of a parser from options, the judgement of a 
 options, why and where a text is refused answered without raising, and a write. A name that is the
 platform's own is marked so.
 
+The Rust has one read for each question, which answers a `Result` and raises nothing. Its text is
+anything that gives its bytes, a `str` or bytes that may be no UTF-8, and an index counts bytes.
+
 ## The grammar
 
-| Question | Java | TypeScript |
-|---|---|---|
-| A grammar made from the five switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` |
-| The five switches | `allowPlusSign`, `allowLeadingPoint`, `allowSeparators`, `allowRadixPrefixes`, `allowSpecialValues` | the same five names, fields of `NumberGrammarOptions` |
-| The grammar of every switch off | `NumberGrammar.JSON` | `JSON_NUMBER_GRAMMAR` |
-| The greatest length of a text, in octets of its UTF-8, 128 unless it is set and 1,024 at most, which `integer` holds on its value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` |
-| The least length of a text, in the same octets | `minLength` | `minLength`, a field of `NumberGrammarOptions` |
+| Question | Java | TypeScript | Rust |
+|---|---|---|---|
+| A grammar made from the five switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` | `NumberGrammar::builder()` ... `.build()` |
+| The five switches | `allowPlusSign`, `allowLeadingPoint`, `allowSeparators`, `allowRadixPrefixes`, `allowSpecialValues` | the same five names, fields of `NumberGrammarOptions` | `allow_plus_sign`, `allow_leading_point`, `allow_separators`, `allow_radix_prefixes`, `allow_special_values` |
+| The grammar of every switch off | `NumberGrammar.JSON` | `JSON_NUMBER_GRAMMAR` | `NumberGrammar::JSON` |
+| The greatest length of a text, in octets of its UTF-8, 128 unless it is set and 1,024 at most, which `integer` and `decimal` hold on their value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` | `max_length` |
+| The least length of a text, in the same octets | `minLength` | `minLength`, a field of `NumberGrammarOptions` | `min_length` |
 
 ## The formats of a text
 
-| Question | Java | TypeScript |
-|---|---|---|
-| `number`: a raising read | `parse` | `grammar.parse` |
-| `number`: a read that answers nothing where it refuses | `tryParse` | `grammar.tryParse` |
-| `number`: whether | `isValid` | `grammar.isValid` |
-| `rational`: raising, answering nothing, whether | `parseRational`, `tryParseRational`, `isRational` | `grammar.parseRational`, `grammar.tryParseRational`, `grammar.isRational` |
-| `complex`: raising, answering nothing, whether | `parseComplex`, `tryParseComplex`, `isComplex` | `grammar.parseComplex`, `grammar.tryParseComplex`, `grammar.isComplex` |
-| `hex-float`: a raising read | `parseHexFloat`, the `double` | `grammar.parseHexFloat`, the form, with `hexFloatFormToNumber` |
-| `hex-float`: a read that answers nothing where it refuses | `tryParseHexFloat`, the `double` | `grammar.tryParseHexFloat`, the form |
-| `hex-float`: whether | `isHexFloat` | `grammar.isHexFloat` |
-| `binary32`: a raising read | `parseBinary32`, a `float` | `grammar.parseBinary32`, a `number` |
-| `binary32`: a read that answers nothing where it refuses | | `grammar.tryParseBinary32` |
-| `binary32`: whether | | `grammar.isBinary32` |
-| `scan`: where the number opening a text ends | `scan(text, begin, end)`: the end, or the complement of the index it refuses at | `grammar.scan(text, from)`, `grammar.tryScan` |
-| A read of a range of a larger text | an overload `(text, begin, end)` of every entry point | `scan`'s `from` alone |
-| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to `parseHexFloat` or `parseBinary32` of a range | `grammar.refusal`, `grammar.rationalRefusal`, `grammar.complexRefusal`, `grammar.hexFloatRefusal`, `grammar.binary32Refusal`, `grammar.scanRefusal` |
+| Question | Java | TypeScript | Rust |
+|---|---|---|---|
+| `number`: a raising read | `parse` | `grammar.parse` | `grammar.parse`, a `Result` |
+| `number`: a read that answers nothing where it refuses | `tryParse` | `grammar.tryParse` | `.ok()` of the `Result`, the language's |
+| `number`: whether | `isValid` | `grammar.isValid` | `.is_ok()` of the `Result`, the language's |
+| `rational`: raising, answering nothing, whether | `parseRational`, `tryParseRational`, `isRational` | `grammar.parseRational`, `grammar.tryParseRational`, `grammar.isRational` | `grammar.parse_rational`, and the language's `.ok()` and `.is_ok()` |
+| `complex`: raising, answering nothing, whether | `parseComplex`, `tryParseComplex`, `isComplex` | `grammar.parseComplex`, `grammar.tryParseComplex`, `grammar.isComplex` | `grammar.parse_complex`, and the same two |
+| `hex-float`: a raising read | `parseHexFloat`, the `double` | `grammar.parseHexFloat`, the form, with `hexFloatFormToNumber` | `grammar.parse_hex_float`, the `f64` |
+| `hex-float`: a read that answers nothing where it refuses | `tryParseHexFloat`, the `double` | `grammar.tryParseHexFloat`, the form | `.ok()`, the language's |
+| `hex-float`: whether | `isHexFloat` | `grammar.isHexFloat` | `.is_ok()`, the language's |
+| `binary32`: a raising read | `parseBinary32`, a `float` | `grammar.parseBinary32`, a `number` | `grammar.parse_binary32`, an `f32` |
+| `binary32`: a read that answers nothing where it refuses | | `grammar.tryParseBinary32` | `.ok()`, the language's |
+| `binary32`: whether | | `grammar.isBinary32` | `.is_ok()`, the language's |
+| `scan`: where the number opening a text ends | `scan(text, begin, end)`: the end, or the complement of the index it refuses at | `grammar.scan(text, from)`, `grammar.tryScan` | `grammar.scan(text)`: the end, in a `Result` |
+| A read of a range of a larger text | an overload `(text, begin, end)` of every entry point | `scan`'s `from` alone | a slice of the text or of its bytes, whose start an index counts from |
+| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to `parseHexFloat` or `parseBinary32` of a range | `grammar.refusal`, `grammar.rationalRefusal`, `grammar.complexRefusal`, `grammar.hexFloatRefusal`, `grammar.binary32Refusal`, `grammar.scanRefusal` | the `Err` of every read |
 
 ## The typed reads
 
-| Question | Java | TypeScript |
-|---|---|---|
-| A parser made from a grammar and options | `NumberParser.builder(grammar)` ... `.build()` | `numberParser(options)` |
-| Whether a decimal that is an integer reads as one | `allowIntegralDecimals` | `allowIntegralDecimals` |
-| The bounds and the step | `min`, `exclusiveMin`, `max`, `exclusiveMax`, `multipleOf` | the same five names |
-| Options that make no parser | `IllegalArgumentException` from `build()` | `RangeError` from `numberParser`; `numberOptionViolations(options)` |
-| `int64` | `parseLong` | `parseInt64`, `tryParseInt64` |
-| `integer` | `parseBigInteger` | `parseBigInt`, `tryParseBigInt` |
-| `binary64` | `parseDouble` | `parseNumber`, `tryParseNumber` |
-| `decimal` | `parseBigDecimal` | `parseDecimal`, `tryParseDecimal` |
-| An integer of -(2^53 - 1) to 2^53 - 1, which the suite has no format for | | `parseSafeInteger`, `tryParseSafeInteger` |
-| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to a typed read of a range | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal` |
-| The judgement of a value by the options | | `parser.violation(value)` |
+| Question | Java | TypeScript | Rust |
+|---|---|---|---|
+| A parser made from a grammar and options | `NumberParser.builder(grammar)` ... `.build()` | `numberParser(options)` | `NumberParser::builder(grammar)` ... `.build()`; `NumberParser::new(grammar)` of no option |
+| Whether a decimal that is an integer reads as one | `allowIntegralDecimals` | `allowIntegralDecimals` | `allow_integral_decimals` |
+| The bounds and the step | `min`, `exclusiveMin`, `max`, `exclusiveMax`, `multipleOf` | the same five names | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each given a `NumberBound`: an integer, a `BigInt` or a `BigDecimal` |
+| Options that make no parser | `IllegalArgumentException` from `build()` | `RangeError` from `numberParser`; `numberOptionViolations(options)` | `BuildError` from `build()` |
+| `int64` | `parseLong` | `parseInt64`, `tryParseInt64` | `parser.parse::<i64>` |
+| `integer` | `parseBigInteger` | `parseBigInt`, `tryParseBigInt` | `parser.parse::<BigInt>` |
+| `binary64` | `parseDouble` | `parseNumber`, `tryParseNumber` | `parser.parse::<f64>` |
+| `decimal` | `parseBigDecimal` | `parseDecimal`, `tryParseDecimal` | `parser.parse::<BigDecimal>` |
+| An integer of -(2^53 - 1) to 2^53 - 1, which the suite has no format for | | `parseSafeInteger`, `tryParseSafeInteger` | |
+| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to a typed read of a range | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal` | the `Err` of every read |
+| The judgement of a value by the options | | `parser.violation(value)` | |
 
 ## A refusal
 
-| Question | Java | TypeScript |
-|---|---|---|
-| A text refused | `NumberSyntaxException` | `NumberSyntaxError` |
-| Why, and where | `reason()`, `index()` | `reason`, `index` |
-| The reasons | `CHARACTER`, `END`, `DECIMAL`, `SPECIAL_VALUE`, `RANGE` | the same five, as strings |
-| A value the options refuse, or a text of a length they refuse | `NumberConstraintException` | `NumberConstraintError` |
-| Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH` | `constraint`, the same names, as strings |
+| Question | Java | TypeScript | Rust |
+|---|---|---|---|
+| A text refused | `NumberSyntaxException` | `NumberSyntaxError` | `NumberError::Syntax` |
+| Why, and where | `reason()`, `index()` | `reason`, `index` | `reason`, `index` |
+| The reasons | `CHARACTER`, `END`, `DECIMAL`, `SPECIAL_VALUE`, `RANGE` | the same five, as strings | `Reason`: `Character`, `End`, `Decimal`, `SpecialValue`, `Range` |
+| A value the options refuse, or a text of a length they refuse | `NumberConstraintException` | `NumberConstraintError` | `NumberError::Constraint` |
+| Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH` | `constraint`, the same names, as strings | `constraint`, a `Constraint`: the option's name in the language's case, `ExclusiveMin`, `MinLength`, `MaxLength` |
+| The length allowed, and what it counted | | | `limit`, a `Limit`: `Bytes` of the text, or `Digits` of an integer |
 
 ## The values
 
-| Question | Java | TypeScript |
-|---|---|---|
-| The form of a `number` | `NumberForm`: `IntegerForm`, `BasedIntegerForm`, `FloatForm`, `SpecialValueForm` | `NumberForm`, the same four, told apart by `kind` |
-| The form of a `rational` | `RationalForm` | `RationalForm` |
-| The form of a `complex` | `ComplexForm` | `ComplexForm` |
-| The integer a form is | `NumberForms.toBigInteger(form)` | `numberFormToBigInt(form)` |
-| The decimal a float form is | `NumberForms.toBigDecimal(form)` | `numberFormToDecimal(form)` |
-| An exact decimal | `java.math.BigDecimal`, the JDK's | `Decimal`: `{ unscaled, exponent }` |
-| An exact fraction | `Rational` | `Rational` |
-| An exact complex number | `Complex` | `Complex` |
+| Question | Java | TypeScript | Rust |
+|---|---|---|---|
+| The form of a `number` | `NumberForm`: `IntegerForm`, `BasedIntegerForm`, `FloatForm`, `SpecialValueForm` | `NumberForm`, the same four, told apart by `kind` | `NumberForm`, of `IntegerForm`, `BasedIntegerForm`, `FloatForm`, `SpecialValueForm` |
+| The form of a `rational` | `RationalForm` | `RationalForm` | `RationalForm` |
+| The form of a `complex` | `ComplexForm` | `ComplexForm` | `ComplexForm` |
+| The integer a form is | `NumberForms.toBigInteger(form)` | `numberFormToBigInt(form)` | `form.to::<BigInt>()` or `form.to::<i64>()`, a `Result` |
+| The decimal a float form is | `NumberForms.toBigDecimal(form)` | `numberFormToDecimal(form)` | `form.to::<BigDecimal>()`, a `Result` |
+| The binary64 a form is | | `numberFormToNumber(form)` | `form.to::<f64>()`, a `Result`; `form.to_f64()` of a `SpecialValueForm`, which always has one |
+| An exact decimal | `java.math.BigDecimal`, the JDK's | `Decimal`: `{ unscaled, exponent }` | `BigDecimal`, the `bigdecimal` crate's, exported with it |
+| An exact fraction | `Rational` | `Rational` | |
+| The fraction a `rational`'s form is | | `rationalFormToRational(form)` | |
+| Whether two fractions are the same number | `equals`, and `compareTo` for their order | `compareRationals(a, b)`, 0 where they are | |
+| An exact complex number | `Complex` | `Complex` | |
+| The complex number a `complex`'s form is | | `complexFormToComplex(form)` | |
 
 ## A write
 
-| Question | Java | TypeScript |
-|---|---|---|
-| `binary64-text`: a binary64 written as a token the grammar reads | `NumberForms.floatToken(value)` | `floatText(value)` |
+| Question | Java | TypeScript | Rust |
+|---|---|---|---|
+| `binary64-text`: a binary64 written as a token the grammar reads | `NumberForms.floatToken(value)` | `floatText(value)` | `float_text(value)` |
