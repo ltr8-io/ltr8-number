@@ -174,26 +174,16 @@ def most_of(options: dict) -> int:
     return options.get("max_length", MAX_LENGTH)
 
 
-def wrong_length(options: dict, count: int) -> str | None:
-    """The first option on the length that a text of ``count`` units breaks."""
-    if count < options.get("min_length", 0):
-        return "min_length"
-    return "max_length" if count > most_of(options) else None
-
-
 TOO_LONG = {"constraint": "max_length"}
 
 
 def length_refusal(options: dict, text: str) -> dict | None:
-    """The refusal of a text for its length, or None. A text's length in any port's unit lies from
-    its code points to its UTF-8 octets, and a case whose refusal turns on the unit stops the
-    writer."""
+    """The refusal of a text for its length, or None: the octets of its UTF-8, a lone surrogate
+    counting three."""
     octets = len(text.encode("utf-8", "surrogatepass"))
-    answers = {wrong_length(options, n) for n in range(len(text), octets + 1)}
-    if len(answers) > 1:
-        raise SystemExit(f"{text[:40]!r}: a case that turns on the unit a length counts")
-    broken = answers.pop()
-    return {"constraint": broken} if broken else None
+    if octets < options.get("min_length", 0):
+        return {"constraint": "min_length"}
+    return TOO_LONG if octets > most_of(options) else None
 
 
 GRAMMARS: dict[frozenset, Grammar] = {}
@@ -1104,6 +1094,11 @@ def choice_constraints(w: Writer) -> None:
            for t, texts in FAR_TEXTS.items() for text in texts for b in BOUNDS]  # fmt: skip
     for target, text, bounds in far + FAR_BOUNDS:
         w.case(cases, "choice-constraints", f"{target}.far-exponent", target, text, bounds)
+    # A zero is a multiple of a step of any power of ten.
+    for target in ("decimal", "binary64"):
+        for text, step in [("0", "10"), ("0.0", "3"), ("0", "1e3"), ("0.0", "1e3")]:
+            group = f"{target}.zero-step"
+            w.case(cases, "choice-constraints", group, target, text, {"multiple_of": step})
     for target in TARGETS:
         w.case(cases, "choice-constraints", f"{target}.zero-bound", target, "1", {"min": "0e8192"})
         for bounds in [{"min": "0e8193"}, {"max": "0e-8193"}]:
@@ -1340,6 +1335,8 @@ COUNTED = {
 
 READS = ("number", "rational", "complex", "hex-float", "binary32", *TARGETS)
 SMILE = "\U0001f600"
+WIDE = ("\u00e9", "\u20ac", SMILE)  # characters of two, three and four octets
+HIGH, LOW = "\ud800", "\udc00"
 
 # Texts of the default limit's length that no format reads, refused for their form; and of one
 # character more, refused for their length, though nothing in them begins a number.
@@ -1361,8 +1358,9 @@ def choice_length_limit(w: Writer) -> None:
         LIMIT_FAMILY,
         "Texts at and past the length limit, 128 by default, set lower, set higher and to its"
         " upper bound, and at, below and past a least length, refused for their length before their"
-        " form is read; an integer of more digits than the limit; a scan, which is held to no"
-        " length; and options on the length that build no grammar.",
+        " form is read; texts beyond ASCII, whose length is their octets; an integer of more"
+        " digits than the limit; a scan, which is held to no length; and options on the length that"
+        " build no grammar.",
     )
 
     def add(group: str, fmt: str, text: str, options: dict) -> None:
@@ -1386,7 +1384,7 @@ def choice_length_limit(w: Writer) -> None:
         add("malformed-first", fmt, "x" + run(n), JSON)
         add("malformed-last", fmt, run(n - 1) + "#", JSON)
         add("malformed-last", fmt, run(n) + "#", JSON)
-        # A text beyond ASCII, past the limit in every unit a port may count.
+        # A text beyond ASCII, past the limit in characters and in octets.
         add("supplementary", fmt, run(n) + SMILE, JSON)
     for fmt, character in MALFORMED:
         if character.isascii():
@@ -1443,6 +1441,7 @@ def choice_length_limit(w: Writer) -> None:
         for limit in limits:
             w.refused(cases, LIMIT_FAMILY, "refused", fmt, {"max_length": limit})
     least(w, cases, add)
+    octets(add)
 
 
 # Texts of five, six and seven characters, each of its format.
@@ -1513,6 +1512,39 @@ def least(w: Writer, cases: list[dict], add: Callable[[str, str, str, dict], Non
             w.refused(cases, LIMIT_FAMILY, "least-refused", fmt, options)
         for options in PAST_UPPER:
             w.refused(cases, LIMIT_FAMILY, "upper-bound-refused", fmt, options)
+
+
+def octets(add: Callable[[str, str, str, dict], None]) -> None:
+    """Texts beyond ASCII, whose length is the octets of their UTF-8 and not their characters. None
+    is of a format, so each is refused for its length or, within the limits, for its form."""
+    n = MAX_LENGTH
+
+    def wide(count: int, character: str) -> str:
+        """As many of ``character`` as ``count`` octets hold, after the digits that make it up."""
+        size = len(character.encode("utf-8"))
+        return run(count % size) + character * (count // size)
+
+    for fmt in READS:
+        for character in WIDE:
+            for count in (n, n + 1):
+                add("octets", fmt, wide(count, character), JSON)
+            for count in (11, 12, 13):
+                add("octets", fmt, wide(count, character), {"min_length": 12, "max_length": 12})
+    for character in WIDE:
+        size = len(character.encode("utf-8"))
+        # One character beyond ASCII, the last.
+        for count in (n, n + 1):
+            add("octets-last", "number", run(count - size) + character, JSON)
+        for count in (UPPER, UPPER + 1):
+            add("octets-upper", "number", wide(count, character), {"max_length": UPPER})
+        for count in (UPPER - 1, UPPER):
+            options = {"min_length": UPPER, "max_length": UPPER}
+            add("octets-upper", "number", wide(count, character), options)
+    # A lone surrogate counts three.
+    for text in [run(n - 3) + HIGH, run(n - 2) + HIGH, run(2) + LOW * 42, LOW * 43]:
+        add("octets-lone", "number", text, JSON)
+    for text in [run(8) + HIGH, run(9) + HIGH, run(10) + HIGH]:
+        add("octets-lone", "number", text, {"min_length": 12, "max_length": 12})
 
 
 if __name__ == "__main__":

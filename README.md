@@ -14,9 +14,9 @@ alike. This repository is the project's hub, and holds what the ports share and 
 the issues, the conformance suite and the versions, for every language. The documentation of the
 ltr8 libraries is published at https://ltr8.io.
 
-A text longer than 128 is refused by default, before it is read, and so is a read to an integer
-whose exponent gives it more than 128 digits. A scan for where a number ends has no limit. The limit
-is the library's and no standard's. A caller raises it, to 1,024 at most:
+A text longer than 128 octets of UTF-8 is refused by default, before it is read, and so is a read to
+an integer whose exponent gives it more than 128 digits. A scan for where a number ends has no
+limit. The limit is the library's and no standard's. A caller raises it, to 1,024 at most:
 [`docs/surface.md`](docs/surface.md) names the option. A longer text takes a parser of one's own.
 The limit bounds a text's length and not its value, which `max` does.
 
