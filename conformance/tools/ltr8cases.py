@@ -25,7 +25,7 @@ from pathlib import Path
 CASE_KEYS = (
     "id", "format", "options", "input", "octets", "value", "refused", "accepted", "written"
 )  # fmt: skip
-REFUSAL_KEYS = ("reason", "index", "constraint", "options")
+REFUSAL_KEYS = ("reason", "index", "value", "constraint", "options")
 FILE_KEYS = ("family", "about", "cases")
 SUBJECTS = ("input", "octets", "value")
 LARGEST = 2**53 - 1
@@ -140,9 +140,8 @@ def marks(case: dict, spec: Spec | None = None) -> list[str]:
     out = []
     if "octets" in case:
         out.append("octets")
-    if any(holds_code_points(case.get(k)) for k in ("options", "input", "value", "accepted")) or (
-        holds_code_points(case.get("written"))
-    ):
+    texts = ("options", "input", "value", "refused", "accepted", "written")
+    if any(holds_code_points(case.get(k)) for k in texts):
         out.append("lone_surrogates")
     refused = case.get("refused")
     if "value" in case and isinstance(refused, dict) and isinstance(refused.get("reason"), str):
@@ -219,7 +218,8 @@ class Format:
     ``constraints`` names the options a value or a text may break, and the rules: those that are no
     option. ``whether`` says the format answers only whether a text is of it: ``accepted`` is a
     boolean, and a case refuses nothing but its options. ``defaults`` names the options that hold a
-    default where a case does not set them.
+    default where a case does not set them. ``refusal_value`` says a refusal with an index carries
+    the text the read made of the input, where that is another text.
     """
 
     name: str
@@ -234,6 +234,7 @@ class Format:
     options_refused: bool = False
     whether: bool = False
     defaults: frozenset[str] = frozenset()
+    refusal_value: bool = False
 
 
 @dataclass
@@ -450,8 +451,9 @@ def check_refusal(refused, case: dict, fmt: Format, where: str, faults: list[str
         faults.append(f"{where}: refused holds {list(refused)}, not the contract's keys in order")
         return
     if "reason" in refused:
-        if set(refused) - {"reason", "index"}:
-            faults.append(f"{where}: a reason beside {sorted(set(refused) - {'reason', 'index'})}")
+        beside = set(refused) - {"reason", "index", "value"}
+        if beside:
+            faults.append(f"{where}: a reason beside {sorted(beside)}")
             return
         reason = refused["reason"]
         if reason not in fmt.reasons:
@@ -463,17 +465,24 @@ def check_refusal(refused, case: dict, fmt: Format, where: str, faults: list[str
         elif fmt.reasons[reason] != ("index" in refused):
             which = "an" if fmt.reasons[reason] else "no"
             faults.append(f"{where}: the reason {reason} names {which} index")
+        if "value" in refused:
+            fault = refusal_value_fault(refused, case, fmt)
+            if fault:
+                faults.append(f"{where}: {fault}")
+                return
         if "index" in refused and "value" not in case:
             index = refused["index"]
             subject = case.get("input", case.get("octets"))
-            if "octets" in case:
+            if "value" in refused:
+                length = len(code_points(refused["value"]))
+            elif "octets" in case:
                 length = len(case["octets"]) // 2
             elif "input" in case:
                 length = len(code_points(subject))
             else:
                 length = LARGEST
             if type(index) is not int or not 0 <= index <= length:
-                faults.append(f"{where}: the index {index!r} is no index into the input")
+                faults.append(f"{where}: the index {index!r} is no index into the text judged")
     elif "constraint" in refused:
         broken = refused["constraint"]
         if set(refused) != {"constraint"}:
@@ -486,6 +495,20 @@ def check_refusal(refused, case: dict, fmt: Format, where: str, faults: list[str
         faults.append(f"{where}: refused holds none of reason, constraint and options")
     elif "input" in case or "octets" in case or "value" in case:
         faults.append(f"{where}: options refused, in a case with a subject")
+
+
+def refusal_value_fault(refused: dict, case: dict, fmt: Format) -> str | None:
+    """What is wrong with the value a refusal holds, or None."""
+    if not fmt.refusal_value:
+        return f"a refusal of {fmt.name} carries no value"
+    if "index" not in refused or "value" in case:
+        return "a refusal's value beside no index into it"
+    fault = text_fault(refused["value"])
+    if fault:
+        return f"a refusal's value is {fault}"
+    if refused["value"] == case.get("input"):
+        return "a refusal's value that is the input, which is left out"
+    return None
 
 
 def read_file(path: Path, faults: list[str]) -> dict | None:
