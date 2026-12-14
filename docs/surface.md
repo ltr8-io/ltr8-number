@@ -33,15 +33,10 @@ anything that gives its bytes, a `str` or bytes that may be no UTF-8, and an ind
 | `number`: whether | `isValid` | `grammar.isValid` | `.is_ok()` of the `Result`, the language's |
 | `rational`: raising, answering nothing, whether | `parseRational`, `tryParseRational`, `isRational` | `grammar.parseRational`, `grammar.tryParseRational`, `grammar.isRational` | `grammar.parse_rational`, and the language's `.ok()` and `.is_ok()` |
 | `complex`: raising, answering nothing, whether | `parseComplex`, `tryParseComplex`, `isComplex` | `grammar.parseComplex`, `grammar.tryParseComplex`, `grammar.isComplex` | `grammar.parse_complex`, and the same two |
-| `hex-float`: a raising read | `parseHexFloat`, the `double` | `grammar.parseHexFloat`, the form, with `hexFloatFormToNumber` | `grammar.parse_hex_float`, the `f64` |
-| `hex-float`: a read that answers nothing where it refuses | `tryParseHexFloat`, the `double` | `grammar.tryParseHexFloat`, the form | `.ok()`, the language's |
-| `hex-float`: whether | `isHexFloat` | `grammar.isHexFloat` | `.is_ok()`, the language's |
-| `binary32`: a raising read | `parseBinary32`, a `float` | `grammar.parseBinary32`, a `number` | `grammar.parse_binary32`, an `f32` |
-| `binary32`: a read that answers nothing where it refuses | | `grammar.tryParseBinary32` | `.ok()`, the language's |
-| `binary32`: whether | | `grammar.isBinary32` | `.is_ok()`, the language's |
+| `hex-float`: whether a text has the form, whatever its value | `isHexFloat` | `grammar.isHexFloat` | |
 | `scan`: where the number opening a text ends | `scan(text, begin, end)`: the end, or the complement of the index it refuses at | `grammar.scan(text, from)`, `grammar.tryScan` | `grammar.scan(text)`: the end, in a `Result` |
 | A read of a range of a larger text | an overload `(text, begin, end)` of every entry point | `scan`'s `from` alone | a slice of the text or of its bytes, whose start an index counts from |
-| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to `parseHexFloat` or `parseBinary32` of a range | `grammar.refusal`, `grammar.rationalRefusal`, `grammar.complexRefusal`, `grammar.hexFloatRefusal`, `grammar.binary32Refusal`, `grammar.scanRefusal` | the `Err` of every read |
+| Why and where a text is refused, answered without raising | | `grammar.refusal`, `grammar.rationalRefusal`, `grammar.complexRefusal`, `grammar.scanRefusal` | the `Err` of every read |
 
 ## The typed reads
 
@@ -49,15 +44,25 @@ anything that gives its bytes, a `str` or bytes that may be no UTF-8, and an ind
 |---|---|---|---|
 | A parser made from a grammar and options | `NumberParser.builder(grammar)` ... `.build()` | `numberParser(options)` | `NumberParser::builder(grammar)` ... `.build()`; `NumberParser::new(grammar)` of no option |
 | Whether a decimal that is an integer reads as one | `allowIntegralDecimals` | `allowIntegralDecimals` | `allow_integral_decimals` |
+| Whether a text that rounds to an infinity is refused, for the four reads of a float | `refuseOverflow` | `refuseOverflow` | `refuse_overflow` |
 | The bounds and the step | `min`, `exclusiveMin`, `max`, `exclusiveMax`, `multipleOf` | the same five names | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each given a `NumberBound`: an integer, a `BigInt` or a `BigDecimal` |
 | Options that make no parser | `IllegalArgumentException` from `build()` | `RangeError` from `numberParser`; `numberOptionViolations(options)` | `BuildError` from `build()` |
 | `int64` | `parseLong` | `parseInt64`, `tryParseInt64` | `parser.parse::<i64>` |
 | `integer` | `parseBigInteger` | `parseBigInt`, `tryParseBigInt` | `parser.parse::<BigInt>` |
 | `binary64` | `parseDouble` | `parseNumber`, `tryParseNumber` | `parser.parse::<f64>` |
+| `binary32` | `parseBinary32`, a `float` | `parseBinary32`, `tryParseBinary32`, a `number` | `parser.parse_binary32`, an `f32` |
+| `hex-float` | `parseHexFloat`, a `double` | `parseHexFloat`, `tryParseHexFloat`, a `number` | `parser.parse_hex_float`, an `f64` |
+| `hex-float32` | `parseHexFloat32`, a `float` | `parseHexFloat32`, `tryParseHexFloat32`, a `number` | `parser.parse_hex_float32`, an `f32` |
 | `decimal` | `parseBigDecimal` | `parseDecimal`, `tryParseDecimal` | `parser.parse::<BigDecimal>` |
 | An integer of -(2^53 - 1) to 2^53 - 1, which the suite has no format for | | `parseSafeInteger`, `tryParseSafeInteger` | |
-| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to a typed read of a range | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal` | the `Err` of every read |
+| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to a typed read of a range | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.binary32Refusal`, `parser.hexFloatRefusal`, `parser.hexFloat32Refusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal` | the `Err` of every read |
 | The judgement of a value by the options | | `parser.violation(value)` | |
+
+No port reads to a binary128 or a binary256, `float128` and `float256`, and that is a decision on
+what the library is for: [`conformance/cases/README.md`](../conformance/cases/README.md), A float,
+has the reasons. The form of a `number` holds a text past the greatest binary64 whole. `decimal`
+gives its exact value, of 1,024 digits written out at most, which does not cover the range of
+either.
 
 ## A refusal
 
@@ -79,7 +84,7 @@ anything that gives its bytes, a `str` or bytes that may be no UTF-8, and an ind
 | The form of a `complex` | `ComplexForm` | `ComplexForm` | `ComplexForm` |
 | The integer a form is | `NumberForms.toBigInteger(form)` | `numberFormToBigInt(form)` | `form.to::<BigInt>()` or `form.to::<i64>()`, a `Result` |
 | The decimal a float form is | `NumberForms.toBigDecimal(form)` | `numberFormToDecimal(form)` | `form.to::<BigDecimal>()`, a `Result` |
-| The binary64 a form is | | `numberFormToNumber(form)` | `form.to::<f64>()`, a `Result`; `form.to_f64()` of a `SpecialValueForm`, which always has one |
+| The binary64 nearest a form, an infinity past the greatest | | `numberFormToNumber(form)` | `form.to::<f64>()`, a `Result`; `form.to_f64()` of a `SpecialValueForm`, which always has one |
 | An exact decimal | `java.math.BigDecimal`, the JDK's | `Decimal`: `{ unscaled, exponent }` | `BigDecimal`, the `bigdecimal` crate's, exported with it |
 | An exact fraction | `Rational` | `Rational` | |
 | The fraction a `rational`'s form is | | `rationalFormToRational(form)` | |
