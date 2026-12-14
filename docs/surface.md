@@ -18,10 +18,12 @@ platform's own is marked so.
 | A grammar made from the five switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` |
 | The five switches | `allowPlusSign`, `allowLeadingPoint`, `allowSeparators`, `allowRadixPrefixes`, `allowSpecialValues` | the same five names, fields of `NumberGrammarOptions` |
 | The grammar of every switch off | `NumberGrammar.JSON` | `JSON_NUMBER_GRAMMAR` |
-| The limit on a text's length, 128 characters unless set, which `integer` holds on its value's digits too | `maxTextLength` | `maxTextLength`, a field of `NumberGrammarOptions` |
-| No limit | `unlimitedTextLength()` of the builder | `maxTextLength: Infinity` |
+| The greatest length of a text, 128 unless it or `length` is set, which `integer` holds on its value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` |
+| No greatest length | `unlimitedLength()` of the builder | `maxLength: Infinity` |
+| The least length of a text, and the exact one | `minLength`, `length` | the same two names, fields of `NumberGrammarOptions` |
 
-The names of the limit, `MAX_TEXT_LENGTH` below among them, are settled, and no port has them yet.
+The names of the three lengths, their constraints below among them, are settled, and no port has
+them yet.
 
 ## The formats of a text
 
@@ -65,8 +67,8 @@ The names of the limit, `MAX_TEXT_LENGTH` below among them, are settled, and no 
 | A text refused | `NumberSyntaxException` | `NumberSyntaxError` |
 | Why, and where | `reason()`, `index()` | `reason`, `index` |
 | The reasons | `CHARACTER`, `END`, `DECIMAL`, `SPECIAL_VALUE`, `RANGE` | the same five, as strings |
-| A value the options refuse, or a text past the length limit | `NumberConstraintException` | `NumberConstraintError` |
-| Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MAX_TEXT_LENGTH` | `constraint`, the same names, as strings |
+| A value the options refuse, or a text of a length they refuse | `NumberConstraintException` | `NumberConstraintError` |
+| Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, `LENGTH` | `constraint`, the same names, as strings |
 
 ## The values
 

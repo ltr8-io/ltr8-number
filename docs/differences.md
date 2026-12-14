@@ -49,8 +49,10 @@ Two are listed, and each changes an answer.
   Neither port judges this before it builds the value, as the contract asks, and each answers once
   its host has stopped. The Java port answers `RANGE` for `1e700000000` at once on JDK 21, and after
   minutes on JDK 25. It lets the `ArithmeticException` of `BigInteger` through where the text's own
-  digits are too many, to an `integer`, a `decimal` or a `binary64`. The TypeScript port names the
-  bound that a `decimal` past its host breaks, where the contract has `RANGE`.
+  digits are too many, to an `integer`, a `decimal`, a `binary64` or a `binary32`. The TypeScript
+  port names the bound that a `decimal` past its host breaks, where the contract has `RANGE`, and on
+  JavaScriptCore answers `RANGE` for a based `integer` past its host that breaks a bound, where the
+  contract names the bound.
 
 ## Ones that change no answer
 
