@@ -4,7 +4,7 @@ A difference between two ports is a defect in one of them unless it is listed he
 what differs, why, and whether it changes an answer: one that does has a rule in the conformance
 suite, named in the entry, so that the suite expects it and nothing else.
 
-Two are listed, and each changes an answer.
+Three are listed, and two change an answer.
 
 ## Ones that change an answer
 
@@ -26,7 +26,22 @@ Two are listed, and each changes an answer.
 
 ## Ones that change no answer
 
-None.
+- **An exact decimal's text is spelled in each port's own way.** In Java and in Rust the type is the
+  host's or a crate's, and writes itself. The Go and the TypeScript define their own. Each writes a
+  number of RFC 8259 that reads back to the same number. The Java and the Go keep the unscaled value
+  and the exponent, the Rust drops the places of a zero and writes out a small power of ten, and the
+  TypeScript never writes an exponent.
+
+  | Unscaled, exponent | Java | TypeScript | Rust | Go |
+  |---|---|---|---|---|
+  | 150, -2 | `1.50` | `1.50` | `1.50` | `1.50` |
+  | 1, 3 | `1E+3` | `1000` | `1000` | `1e3` |
+  | 1, -7 | `1E-7` | `0.0000001` | `1E-7` | `1e-7` |
+  | 123, -10 | `1.23E-8` | `0.0000000123` | `1.23E-8` | `123e-10` |
+  | 12345, 20 | `1.2345E+24` | `1234500000000000000000000` | `12345e+20` | `12345e20` |
+  | 0, -2 | `0.00` | `0.00` | `0` | `0.00` |
+
+  The rule is in [`conformance/cases/README.md`](../conformance/cases/README.md), Writing.
 
 ## Capability declarations
 
@@ -38,3 +53,4 @@ marks: [`conformance/cases/README.md`](../conformance/cases/README.md) lists the
 | Java | none |
 | TypeScript | none |
 | Rust | `lone_surrogates`: its text is UTF-8, which holds none |
+| Go | `lone_surrogates`: its text is bytes, and the three that UTF-8 would give a surrogate are no UTF-8 |

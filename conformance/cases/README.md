@@ -315,12 +315,23 @@ its octets break an option, and otherwise for its form. By default 43 characters
 refused for `max_length`, being 129, and 42 are `CHARACTER` at 0. A read of a range holds the
 range's length.
 
+A port whose text is octets may be given some that are no UTF-8. Each counts one, and no number
+holds any, so a text of a length the options admit is refused `CHARACTER` at the first of them, if
+not before. `ED A0 80`, the three that UTF-8 would give a surrogate, are no more than that: they are
+no lone surrogate, which has no octets (Text values). Such a port declares that it lacks
+`lone_surrogates`, and tests a text of those three for itself.
+
 A text of the wrong length is refused for that whether or not it is of the format: 128 letters are
 refused `CHARACTER` at 0, and 129 for their length. The refusal is a constraint on the text, naming
 the option broken.
 
 The default and the upper bound are the library's own and no standard's, and a text past 1,024 is
 read under no option.
+
+Where the host calls a read itself and leaves the caller no place for an option, as Go's
+`encoding/json` does of a type of the port's own, `max_length` is 1,024. At 128, a caller who raised
+the limit could not read back what they wrote, and would have no way to say so. The port's README
+says which read it is.
 
 `scan` is held to neither: it builds nothing, and its answer is where the number ends. A caller asks
 it whether a text past the limit has a number's form.
@@ -417,7 +428,8 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   ten to the power of `exponent`. Both are as written: `1.50` is 150 and -2, `1e3` 1 and 3, an
   integer of any radix 0. A zero's unscaled value is `0`, signed or not. A zero keeps the places
   after its point and no power of ten above 0: `0.00` is 0 and -2, `0.00e1` 0 and -1, and `0e3` 0
-  and 0, where its form keeps the 3.
+  and 0, where its form keeps the 3. That is of a read. A zero that a program makes for itself may
+  hold a power of ten above 0, as a bound of `0e8192` does, and a host's own decimal type may.
 
 ### The exact value of a form
 
@@ -587,6 +599,12 @@ text.
 read back by the grammar with every switch on. A finite binary64 is written in the port's own
 spelling, which must read back to the same bits, and is stated by no case.
 
+A port may write an exact decimal as text. No format asks it, and the spelling is the port's own, or
+its host's where the type is the host's: 1 and 3 may be `1e3`, `1E+3` or `1000`. The text is a
+`number` of RFC 8259 and reads back to the same number, under a `max_length` that admits it. Whether
+it reads back to the same `unscaled` and `exponent` is the port's to say. Each port tests this for
+itself.
+
 ## Allowed differences
 
 A port whose entry in [`../../docs/differences.md`](../../docs/differences.md) says it rounds a
@@ -607,7 +625,7 @@ holds, the grammar is made and no more. The eleven are run and not skipped. No p
 
 | Capability | Cases | A port lacks it where |
 |---|---:|---|
-| `lone_surrogates` | 7 | its string cannot hold a lone surrogate |
+| `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
 
 ## The families
 
