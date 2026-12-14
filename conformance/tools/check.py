@@ -31,7 +31,6 @@ LIMIT = frozenset({"max_length"})
 GRAMMAR = {
     **dict.fromkeys(write_cases.SWITCHES, lc.a_bool),
     **dict.fromkeys(LENGTHS, lc.an_int(-lc.LARGEST)),
-    "max_length": lc.a_limit,
 }
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
 SYNTAX = {"CHARACTER": True, "END": True}

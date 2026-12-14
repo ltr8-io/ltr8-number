@@ -29,7 +29,6 @@ REFUSAL_KEYS = ("reason", "index", "constraint", "options")
 FILE_KEYS = ("family", "about", "cases")
 SUBJECTS = ("input", "octets", "value")
 LARGEST = 2**53 - 1
-UNLIMITED = "unlimited"
 VERSION = 2
 
 NAME = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*")
@@ -254,14 +253,6 @@ def an_int(lo: int = 0, hi: int = LARGEST):
         return None if type(v) is int and lo <= v <= hi else f"no integer from {lo} to {hi}"
 
     return check
-
-
-def a_limit(v):
-    """A check of an option that limits a length and has a default: an integer, or no limit."""
-    if v == UNLIMITED:
-        return None
-    fault = an_int(-LARGEST)(v)
-    return f"{fault}, nor {UNLIMITED!r}" if fault else None
 
 
 def a_string(pattern: str | None = None):
@@ -489,11 +480,8 @@ def check_refusal(refused, case: dict, fmt: Format, where: str, faults: list[str
             faults.append(f"{where}: a constraint beside other keys")
         elif broken not in fmt.constraints:
             faults.append(f"{where}: {fmt.name} has no constraint {broken!r}")
-        elif broken in fmt.options and broken not in case.get("options", {}):
-            if broken not in fmt.defaults:
-                faults.append(f"{where}: the constraint {broken} is no option of it")
-        elif case.get("options", {}).get(broken) == UNLIMITED:
-            faults.append(f"{where}: the constraint {broken} is broken, and the case sets no limit")
+        elif broken in fmt.options.keys() - case.get("options", {}).keys() - fmt.defaults:
+            faults.append(f"{where}: the constraint {broken} is no option of it")
     elif refused != {"options": True}:
         faults.append(f"{where}: refused holds none of reason, constraint and options")
     elif "input" in case or "octets" in case or "value" in case:
