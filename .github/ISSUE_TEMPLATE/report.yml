@@ -20,6 +20,7 @@ body:
         - TypeScript (@ltr8/number)
         - Rust (ltr8-number)
         - Go (github.com/ltr8-io/ltr8-number-go)
+        - Python (ltr8-number on PyPI)
     validations:
       required: true
   - type: textarea

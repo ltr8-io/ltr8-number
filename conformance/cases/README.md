@@ -533,8 +533,7 @@ float is an infinity. No case asks it, and each port tests it for itself.
 The library reads to a binary64 and to a binary32, and to no other format of IEEE 754. A binary128
 and a binary256, `float128` and `float256`, are not supported. That is a decision on what the
 library is for. Both are rare in data interchange, and call for handling of the caller's own. None
-of the languages that the library is written in, or is next to be, has a stable built-in type for
-either: Java, TypeScript, Rust, Go and Python.
+of the languages that the library is written in has a stable built-in type for either.
 
 A caller who needs one has two reads of a `number` to build on:
 

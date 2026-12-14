@@ -15,9 +15,9 @@ this repository for changes and updates the website from them, so what is on `ma
 website's source. The manager does not edit the website: what the website should say is written
 here.
 
-The project is being set up. The library is written in Java, TypeScript, Rust and Go, and nothing is
-released. The conformance suite's stated cases are written, in `conformance/cases/`, and each port's
-own test asks them. The comparison of ports is not written.
+The project is being set up. The library is written in Java, TypeScript, Rust, Go and Python, and
+nothing is released. The conformance suite's stated cases are written, in `conformance/cases/`, and
+each port's own test asks them. The comparison of ports is not written.
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.
@@ -33,6 +33,7 @@ history and release steps. Its issues are here.
 | TypeScript | `../ltr8-number-typescript` | `ltr8-io/ltr8-number-typescript` | `@ltr8/number`, npm                              |
 | Rust       | `../ltr8-number-rust`       | `ltr8-io/ltr8-number-rust`       | `ltr8-number`, crates.io                         |
 | Go         | `../ltr8-number-go`         | `ltr8-io/ltr8-number-go`         | `github.com/ltr8-io/ltr8-number-go`, a Go module |
+| Python     | `../ltr8-number-python`     | `ltr8-io/ltr8-number-python`     | `ltr8-number`, PyPI                              |
 
 A new port's directory is `../ltr8-number-<language>` and its repository
 `ltr8-io/ltr8-number-<language>`.
@@ -102,6 +103,9 @@ A new port's directory is `../ltr8-number-<language>` and its repository
   | ------------------ | ------------------------------------------------------ |
   | `port: java`       | Affects the Java port                                  |
   | `port: typescript` | Affects the TypeScript port                            |
+  | `port: rust`       | Affects the Rust port                                  |
+  | `port: go`         | Affects the Go port                                    |
+  | `port: python`     | Affects the Python port                                |
   | `all ports`        | Affects every port                                     |
   | `conformance`      | The conformance suite or a disagreement between ports  |
   | `hub`              | The hub itself: its documents, its process             |
