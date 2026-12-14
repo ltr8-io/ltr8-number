@@ -14,10 +14,13 @@ Three are listed, and two change an answer.
   point halfway between two binary32 values, is first rounded to that point and then to the even
   one. JavaScript's `Math.fround` is its only conversion to a binary32. A text just below the point
   a binary32 overflows at is so read as an infinity, and refused under `refuseOverflow`, where the
-  other ports read the greatest finite value. A bound judges the text's exact value in this port
-  too, so no answer about one differs. The difference holds until the port carries its own
-  conversion. The rule is in [`conformance/cases/README.md`](../conformance/cases/README.md),
-  Allowed differences.
+  other ports read the greatest finite value. A bound and a step judge the text's exact value in
+  this port too. One answer about them differs, since the range is judged first: under
+  `refuseOverflow`, a text just below that point that also breaks a bound or the step is refused
+  here for `RANGE`, and in the other ports for the bound or the step.
+  `340282356779733661637539395458142568447` under a `max` of 340282346638528859811704183484516925440
+  is one, read to a binary32. The difference holds until the port carries its own conversion. The
+  rule is in [`conformance/cases/README.md`](../conformance/cases/README.md), Allowed differences.
 - **The Go port reads a `max_length` of 0 as one not set**, and so makes a grammar of the default,
   128. The other ports refuse to make one, since no number has a length of 0. A Go program states
   its options in a struct, whose fields are 0 until they are set, and Go's own packages read a 0

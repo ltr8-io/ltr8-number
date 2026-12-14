@@ -619,6 +619,8 @@ nearest the binary64 nearest the text's exact value, and on every other case as 
 case sets `refuse_overflow`, and that binary32 is an infinity the text does not say, it is held to
 `RANGE` at 0: `340282356779733661637539395458142568447` is one below the point halfway, and its
 nearest binary64 is that point. Its bounds and its step judge the exact value, as every port's do.
+The range is judged first, so a text that it refuses so and that breaks a bound or the step as well
+is `RANGE` to it too. No case states one.
 
 A port whose entry there says that a `max_length` of 0 is one not set makes a grammar of the default
 from it. Eleven cases refuse that option, one a format that takes it and each with no other option.
