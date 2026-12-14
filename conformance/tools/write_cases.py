@@ -59,7 +59,13 @@ BOUND_EXPONENT = 8192  # the greatest power of ten of a bound, either side of ze
 # A power of ten past this, either side of zero, stands for every one further: the value is past every
 # bound, and a step of 1,024 digits holds 3,401 factors of two at most, so its answer is the same.
 FAR = BOUND_EXPONENT + 4 * UPPER
+# The same of a power of two: a bound lies within 2^30616 either side of zero, a step holds 11,593
+# factors of two at most, and a significand of 1,024 digits is below 2^4096.
+FAR_TWOS = 40000
 TARGETS = ("int64", "binary64", "integer", "decimal")
+# The reads that answer the nearest float, and every read a parser makes.
+FLOATS = ("binary64", "binary32", "hex-float")
+TYPED = (*TARGETS, "binary32", "hex-float")
 # Cases on which a port answers otherwise than the suite: id -> what it answers, and the clause.
 DISPUTED: dict[str, str] = {}
 
@@ -475,8 +481,13 @@ def binary64_of_decimal(text: str, g: Grammar) -> str:
 
 
 def exact(text: str, g: Grammar) -> Fraction:
-    """The value a text writes, as a bound or a step judges it: its power of ten cut to ``FAR``."""
+    """The value a text writes, as a bound or a step judges it: its power of ten cut to ``FAR``, and
+    a hexadecimal float's of two to ``FAR_TWOS``."""
     sign, rest = sign_of(text)
+    if g.matches("hex-float", text):
+        negative, m, e = hex_parts(text)
+        power = Fraction(2) ** max(-FAR_TWOS, min(e, FAR_TWOS))
+        return (-m if negative else m) * power
     radix = radix_of(rest, g)
     if radix != 10:
         value = int(rest[2:].replace("_", ""), radix)
@@ -581,30 +592,42 @@ def written_digits(unscaled: int, scale: int) -> int:
     return len(str(abs(unscaled))) - scale if unscaled else 1
 
 
+INFINITIES = {encode(fmt, sign, None) for fmt in (BINARY64, BINARY32) for sign in (False, True)}
+
+
+def nearest_float(target: str, text: str, g: Grammar) -> str:
+    """The bits of the float nearest a text's exact value, or of the special value it says."""
+    if target == "hex-float":
+        return hex_float_bits(text)
+    return binary32_bits(text, g) if target == "binary32" else binary64_of_decimal(text, g)
+
+
 def read(target: str, options: dict, text: str):
     """The answer of a typed read: ``("refused", refusal)`` or ``("accepted", value)``."""
     refused = length_refusal(options, text)
     if refused:
         return "refused", refused
     g = grammar(options)
-    refused = g.judge("number", text)
+    refused = g.judge(target if target in ("binary32", "hex-float") else "number", text)
     if refused:
         return "refused", refused
     sign, rest = sign_of(text)
     negative = sign == "-"
     if rest[0] == "." and not rest[1].isdigit():
-        if target != "binary64":
+        if target not in FLOATS:
             return "refused", {"reason": "SPECIAL_VALUE", "index": 0}
         value = float("nan") if rest == ".nan" else float("-inf") if negative else float("inf")
         broken = constraint(options, lambda: value)
-        return ("refused", {"constraint": broken}) if broken else ("accepted", bits(value))
-    radix = radix_of(rest, g)
-    if target == "binary64":
-        value = binary64_of_decimal(text, g)
-        if value in ("7ff0000000000000", "fff0000000000000"):
+        if broken:
+            return "refused", {"constraint": broken}
+        return "accepted", bits(value) if target == "binary64" else binary32_bits(text, g)
+    if target in FLOATS:
+        value = nearest_float(target, text, g)
+        if options.get("refuse_overflow") and value in INFINITIES:
             return "refused", {"reason": "RANGE", "index": 0}
         broken = constraint(options, lambda: exact(text, g))
         return ("refused", {"constraint": broken}) if broken else ("accepted", value)
+    radix = radix_of(rest, g)
     if target == "decimal":
         if radix != 10 or not is_decimal(text, g):
             unscaled, scale = int(exact(text, g)), 0
@@ -648,7 +671,7 @@ def read(target: str, options: dict, text: str):
 
 def limited(fmt: str, options: dict, text: str) -> bool:
     """Whether a case is refused for the greatest length, of its text or of the value it builds."""
-    if fmt in TARGETS:
+    if fmt in TYPED:
         return read(fmt, options, text) == ("refused", TOO_LONG)
     return fmt != "scan" and length_refusal(options, text) == TOO_LONG
 
@@ -712,17 +735,11 @@ class Writer:
             case["options"] = options
         case["input"] = lc.text(text)
         g = grammar(options)
-        if fmt in TARGETS:
+        if fmt in TYPED:
             verdict, answer = read(fmt, options, text)
             case[verdict] = answer
         elif fmt != "scan" and length_refusal(options, text):
             case["refused"] = length_refusal(options, text)
-        elif fmt == "binary32":
-            refused = g.judge("binary32", text)
-            if refused:
-                case["refused"] = refused
-            else:
-                case["accepted"] = binary32_bits(text, g)
         elif fmt == "scan":
             refused = g.judge("number", text)
             k = g.viable("number", text)
@@ -738,10 +755,8 @@ class Writer:
                 case["accepted"] = number_form(g, text)
             elif fmt == "rational":
                 case["accepted"] = rational_form(text)
-            elif fmt == "complex":
-                case["accepted"] = complex_form(g, text)
             else:
-                case["accepted"] = hex_float_bits(text)
+                case["accepted"] = complex_form(g, text)
             if (
                 fmt == "number"
                 and not options
@@ -766,6 +781,7 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     choice_hex_float(w)
     choice_reads(w)
     choice_constraints(w)
+    choice_overflow(w)
     choice_binary64_text(w)
     module_tables(w)
     sampled(w)
@@ -1065,6 +1081,7 @@ EDGE_BOUNDS = [
 # A value past the type of each read that has a range of its own, and a decimal past the greatest
 # length.
 RANGE_FIRST = {"int64": "1e19", "binary64": "1e999", "decimal": "1e2147483649"}
+RANGE_OPTIONS = {"int64": {"allow_integral_decimals": True}, "binary64": {"refuse_overflow": True}}
 
 
 NEGATIVE_BASED = [
@@ -1096,18 +1113,9 @@ def choice_constraints(w: Writer) -> None:
             for text in CONSTRAINT_TEXTS:
                 w.case(cases, "choice-constraints", target, target, text, options)
     for target in TARGETS:
-        for bounds in [{"min": "1", "exclusive_min": "0"}, {"max": "1", "exclusive_max": "2"},
-                       {"multiple_of": "0"}, {"multiple_of": "-1"}, {"min": "2", "max": "1"},
-                       {"min": "1", "exclusive_max": "1"}, {"exclusive_min": "1", "max": "1"},
-                       {"min": "0.1", "max": "0.9", "multiple_of": "1"},
-                       {"exclusive_min": "0", "exclusive_max": "1", "multiple_of": "1"}]:  # fmt: skip
+        for bounds in NO_PARSER:
             w.refused(cases, "choice-constraints", f"{target}.refused", target, bounds)
-        for bounds in [
-            {"min": "1", "max": "1"},
-            {"min": "0.2", "max": "0.8"},
-            {"exclusive_min": "0", "exclusive_max": "2", "multiple_of": "1"},
-        ]:
-            assert builds(bounds)
+        for bounds in COHERENT:
             w.case(cases, "choice-constraints", f"{target}.coherent", target, "1", bounds)
     for target in TARGETS:
         for sign, bounds in [("-", ("min", "exclusive_min")), ("", BOUNDS[2:])]:
@@ -1124,7 +1132,7 @@ def choice_constraints(w: Writer) -> None:
         w.case(cases, "choice-constraints", "binary64.infinities", "binary64", text, options)
     # A value past its type is refused for that, whatever bound or step it breaks too.
     for target, past in RANGE_FIRST.items():
-        options = {"allow_integral_decimals": True} if target == "int64" else {}
+        options = RANGE_OPTIONS.get(target, {})
         for bounds, text in [({"max": "10"}, past), ({"min": "0"}, "-" + past),
                              ({"multiple_of": "3"}, past)]:  # fmt: skip
             group = f"{target}.range-first"
@@ -1150,6 +1158,217 @@ def choice_constraints(w: Writer) -> None:
         for text, bounds in NEGATIVE_BASED:
             group, options = f"{target}.negative-based", {"allow_radix_prefixes": True, **bounds}
             w.case(cases, "choice-constraints", group, target, text, options)
+    other_floats(w, cases)
+
+
+# Options that no value is within, and options that hold together.
+NO_PARSER = [{"min": "1", "exclusive_min": "0"}, {"max": "1", "exclusive_max": "2"},
+             {"multiple_of": "0"}, {"multiple_of": "-1"}, {"min": "2", "max": "1"},
+             {"min": "1", "exclusive_max": "1"}, {"exclusive_min": "1", "max": "1"},
+             {"min": "0.1", "max": "0.9", "multiple_of": "1"},
+             {"exclusive_min": "0", "exclusive_max": "1", "multiple_of": "1"}]  # fmt: skip
+COHERENT = [{"min": "1", "max": "1"}, {"min": "0.2", "max": "0.8"},
+            {"exclusive_min": "0", "exclusive_max": "2", "multiple_of": "1"}]  # fmt: skip
+
+# Hexadecimal floats under CONSTRAINT_OPTIONS. The sixth is above 10 and rounds to it.
+HEX_CONSTRAINT_TEXTS = ["0x0p0", "-0x0p0", "0x1p0", "-0x1p0", "0xAp0", "0xA.0000000000001p0",
+                        "0x1p-1", "0x1p-2", "0x1.8p0", "0x1.ep2", "0x6p0", "0x1p-1075", "-0x1p-1075",
+                        "0x1p70"]  # fmt: skip
+
+# A text and the float it rounds to on two sides of a bound, or the bound at one of them: the text
+# is judged. The float nearest 0.1 is above 0.1 in each format, and no multiple of it.
+EXACT_BOUNDS = [
+    *((target, *rest) for target, up, down in [
+        ("binary64", "9007199254740993", "9007199254740991.5"),
+        ("binary32", "16777217", "16777215.5"),
+        ("hex-float", "0x20000000000001p0", "0x1fffffffffffff.8p0")]
+      for limit in ["16777216" if target == "binary32" else "9007199254740992"]
+      for rest in [(up, {"max": limit}), (up, {"exclusive_min": limit}), ("-" + up, {"min": "-" + limit}),
+                   (down, {"exclusive_max": limit}), (down, {"min": limit})]),
+    ("binary64", "0.30000000000000001", {"exclusive_max": "0.3"}),
+    ("binary64", "0.30000000000000001", {"max": "0.3"}),
+    ("binary32", "0.300000001", {"exclusive_max": "0.3"}), ("binary32", "0.300000001", {"max": "0.3"}),
+    *((target, "0.1", bounds) for target in ("binary64", "binary32")
+      for bounds in [{"max": "0.1"}, {"exclusive_min": "0.1"}, {"multiple_of": "0.1"}]),
+]  # fmt: skip
+
+# Hexadecimal floats whose exponent is past every bound, and at the greatest bound: 1e8192 is between
+# 2^27213 and 2^27214. TWOS is 2^3401.
+HEX_FAR_BOUNDS = [
+    *((text, {b: "3" if b == "multiple_of" else "10"})
+      for text in ("0x1p99999999999999999999", "-0x1p99999999999999999999",
+                   "0x1p-99999999999999999999", "-0x1p-99999999999999999999") for b in BOUNDS),
+    ("0x3p99999999999", {"multiple_of": "3"}), ("0x0p99999999999", {"multiple_of": "3"}),
+    ("0x1p99999999999", {"multiple_of": TWOS}), ("0x1p3401", {"multiple_of": TWOS}),
+    ("0x1p3400", {"multiple_of": TWOS}), ("0x1p27213", {"max": "1e8192"}),
+    ("0x1p27214", {"max": "1e8192"}), ("-0x1p27213", {"min": "-1e8192"}),
+    ("-0x1p27214", {"min": "-1e8192"}), ("0x1p-27213", {"min": "1e-8192"}),
+    ("0x1p-27214", {"min": "1e-8192"}), ("0x1p-8192", {"multiple_of": "1e-8192"}),
+    ("0x1p-8193", {"multiple_of": "1e-8192"}), ("0x1p99999999999", {"multiple_of": "1e8192"}),
+]  # fmt: skip
+
+
+def other_floats(w: Writer, cases: list[dict]) -> None:
+    """The bounds and the step of a binary32 and of a hexadecimal float, and the bounds of each float
+    that its exact value and its rounded one break differently."""
+
+    def add(target: str, group: str, text: str, options: dict) -> None:
+        w.case(cases, "choice-constraints", f"{target}{group}", target, text, options)
+
+    for target, texts, switches, one in [
+        ("binary32", [*CONSTRAINT_TEXTS, "0x1.8p0", "0x1p-1"], ALL_ON, "1"),
+        ("hex-float", HEX_CONSTRAINT_TEXTS, JSON, "0x1p0"),
+    ]:
+        for bounds, text in itertools.product(CONSTRAINT_OPTIONS, texts):
+            add(target, "", text, {**switches, **bounds})
+        for bounds in NO_PARSER:
+            w.refused(cases, "choice-constraints", f"{target}.refused", target, bounds)
+        for bounds in COHERENT:
+            add(target, ".coherent", one, bounds)
+    for text, bounds in INFINITY_BOUNDS:
+        add("binary32", ".infinities", text, {"allow_special_values": True, **bounds})
+    for text, bounds in NEGATIVE_BASED:
+        add("binary32", ".negative-based", text, {"allow_radix_prefixes": True, **bounds})
+    for text in ("1e-99999999999", "-1e-99999999999"):
+        for bound in BOUNDS:
+            bounds = {bound: "3" if bound == "multiple_of" else "10"}
+            add("binary32", ".far-exponent", text, bounds)
+    for text, bounds in HEX_FAR_BOUNDS:
+        add("hex-float", ".far-exponent", text, bounds)
+    for text, step in [("0", "10"), ("0.0", "3"), ("0", "1e3"), ("0.0", "1e3")]:
+        add("binary32", ".zero-step", text, {"multiple_of": step})
+    for text, step in [("0x0p0", "10"), ("0x0.0p0", "3"), ("0x0p0", "1e3")]:
+        add("hex-float", ".zero-step", text, {"multiple_of": step})
+    for target, text, bounds in EXACT_BOUNDS:
+        add(target, ".exact", text, bounds)
+
+
+# The point each float overflows at, halfway between its greatest finite value and the next power of
+# two, and that greatest value.
+HALF64, TOP64 = str(2**1024 - 2**970), str(2**1024 - 2**971)
+HALF32, TOP32 = str(2**128 - 2**103), str(2**128 - 2**104)
+
+
+def below(point: str) -> str:
+    return str(int(point) - 1)
+
+
+# Texts of a magnitude at the point and either side of it, to be read of each sign: below it, then at
+# it and past it.
+EDGES = {
+    "binary64": (
+        [TOP64, below(HALF64), below(HALF64) + ".999999999999999999999", "1.7976931348623158e308",
+         "1e308", "0x" + "f" * 13 + "b" + "f" * 242],
+        [HALF64, HALF64 + ".000000000000000000001", "1.7976931348623159e308", "1e309", "1e999",
+         "1e99999999999999999999", "0x" + "f" * 13 + "c" + "0" * 242],
+    ),
+    "binary32": (
+        [TOP32, below(HALF32), below(HALF32) + ".999999999999999999999", "3.4028235e38",
+         "0x1.fffffefffffffffffffffp127", "0xffffff7fffffffffffffffffffffffff"],
+        [HALF32, HALF32 + ".000000000000000000001", "3.4028236e38", "1e39", "1e99999999999999999999",
+         "0x1.ffffffp127", "0x1p128", "0x1p99999999999999999999", "0xffffff80000000000000000000000000"],
+    ),
+    "hex-float": (
+        ["0x1.fffffffffffffp1023", "0x1.fffffffffffff7ffffffffffffffp1023", "0x.8p1024",
+         "0x1" + "0" * 256 + "p-1"],
+        ["0x1.fffffffffffff8p1023", "0x1.fffffffffffff80000000000001p1023", "0x1p1024", "0x.8p1025",
+         "0x1" + "0" * 256 + "p0", "0x1p99999999999999999999"],
+    ),
+}  # fmt: skip
+
+# Zeros of every exponent, and texts at and below half of the least float, which are read to a zero.
+ZEROS = {
+    "binary64": ["0", "0e99999999999999999999", "1e-400", "2e-324", "1e-99999999999999999999"],
+    "binary32": ["0", "0e99999999999999999999", "1e-46", "0x1p-150", "1e-99999999999999999999"],
+    "hex-float": ["0x0p0", "0x0p99999999999999999999", "0x1p-1075", "0x1p-99999999999999999999"],
+}
+
+# Texts that overflow, beside a bound past the greatest float: one below the bound, one that is it and
+# one above it. The last two of each are a multiple of 10 and of 3 alone.
+PAST = {
+    "binary64": ("1e400", "1e350", "1e400", "1e999", "1e999", "3e999"),
+    "binary32": ("1e50", "1e45", "0.1e51", "1e60", "1e60", "3e60"),
+    "hex-float": (str(2**1100), "0x1p1099", "0x1p1100", "0x1p1101", "0xAp1100", "0x3p1100"),
+}
+
+
+def choice_overflow(w: Writer) -> None:
+    name = "choice-overflow"
+    cases = w.family(
+        name,
+        "A finite text past the greatest float, read to a binary64, a binary32 and a hexadecimal"
+        " float: the infinity it rounds to, or its refusal under refuse_overflow, either side of the"
+        " point halfway to the next power of two; the zeros and the special values, which that option"
+        " does not refuse; and the bounds, which judge the text's exact value.",
+    )
+    refuse = {"refuse_overflow": True}
+    for target in FLOATS:
+        half = HALF32 if target == "binary32" else HALF64
+        top = TOP32 if target == "binary32" else TOP64
+        under, over = EDGES[target]
+        at_half, past_half = over[:2]
+        one = "0x1p0" if target == "hex-float" else "1"
+        based = {"allow_radix_prefixes": True}
+
+        def add(group: str, text: str, options: dict, target: str = target) -> None:
+            w.case(cases, name, f"{target}.{group}", target, text, options)
+
+        for option, group in [(JSON, "read"), (refuse, "refused")]:
+            for text, sign in itertools.product(under + over, ("", "-")):
+                needs = based if re.fullmatch("0x[0-9a-f]*", text) else {}
+                add(group, sign + text, {**needs, **option})
+        for text, sign in itertools.product(ZEROS[target], ("", "-")):
+            add("zero", sign + text, refuse)
+
+        # The length and the form come before the overflow, and the overflow before the bounds.
+        far = "0x1p9999" if target == "hex-float" else "1e9999"
+        add("order", far + "x", refuse)
+        add("order", far + ".5", refuse)
+        add("order", far[:-4], refuse)
+        add("order", far, {**refuse, "min_length": 9})
+        for bounds, sign in [({"max": "10"}, ""), ({"exclusive_max": half}, ""), ({"min": "0"}, "-"),
+                             ({"exclusive_min": "-" + half}, "-"), ({"multiple_of": "7"}, ""),
+                             ({"min": "1e8192"}, ""), ({"max": "1e8192"}, "")]:  # fmt: skip
+            add("order", sign + past_half, {**refuse, **bounds})
+        for bounds in [{"max": "0.5"}, {"min": "2"}, {"multiple_of": "3"}, {"max": "1"}]:
+            add("order", one, {**refuse, **bounds})
+
+        # A bound judges the exact value, so one past the greatest float admits an overflow.
+        bound, less, same, more, tens, threes = PAST[target]
+        for text in (less, same, more):
+            for options in [JSON, refuse]:
+                add("past-bound", text, {"max": bound, **options})
+                add("past-bound", "-" + text, {"min": "-" + bound, **options})
+            for low, high in [("exclusive_min", "exclusive_max"), ("max", "min")]:
+                add("past-bound", text, {high: bound})
+                add("past-bound", "-" + text, {low: "-" + bound})
+        # One bound alone holds one side.
+        add("past-bound", "-" + more, {"max": "10"})
+        add("past-bound", more, {"min": "0"})
+        for text, step in [(tens, "10"), (tens, "3"), (threes, "3"), (more, "1e8192")]:
+            add("step", text, {"multiple_of": step})
+
+        # A bound at the halfway point, and at the greatest float.
+        for text in (under[1], at_half, past_half):
+            for low, high in [("exclusive_min", "exclusive_max"), ("min", "max")]:
+                add("at-halfway", text, {high: half})
+                add("at-halfway", "-" + text, {low: "-" + half})
+        for text in (under[0], under[1], at_half):
+            add("at-greatest", text, {"max": top})
+            add("at-greatest", "-" + text, {"min": "-" + top})
+
+    # A special value is read under the option, where the grammar admits it and no bound refuses it.
+    for target in ("binary64", "binary32"):
+        special = {"allow_special_values": True, **refuse}
+        bound = PAST[target][0]
+        for text in [".inf", "-.inf", ".infinity", ".nan"]:
+            w.case(cases, name, f"{target}.special", target, text, special)
+            w.case(cases, name, f"{target}.special", target, text, refuse)
+        for text, bounds in [(".inf", {"max": bound}), (".inf", {"min": bound}),
+                             ("-.inf", {"min": "-" + bound}), ("-.inf", {"max": "-" + bound}),
+                             (".inf", {"multiple_of": "10"}), (".nan", {"max": bound}),
+                             (".nan", {"min": "0"})]:  # fmt: skip
+            w.case(cases, name, f"{target}.special", target, text, {**special, **bounds})
 
 
 def choice_binary64_text(w: Writer) -> None:
@@ -1527,6 +1746,11 @@ def choice_length_limit(w: Writer) -> None:
             w.refused(cases, LIMIT_FAMILY, "refused", fmt, {"max_length": limit})
     least(w, cases, add)
     octets(add)
+    # The length before the overflow, and the overflow before a bound.
+    for fmt, text in [("binary64", "1e999"), ("binary32", "1e999"), ("hex-float", "0x1p9999")]:
+        for limit in (len(text), len(text) - 1):
+            options = {"refuse_overflow": True, "max": "10", "max_length": limit}
+            add("overflow", fmt, text, options)
 
 
 # Texts of five, six and seven characters, each of its format.

@@ -1,7 +1,8 @@
 """Checks the suite without any port: every file and case against the contract in
 ``../cases/README.md`` and the formats below, the README's table of families against the files, and
-that the suite and the disputed cases are as ``write_cases.py`` writes them. Exits 1 on any fault,
-naming each.
+that the suite and the disputed cases are as ``write_cases.py`` writes them. It works out each read
+of a float a second way, with none of the writer's arithmetic: the overflow, the bounds and the
+nearest float. Exits 1 on any fault, naming each.
 
 usage: check.py [--cases DIR]
 
@@ -12,8 +13,11 @@ writer: it is how a copy with planted faults is checked.
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import struct
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -35,6 +39,7 @@ GRAMMAR = {
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
 SYNTAX = {"CHARACTER": True, "END": True}
 TYPED = {**SYNTAX, "DECIMAL": True, "SPECIAL_VALUE": True, "RANGE": True}
+RANGED = {**SYNTAX, "RANGE": True}
 UNRANGED = {reason: at for reason, at in TYPED.items() if reason != "RANGE"}
 SIGN = lc.a_string(r"[+-]")
 
@@ -104,10 +109,11 @@ def formed(name: str, value) -> lc.Format:
     )
 
 
-def typed(name: str, value, integral: bool, reasons=TYPED) -> lc.Format:
+def typed(name: str, value, switch: str | None = None, reasons=TYPED) -> lc.Format:
+    """A format a parser reads, with the bounds, the step and a switch of its own."""
     options = {**GRAMMAR, **BOUNDS}
-    if integral:
-        options["allow_integral_decimals"] = lc.a_bool
+    if switch:
+        options[switch] = lc.a_bool
     return lc.Format(
         name,
         options=options,
@@ -133,12 +139,12 @@ SPEC = lc.Spec(
         ),
         "rational": formed("rational", A_RATIONAL),
         "complex": formed("complex", A_COMPLEX),
-        "hex-float": formed("hex-float", lc.a_string(BITS)),
-        "binary32": formed("binary32", lc.a_string(BITS32)),
-        "int64": typed("int64", lc.a_string(INTEGER), True),
-        "integer": typed("integer", lc.a_string(INTEGER), True, UNRANGED),
-        "binary64": typed("binary64", lc.a_string(BITS), False),
-        "decimal": typed("decimal", A_DECIMAL, False),
+        "hex-float": typed("hex-float", lc.a_string(BITS), "refuse_overflow", RANGED),
+        "binary32": typed("binary32", lc.a_string(BITS32), "refuse_overflow", RANGED),
+        "int64": typed("int64", lc.a_string(INTEGER), "allow_integral_decimals"),
+        "integer": typed("integer", lc.a_string(INTEGER), "allow_integral_decimals", UNRANGED),
+        "binary64": typed("binary64", lc.a_string(BITS), "refuse_overflow", RANGED),
+        "decimal": typed("decimal", A_DECIMAL),
         "binary64-text": lc.Format(
             "binary64-text", reads=False, writes=True, value=lc.a_string(BITS)
         ),
@@ -147,12 +153,138 @@ SPEC = lc.Spec(
 assert all(re.fullmatch(DECIMAL, v) for c in write_cases.CONSTRAINT_OPTIONS for v in c.values())
 
 
+# The reads of a float, worked out a second way.
+
+# Each format's struct codes, of the float and of the integer of its bits, and its infinity's bits.
+CODES = {
+    "binary64": ("d", "Q", 0x7FF << 52),
+    "hex-float": ("d", "Q", 0x7FF << 52),
+    "binary32": ("f", "I", 0xFF << 23),
+}
+WRITTEN = re.compile(
+    r"([+-]?)(?:(\.inf(?:inity)?|\.nan)|(0[xob])([0-9a-f]*)(?:\.([0-9a-f]*))?(?:p([+-]?[0-9]+))?"
+    r"|([0-9]*)(?:\.([0-9]*))?(?:e([+-]?[0-9]+))?)"
+)
+# Any power of two or of ten past these puts a value past every bound, and leaves what divides it.
+MOST = {2: 50_000, 10: 15_000}
+
+
+def written(text: str) -> tuple[bool, str | Fraction]:
+    """Whether a text opens with a minus, and the special value it says or its exact magnitude."""
+    sign, special, prefix, whole, part, power, integer, fraction, exponent = WRITTEN.fullmatch(
+        text.replace("_", "").lower()
+    ).groups()
+    if special:
+        return sign == "-", special
+    if prefix:
+        base, radix, digits, places = 2, {"0x": 16, "0o": 8, "0b": 2}[prefix], whole, part or ""
+        e = int(power or 0) - 4 * len(places)
+    else:
+        base, radix, digits, places = 10, 10, integer, fraction or ""
+        e = int(exponent or 0) - len(places)
+    e = max(-MOST[base], min(e, MOST[base]))
+    return sign == "-", int(digits + places, radix) * Fraction(base) ** e
+
+
+def holds(code: str, word: int) -> Fraction:
+    """The magnitude of the float of these bits, the next power of two for an infinity."""
+    real, whole, infinity = code
+    if word == infinity:
+        return 2 * holds(code, word - (1 << (52 if real == "d" else 23)))
+    return Fraction(struct.unpack(">" + real, struct.pack(">" + whole, word))[0])
+
+
+def is_nearest(code: str, word: int, value: Fraction) -> bool:
+    """Whether the float of these bits is the one nearest ``value``, the even one of two as near."""
+    gap = abs(value - holds(code, word))
+    if word == code[2] and value > holds(code, word):
+        return True
+    others = [w for w in (word - 1, word + 1) if 0 <= w <= code[2]]
+    gaps = [abs(value - holds(code, w)) for w in others]
+    return gap < min(gaps) or (gap == min(gaps) and word % 2 == 0)
+
+
+def broken(options: dict, value: str | Fraction, negative: bool) -> str | None:
+    """The first bound or step that a special value or an exact one breaks."""
+    nan = value == ".nan"
+    for name in ("min", "exclusive_min", "max", "exclusive_max"):
+        if name not in options:
+            continue
+        below = name.endswith("min")
+        if isinstance(value, str):
+            if nan or negative == below:
+                return name
+            continue
+        bound = Fraction(options[name])
+        past = bound - value if below else value - bound
+        if past > 0 or (past == 0 and name.startswith("exclusive")):
+            return name
+    if "multiple_of" in options and (
+        isinstance(value, str) or value % Fraction(options["multiple_of"]) != 0
+    ):
+        return "multiple_of"
+    return None
+
+
+def float_fault(case: dict) -> str | None:
+    """What is wrong with the answer of a read of a float, once its length and its form are read."""
+    code, options = CODES[case["format"]], case.get("options", {})
+    negative, value = written(case["input"])
+    special = isinstance(value, str)
+    if not special and options.get("refuse_overflow") and is_nearest(code, code[2], value):
+        wanted = {"reason": "RANGE", "index": 0}
+        return None if case.get("refused") == wanted else "an overflow that is not refused"
+    name = broken(options, value if special else -value if negative else value, negative)
+    if name:
+        return None if case.get("refused") == {"constraint": name} else f"it breaks {name}"
+    if "accepted" not in case:
+        return "a refusal of a value that breaks nothing"
+    bits = 8 * struct.calcsize(code[1])
+    word = int(case["accepted"], 16)
+    sign, word = word >> (bits - 1), word & ((1 << (bits - 1)) - 1)
+    if value == ".nan":
+        return None if not sign and word == code[2] + (code[2] & -code[2]) // 2 else "no NaN"
+    if bool(sign) != negative:
+        return "the sign is not the text's"
+    if special:
+        return None if word == code[2] else "no infinity"
+    return None if word <= code[2] and is_nearest(code, word, value) else "not the nearest float"
+
+
+def float_faults(cases: Path) -> tuple[int, list[str]]:
+    """How many reads of a float were worked out, and the faults found in them."""
+    count, faults = 0, []
+    for path in lc.family_files(cases):
+        for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
+            refused = case.get("refused", {})
+            if (
+                case["format"] not in CODES
+                or refused.get("reason") in SYNTAX
+                or refused.get("constraint") in LENGTHS
+                or "options" in refused
+            ):
+                continue
+            count += 1
+            fault = float_fault(case)
+            if fault:
+                faults.append(f"{path.name}: {case['id']}: {fault}")
+    return count, faults
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--cases", type=Path)
     args = parser.parse_args()
     cases = args.cases or HERE.parent / "cases"
-    lc.main_check(SPEC, cases, None if args.cases else write_cases.families)
+    try:
+        lc.main_check(SPEC, cases, None if args.cases else write_cases.families)
+    except SystemExit as end:
+        if end.code:
+            raise
+    # The suite is of the contract's form, so each case can be taken apart.
+    count, faults = float_faults(cases)
+    print(*faults, f"{count:,} reads of a float worked out: {len(faults)} faults", sep="\n")
+    sys.exit(1 if faults else 0)
 
 
 if __name__ == "__main__":
