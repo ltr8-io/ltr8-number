@@ -26,8 +26,13 @@ INTEGER = r"-?(0|[1-9][0-9]*)"
 DECIMAL = r"-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?"
 BITS = r"[0-9a-f]{16}"
 BITS32 = r"[0-9a-f]{8}"
-LIMIT = frozenset({"max_text_length"})
-GRAMMAR = {**dict.fromkeys(write_cases.SWITCHES, lc.a_bool), "max_text_length": lc.a_limit}
+LENGTHS = frozenset(write_cases.LENGTHS)
+LIMIT = frozenset({"max_length"})
+GRAMMAR = {
+    **dict.fromkeys(write_cases.SWITCHES, lc.a_bool),
+    **dict.fromkeys(LENGTHS, lc.an_int(-lc.LARGEST)),
+    "max_length": lc.a_limit,
+}
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
 SYNTAX = {"CHARACTER": True, "END": True}
 TYPED = {**SYNTAX, "DECIMAL": True, "SPECIAL_VALUE": True, "RANGE": True}
@@ -92,7 +97,7 @@ def formed(name: str, value) -> lc.Format:
         name,
         options=GRAMMAR,
         reasons=SYNTAX,
-        constraints=LIMIT,
+        constraints=LENGTHS,
         defaults=LIMIT,
         value=value,
         options_refused=True,
@@ -107,7 +112,7 @@ def typed(name: str, value, integral: bool) -> lc.Format:
         name,
         options=options,
         reasons=TYPED,
-        constraints=LIMIT | frozenset(BOUNDS),
+        constraints=LENGTHS | frozenset(BOUNDS),
         defaults=LIMIT,
         value=value,
         options_refused=True,
@@ -117,7 +122,7 @@ def typed(name: str, value, integral: bool) -> lc.Format:
 SPEC = lc.Spec(
     {
         "number": formed("number", a_number_form),
-        # A scan is read under a grammar that holds a limit, and is never refused for it.
+        # A scan is read under a grammar that holds a length, and is never refused for one.
         "scan": lc.Format(
             "scan",
             options=GRAMMAR,
