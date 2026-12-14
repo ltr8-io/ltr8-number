@@ -1976,6 +1976,20 @@ def wide_texts(add: Add, fmt: str) -> None:
             add("octets", fmt, wide(count, character), {"min_length": 12, "max_length": 12})
 
 
+def lead_pairs() -> list[str]:
+    """The first and the last character that each octet from C2 to F4 begins in UTF-8, by the Unicode
+    Standard's Table 3-7: 102 characters, of 256 octets."""
+    pairs = []
+    for lead in range(0xC2, 0xF5):
+        least = {0xE0: 0xA0, 0xF0: 0x90}.get(lead, 0x80)
+        greatest = {0xED: 0x9F, 0xF4: 0x8F}.get(lead, 0xBF)
+        after = (lead >= 0xE0) + (lead >= 0xF0)
+        first = bytes([lead, least]) + b"\x80" * after
+        last = bytes([lead, greatest]) + b"\xbf" * after
+        pairs.append((first + last).decode())
+    return pairs
+
+
 def octets(add: Add) -> None:
     """Texts beyond ASCII, whose length is the octets of their UTF-8 and not their characters. None
     is of a format, so each is refused for its length or, within the limits, for its form."""
@@ -1997,6 +2011,11 @@ def octets(add: Add) -> None:
         add("octets-lone", "number", text, JSON)
     for text in [run(8) + HIGH, run(9) + HIGH, run(10) + HIGH]:
         add("octets-lone", "number", text, {"min_length": 12, "max_length": 12})
+    # Each octet that begins a character is counted, with those that follow it.
+    every = "1" + "".join(lead_pairs())
+    for fmt in READS:
+        for count in (len(every.encode()), len(every.encode()) - 1):
+            add("lead", fmt, every, {"max_length": count})
 
 
 # The digit one of four scripts, which no place for a digit refuses for its value: Arabic-Indic,
