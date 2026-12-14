@@ -512,7 +512,7 @@ None: no case asks a question a port may be unable to ask.
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal, hexadecimal and based texts read to the nearest binary32, rounded once, those that two roundings get wrong among them | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
-| [`choice-constraints`](choice-constraints.json) | 807 | Bounds and steps on each typed read, their order, a bound at and past the greatest size it may have, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
+| [`choice-constraints`](choice-constraints.json) | 858 | Bounds and steps on each typed read, their order, a bound at and past the greatest size it may have, an exponent far past every bound, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
 | [`choice-length-limit`](choice-length-limit.json) | 650 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; an integer whose exponent takes it past the limit; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
@@ -526,7 +526,7 @@ None: no case asks a question a port may be unable to ask.
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 3,954 | | |
+| Total | 4,005 | | |
 
 A case of a family other than `choice-length-limit` that the default limit would refuse states a
 `max_length` of 1,024, unless that would refuse it too.

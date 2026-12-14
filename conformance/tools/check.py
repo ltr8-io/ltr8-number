@@ -35,6 +35,7 @@ GRAMMAR = {
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
 SYNTAX = {"CHARACTER": True, "END": True}
 TYPED = {**SYNTAX, "DECIMAL": True, "SPECIAL_VALUE": True, "RANGE": True}
+UNRANGED = {reason: at for reason, at in TYPED.items() if reason != "RANGE"}
 SIGN = lc.a_string(r"[+-]")
 
 
@@ -103,14 +104,14 @@ def formed(name: str, value) -> lc.Format:
     )
 
 
-def typed(name: str, value, integral: bool) -> lc.Format:
+def typed(name: str, value, integral: bool, reasons=TYPED) -> lc.Format:
     options = {**GRAMMAR, **BOUNDS}
     if integral:
         options["allow_integral_decimals"] = lc.a_bool
     return lc.Format(
         name,
         options=options,
-        reasons=TYPED,
+        reasons=reasons,
         constraints=LENGTHS | frozenset(BOUNDS),
         defaults=LIMIT,
         value=value,
@@ -135,7 +136,7 @@ SPEC = lc.Spec(
         "hex-float": formed("hex-float", lc.a_string(BITS)),
         "binary32": formed("binary32", lc.a_string(BITS32)),
         "int64": typed("int64", lc.a_string(INTEGER), True),
-        "integer": typed("integer", lc.a_string(INTEGER), True),
+        "integer": typed("integer", lc.a_string(INTEGER), True, UNRANGED),
         "binary64": typed("binary64", lc.a_string(BITS), False),
         "decimal": typed("decimal", A_DECIMAL, False),
         "binary64-text": lc.Format(
