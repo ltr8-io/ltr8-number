@@ -42,9 +42,6 @@ sys.path.insert(0, str(HERE))
 
 import ltr8cases as lc  # noqa: E402
 
-# Python refuses to read or write an integer of more than 4,300 digits unless told otherwise.
-sys.set_int_max_str_digits(0)
-
 INT_MIN, INT_MAX = -(2**31), 2**31 - 1
 LONG_MIN, LONG_MAX = -(2**63), 2**63 - 1
 SWITCHES = (
@@ -55,14 +52,11 @@ SWITCHES = (
     "allow_special_values",
 )
 BOUNDS = ("min", "exclusive_min", "max", "exclusive_max", "multiple_of")
-LENGTHS = ("min_length", "max_length", "length")  # in the order they are judged
+LENGTHS = ("min_length", "max_length")
 MAX_LENGTH = 128  # the default of max_length
+UPPER = 1024  # the greatest max_length, and the most digits of a bound
+BOUND_EXPONENT = 8192  # the greatest power of ten of a bound, either side of zero
 TARGETS = ("int64", "binary64", "integer", "decimal")
-# The decimal digits every host measured holds in an integer however it is built: JavaScriptCore's,
-# the least, which docs/differences.md gives. No case reads to a value built of an integer of more.
-HELD_DIGITS = 313_592
-PAST_HELD = 10**HELD_DIGITS
-
 # Cases on which a port answers otherwise than the suite: id -> what it answers, and the clause.
 DISPUTED: dict[str, str] = {}
 
@@ -159,15 +153,10 @@ class Grammar:
     def viable(self, rule: str, text: str) -> int:
         """The length of the longest prefix of ``text`` that some text of ``rule`` begins with."""
         pre = self.rules[rule][1]
-        # Every prefix of a text of the prefix closure is in it too, so the longest is found by halving.
-        low, high = 0, len(text)
-        while low < high:
-            middle = (low + high + 1) // 2
-            if pre.fullmatch(text, 0, middle):
-                low = middle
-            else:
-                high = middle - 1
-        return low
+        k = 0
+        while k < len(text) and pre.fullmatch(text, 0, k + 1):
+            k += 1
+        return k
 
     def judge(self, rule: str, text: str):
         """``None`` where ``rule`` reads ``text`` whole, otherwise the refusal."""
@@ -177,29 +166,16 @@ class Grammar:
         return {"reason": "END" if k == len(text) else "CHARACTER", "index": k}
 
 
-def limit_of(options: dict) -> int | None:
-    """The greatest length of a text a case admits, None for no limit: the default where the case
-    sets neither it nor an exact length."""
-    limit = options.get("max_length", lc.UNLIMITED if "length" in options else MAX_LENGTH)
-    return None if limit == lc.UNLIMITED else limit
-
-
-def digits_of_value(options: dict) -> int | None:
-    """The most digits an integer's value may hold, None for no limit: where an exact length stands
-    in for the default, the greater of the two."""
-    if "max_length" in options:
-        return limit_of(options)
-    return max(MAX_LENGTH, options.get("length", 0))
+def most_of(options: dict) -> int:
+    """The greatest length of a text, which an integer's digits are held to as well."""
+    return options.get("max_length", MAX_LENGTH)
 
 
 def wrong_length(options: dict, count: int) -> str | None:
     """The first option on the length that a text of ``count`` units breaks."""
-    limit = limit_of(options)
     if count < options.get("min_length", 0):
         return "min_length"
-    if limit is not None and count > limit:
-        return "max_length"
-    return "length" if count != options.get("length", count) else None
+    return "max_length" if count > most_of(options) else None
 
 
 TOO_LONG = {"constraint": "max_length"}
@@ -265,17 +241,6 @@ def decimal_value(text: str) -> tuple[int, int]:
     return unscaled, len(fraction or "") - exponent
 
 
-def stop_at_host(text: str) -> None:
-    raise SystemExit(f"{text[:40]!r}: a case whose answer is its host's")
-
-
-def held(value: int, text: str) -> int:
-    """An integer a port builds in its host's own type, where every host measured holds it."""
-    if abs(value) >= PAST_HELD:
-        stop_at_host(text)
-    return value
-
-
 def number_form(g: Grammar, text: str) -> dict:
     sign, rest = sign_of(text)
     form: dict = {}
@@ -288,12 +253,12 @@ def number_form(g: Grammar, text: str) -> dict:
     radix = radix_of(rest, g)
     if radix != 10:
         form.update(kind="based-integer", radix=radix, digits=rest[2:])
-        value = held(int(rest[2:].replace("_", ""), radix), text)
+        value = int(rest[2:].replace("_", ""), radix)
         form["value"] = str(-value if sign == "-" else value)
         return form
     if not any(c in rest for c in ".eE"):
         form.update(kind="integer", digits=rest)
-        value = held(int(rest.replace("_", "")), text)
+        value = int(rest.replace("_", ""))
         form["value"] = str(-value if sign == "-" else value)
         return form
     integer, fraction, esign, edigits = float_parts(rest)
@@ -307,7 +272,7 @@ def number_form(g: Grammar, text: str) -> dict:
         if esign:
             form["exponent_sign"] = esign
     unscaled, scale = decimal_value(text)
-    form["unscaled"], form["scale"] = str(held(unscaled, text)), scale
+    form["unscaled"], form["scale"] = str(unscaled), scale
     return form
 
 
@@ -571,11 +536,18 @@ def constraint(options: dict, value_of) -> str | None:
     return None
 
 
+def sized(bound: str) -> bool:
+    """Whether a bound's digits and its power of ten are within what a parser takes."""
+    _, digits, exponent = Decimal(bound).as_tuple()
+    return len(digits) <= UPPER and abs(exponent) <= BOUND_EXPONENT
+
+
 def builds(options: dict) -> bool:
     """Whether a grammar and a parser are made with the options: whether they admit anything."""
-    lo, exact, limit = options.get("min_length", 0), options.get("length"), limit_of(options)
-    top = math.inf if limit is None else limit
-    if lo < 0 or top < max(lo, 1) or (exact is not None and not max(lo, 1) <= exact <= top):
+    least = options.get("min_length", 0)
+    if least < 0 or not max(least, 1) <= most_of(options) <= UPPER:
+        return False
+    if not all(sized(options[b]) for b in BOUNDS if b in options):
         return False
     if "min" in options and "exclusive_min" in options:
         return False
@@ -610,7 +582,7 @@ def read(target: str, options: dict, text: str):
     refused = length_refusal(options, text)
     if refused:
         return "refused", refused
-    g, limit = grammar(options), digits_of_value(options)
+    g = grammar(options)
     refused = g.judge("number", text)
     if refused:
         return "refused", refused
@@ -636,8 +608,6 @@ def read(target: str, options: dict, text: str):
             unscaled, scale = decimal_value(text)
             if not INT_MIN <= scale <= INT_MAX:
                 return "refused", {"reason": "RANGE", "index": 0}
-        # A host that cannot hold it answers before any bound is judged.
-        held(unscaled, text)
         broken = constraint(options, lambda: exact(text, g))
         if broken:
             return "refused", {"constraint": broken}
@@ -656,47 +626,19 @@ def read(target: str, options: dict, text: str):
                 return "refused", {"reason": "RANGE", "index": 0}
             value = unscaled * 10**-scale
         else:
-            if limit is not None and len(str(abs(unscaled))) - scale > limit:
+            if len(str(abs(unscaled))) - scale > most_of(options):
                 return "refused", TOO_LONG
-            if len(str(abs(unscaled))) - scale > HELD_DIGITS:
-                broken = constraint_far(options, unscaled, scale)
-                if broken:
-                    return "refused", {"constraint": broken}
-                if -scale > INT_MAX:
-                    return "refused", {"reason": "RANGE", "index": 0}
-                stop_at_host(text)
             value = unscaled * 10**-scale
     else:
         value = int(exact(text, g))
     if target == "int64" and not LONG_MIN <= value <= LONG_MAX:
         return "refused", {"reason": "RANGE", "index": 0}
     broken = constraint(options, lambda: Fraction(value))
-    return ("refused", {"constraint": broken}) if broken else ("accepted", str(held(value, text)))
-
-
-def constraint_far(options: dict, unscaled: int, scale: int) -> str | None:
-    """The bound or step a value of more digits than can be written out breaks: it is past every
-    bound on its side, and a step is judged on its digits and its exponent."""
-    big = Fraction(10) ** 40 * (1 if unscaled > 0 else -1)
-    if any(abs(Fraction(Decimal(options[b]))) >= 10**39 for b in BOUNDS if b in options):
-        raise ValueError("a bound too near the value stood in for")
-    lo = next((b for b in ("min", "exclusive_min") if b in options), None)
-    hi = next((b for b in ("max", "exclusive_max") if b in options), None)
-    if lo and big < 0:
-        return lo
-    if hi and big > 0:
-        return hi
-    if "multiple_of" in options:
-        # The value over the step, num / den, is whole where den divides unscaled x num x 10^-scale.
-        over = 1 / Fraction(Decimal(options["multiple_of"]))
-        den = over.denominator
-        if unscaled * over.numerator * pow(10, -scale, den) % den:
-            return "multiple_of"
-    return None
+    return ("refused", {"constraint": broken}) if broken else ("accepted", str(value))
 
 
 def limited(fmt: str, options: dict, text: str) -> bool:
-    """Whether a case is refused for the default limit, of its text or of the integer it builds."""
+    """Whether a case is refused for the greatest length, of its text or of the integer it builds."""
     if fmt in TARGETS:
         return read(fmt, options, text) == ("refused", TOO_LONG)
     return fmt != "scan" and length_refusal(options, text) == TOO_LONG
@@ -704,15 +646,14 @@ def limited(fmt: str, options: dict, text: str) -> bool:
 
 # The cases.
 
-# The one family whose cases the limit refuses. A case of any other that the limit would refuse
-# states that there is none.
+# The family the length limit is asked in. A case of any other that the default would refuse states
+# the upper bound, unless that would refuse it too.
 LIMIT_FAMILY = "choice-length-limit"
 
 # The ids that are retired, by group: no case takes one.
 RETIRED = {
     f"{LIMIT_FAMILY}.malformed-all": {9},
     f"{LIMIT_FAMILY}.supplementary": {*range(1, 20, 2), 20},
-    f"{LIMIT_FAMILY}.lone-surrogate": {*range(1, 24, 2)},
 }
 
 
@@ -741,12 +682,20 @@ class Writer:
         else:
             cases.append(case)
 
+    def refused(self, cases, family, group, fmt, options) -> None:
+        """A case of options that make no grammar or no parser."""
+        if builds(options):
+            raise SystemExit(f"{options}: options that build a parser")
+        case = {"id": self.next_id(family, group), "format": fmt, "options": options}
+        cases.append({**case, "refused": {"options": True}})
+
     def case(self, cases, family, group, fmt, text, options=None) -> dict:
         options = {k: v for k, v in (options or {}).items() if v is not False}
         if not builds(options):
             raise SystemExit(f"{text[:40]!r}: a case read under options that build no parser")
         if family != LIMIT_FAMILY and limited(fmt, options, text):
-            options["max_length"] = lc.UNLIMITED
+            raised = {**options, "max_length": UPPER}
+            options = options if limited(fmt, raised, text) else raised
         case = {"id": self.next_id(family, group), "format": fmt}
         if options:
             case["options"] = options
@@ -1066,6 +1015,12 @@ INFINITY_BOUNDS = [
 ]  # fmt: skip
 
 
+# Bounds at and past the digits and the power of ten a parser takes: the digits are those of the
+# unscaled value, a zero after the point among them.
+BOUND_SIZES = ["1" + "0" * (UPPER - 1), "1" + "0" * UPPER, "1e8192", "1e8193", "1e-8192", "1e-8193",
+               "0.1e8193", "1.0e-8192"]  # fmt: skip
+
+
 # A value past the type of each read that has a range of its own in every port.
 RANGE_FIRST = {"int64": "1e19", "binary64": "1e999", "decimal": "1e2147483649"}
 
@@ -1090,15 +1045,7 @@ def choice_constraints(w: Writer) -> None:
                        {"min": "1", "exclusive_max": "1"}, {"exclusive_min": "1", "max": "1"},
                        {"min": "0.1", "max": "0.9", "multiple_of": "1"},
                        {"exclusive_min": "0", "exclusive_max": "1", "multiple_of": "1"}]:  # fmt: skip
-            assert not builds(bounds)
-            cases.append(
-                {
-                    "id": w.next_id("choice-constraints", f"{target}.refused"),
-                    "format": target,
-                    "options": bounds,
-                    "refused": {"options": True},
-                }
-            )
+            w.refused(cases, "choice-constraints", f"{target}.refused", target, bounds)
         for bounds in [
             {"min": "1", "max": "1"},
             {"min": "0.2", "max": "0.8"},
@@ -1106,14 +1053,16 @@ def choice_constraints(w: Writer) -> None:
         ]:
             assert builds(bounds)
             w.case(cases, "choice-constraints", f"{target}.coherent", target, "1", bounds)
-    for bounds, text in [({"max": "10"}, "1e2147483648"), ({"min": "0"}, "-1e2147483648"),
-                         ({"exclusive_max": "1e20"}, "5e9999999999"), ({"min": "0"}, "1e2147483648"),
-                         ({"max": "10"}, "-1e2147483648"), ({"multiple_of": "3"}, "1e2147483648"),
-                         ({"multiple_of": "3"}, "3e2147483648"),
-                         ({"max": "10", "multiple_of": "3"}, "1e2147483648"),
-                         ({"max": "10", "multiple_of": "3"}, "-1e2147483648")]:  # fmt: skip
-        options = {"allow_integral_decimals": True, **bounds}
-        w.case(cases, "choice-constraints", "integer.past-zeros", "integer", text, options)
+    for target in TARGETS:
+        for sign, bounds in [("-", ("min", "exclusive_min")), ("", BOUNDS[2:])]:
+            for bound, size in itertools.product(bounds, BOUND_SIZES):
+                options = {bound: sign + size}
+                if builds(options):
+                    w.case(
+                        cases, "choice-constraints", f"{target}.bound-size", target, "1", options
+                    )
+                else:
+                    w.refused(cases, "choice-constraints", f"{target}.bound-size", target, options)
     for text, bounds in INFINITY_BOUNDS:
         options = {"allow_special_values": True, **bounds}
         w.case(cases, "choice-constraints", "binary64.infinities", "binary64", text, options)
@@ -1356,7 +1305,6 @@ COUNTED = {
 
 READS = ("number", "rational", "complex", "hex-float", "binary32", *TARGETS)
 SMILE = "\U0001f600"
-HIGH, LOW = "\ud800", "\udc00"
 
 # Texts of the default limit's length that no format reads, refused for their form; and of one
 # character more, refused for their length, though nothing in them begins a number.
@@ -1370,16 +1318,16 @@ INTEGER_VALUES = ["1e127", "1e128", "-1e127", "-1e128", "1e700000000", "12e126",
                   "1.5e128", "10e126", "10e127", "100e126", "0.001e130", "0.001e131", "0e700000000",
                   "-0.0e99999999999", "1e18446744073709551617", "-1e18446744073709551617",
                   "10e-18446744073709551617", "1.5", "1e-128"]  # fmt: skip
-LONG_BOUND = "1" + "0" * 4999
+LONG_BOUND = "1" + "0" * (UPPER - 1)
 
 
 def choice_length_limit(w: Writer) -> None:
     cases = w.family(
         LIMIT_FAMILY,
-        "Texts at and past the length limit, 128 by default, set lower, set higher and"
-        " taken away, and at, below and past a least and an exact length, refused for their length"
-        " before their form is read; an integer of more digits than the limit; a scan, which is held"
-        " to no length; and options on the length that build no grammar.",
+        "Texts at and past the length limit, 128 by default, set lower, set higher and to its"
+        " upper bound, and at, below and past a least length, refused for their length before their"
+        " form is read; an integer of more digits than the limit; a scan, which is held to no"
+        " length; and options on the length that build no grammar.",
     )
 
     def add(group: str, fmt: str, text: str, options: dict) -> None:
@@ -1409,15 +1357,11 @@ def choice_length_limit(w: Writer) -> None:
         if character.isascii():
             add("malformed-all", fmt, character * n, JSON)
         add("malformed-all", fmt, character * (n + 1), JSON)
-    for text in ["a" * 5000, run(n - 1) + ".", run(n) + ".", run(n - 2) + "e+", run(n - 1) + "e+",
+    for text in ["a" * (UPPER + 1), run(n - 1) + ".", run(n) + ".", run(n - 2) + "e+", run(n - 1) + "e+",
                  run(64) + "x" + run(n - 65), run(64) + "x" + run(n - 64), "0" + run(n - 1),
                  "0" + run(n)]:  # fmt: skip
         add("malformed", "number", text, JSON)
     add("supplementary", "number", SMILE + run(n), JSON)
-    for fmt in READS:
-        add("lone-surrogate", fmt, run(n) + HIGH, JSON)
-    for text in [HIGH * (n + 1), LOW + run(n), run(n - 1) + LOW + HIGH]:
-        add("lone-surrogate", "number", text, JSON)
 
     for text in INTEGER_VALUES:
         add("integer-value", "integer", text, INTEGRAL)
@@ -1450,29 +1394,11 @@ def choice_length_limit(w: Writer) -> None:
         add("higher", fmt, text, {**options, "max_length": n + 1})
     for text in ["1e128", "1e129"]:
         add("higher", "integer", text, {**INTEGRAL, "max_length": n + 1})
-    for fmt, options, text in of_length(1000) + of_length(1001):
-        add("higher", fmt, text, {**options, "max_length": 1000})
-    for text in ["1e999", "1e1000"]:
-        add("higher", "integer", text, {**INTEGRAL, "max_length": 1000})
-    # One text of each format at higher limits still, the last far above it.
-    for limit, length in [(5000, 5000), (5000, 5001), (INT_MAX, 5001)]:
-        for fmt in READS:
-            options, text = next((o, t) for f, o, t in of_length(length) if f == fmt)
-            add("higher", fmt, text, {**options, "max_length": limit})
-    for limit, text in [(5000, "1e4999"), (5000, "1e5000"), (INT_MAX, "1e5000")]:
-        add("higher", "integer", text, {**INTEGRAL, "max_length": limit})
-    for fmt, options, text in of_length(n + 1):
-        add("unlimited", fmt, text, {**options, "max_length": lc.UNLIMITED})
-    for text in [run(5000), "x" + run(n), run(n) + "x", run(n) + SMILE]:
-        add("unlimited", "number", text, {"max_length": lc.UNLIMITED})
-    for text in ["1e128", "-1e1000", "1e4999", "-123e4997", run(5000)]:
-        add("unlimited", "integer", text, {**INTEGRAL, "max_length": lc.UNLIMITED})
-    for fmt in ("integer", "decimal"):
-        text = fill(4000, "-0x", cycle=HEX_CYCLE)
-        add("unlimited", fmt, text, {**RADIX, "max_length": lc.UNLIMITED})
-    add("unlimited", "decimal", fill(5000, "1."), {"max_length": lc.UNLIMITED})
-
-    for text, options in [(run(n + 1), JSON), (run(5000) + ",", JSON), (run(n + 1) + ".x", JSON),
+    for fmt, options, text in of_length(UPPER) + of_length(UPPER + 1):
+        add("higher", fmt, text, {**options, "max_length": UPPER})
+    for text in ["1e1023", "1e1024"]:
+        add("higher", "integer", text, {**INTEGRAL, "max_length": UPPER})
+    for text, options in [(run(n + 1), JSON), (run(UPPER + 1) + ",", JSON), (run(n + 1) + ".x", JSON),
                           (run(n + 1) + ".", JSON), ("-" + run(n) + "e+10]", JSON), ("12," + "x" * n, JSON),
                           ("x" * (n + 1), JSON), ("0x" + run(n, HEX_CYCLE) + ",", RADIX),
                           ("12345,", {"max_length": 2}), ("1.2x", {"max_length": 1})]:  # fmt: skip
@@ -1480,15 +1406,8 @@ def choice_length_limit(w: Writer) -> None:
 
     for fmt, limits in [*((fmt, (0, -1)) for fmt in (*READS, "scan")), ("number", (-n, INT_MIN))]:
         for limit in limits:
-            cases.append(
-                {
-                    "id": w.next_id(LIMIT_FAMILY, "refused"),
-                    "format": fmt,
-                    "options": {"max_length": limit},
-                    "refused": {"options": True},
-                }
-            )
-    lengths(w, cases, add)
+            w.refused(cases, LIMIT_FAMILY, "refused", fmt, {"max_length": limit})
+    least(w, cases, add)
 
 
 # Texts of five, six and seven characters, each of its format.
@@ -1504,99 +1423,61 @@ SIZED = {
     "decimal": ("1.5e1", "1.5e10", "1.5e100"),
 }
 
-# Options on the length that admit nothing, each alone and against another.
-NO_LENGTH = [{"length": 0}, {"length": -1}, {"min_length": -1}, {"min_length": 3, "max_length": 2},
-             {"length": 3, "max_length": 2}, {"min_length": 3, "length": 2},
-             {"min_length": MAX_LENGTH + 1}]  # fmt: skip
+# Options on the length that admit nothing, and options past the upper bound.
+NO_LENGTH = [{"min_length": -1}, {"min_length": 3, "max_length": 2}, {"min_length": MAX_LENGTH + 1}]
+PAST_UPPER = [{"max_length": UPPER + 1}, {"min_length": UPPER + 1, "max_length": UPPER + 1}]
 
 
-def lengths(w: Writer, cases: list[dict], add: Callable[[str, str, str, dict], None]) -> None:
-    """The cases of the three options on the length, together and apart."""
+def least(w: Writer, cases: list[dict], add: Callable[[str, str, str, dict], None]) -> None:
+    """The cases of a least length, alone and beside a greatest."""
     n = MAX_LENGTH
-    for fmt, texts in SIZED.items():
-        for name in LENGTHS:
-            for text in texts:
-                add("figure", fmt, text, {name: 6})
-        # A text of no form, of the wrong length and then of a right one.
-        for options in [{"min_length": 5}, {"max_length": 3}, {"length": 5}, {"length": 4},
-                        {"min_length": 4, "max_length": 4}]:  # fmt: skip
-            add("figure-malformed", fmt, "x123", options)
-        for options in [{"min_length": 1}, {"length": 1}, {"min_length": 0}]:
-            add("figure-empty", fmt, "", options)
 
-    # More than one broken: the least is judged first, then the most, then the exact length.
-    for fmt in ("number", *TARGETS):
-        for options, text in [({"min_length": 4, "length": 5}, "123"), ({"max_length": 4, "length": 4}, "12345"),
-                              ({"min_length": 3, "max_length": 6, "length": 5}, "12"),
-                              ({"min_length": 3, "max_length": 6, "length": 5}, "1234"),
-                              ({"min_length": 3, "max_length": 6, "length": 5}, "12345"),
-                              ({"min_length": 3, "max_length": 6, "length": 5}, "1234567"),
-                              ({"length": 5}, run(n)), ({"length": 5}, run(n + 1)),
-                              ({"min_length": 5}, run(n)), ({"min_length": 5}, run(n + 1))]:  # fmt: skip
-            add("figure-order", fmt, text, options)
-    # The length before the type and before a bound.
-    for fmt, text in [("int64", "1.5"), ("integer", "1e999"), ("decimal", ".inf"), ("binary64", "1e999")]:  # fmt: skip
-        for options in [{"min_length": 6}, {"length": 6}]:
-            add("figure-order", fmt, text, {"allow_special_values": True, **options})
-    for fmt in TARGETS:
-        for options in [{"min_length": 3}, {"length": 3}, {"length": 2}]:
-            add("figure-order", fmt, "99", {"max": "10", **options})
-
-    # An exact length replaces the default, and a least one past it needs a greatest beside it.
-    for fmt in READS:
-        for options, counts in [({"length": 200}, (199, 200, 201)),
-                                ({"min_length": 200, "max_length": 300}, (199, 200, 300, 301))]:  # fmt: skip
+    def sizes(group: str, options: dict, counts: tuple[int, ...]) -> None:
+        for fmt in READS:
             for count in counts:
                 needed, text = next((o, t) for f, o, t in of_length(count) if f == fmt)
-                add("past-default", fmt, text, {**needed, **options})
-    for options, counts in [({"length": n}, (n - 1, n, n + 1)), ({"length": n + 1}, (n, n + 1, n + 2)),
-                            ({"min_length": n}, (n - 1, n, n + 1)),
-                            ({"min_length": 150, "length": 200}, (149, 199, 200, 201)),
-                            ({"length": 200, "max_length": 300}, (199, 200, 201, 301)),
-                            ({"length": 200, "max_length": lc.UNLIMITED}, (199, 200, 201)),
-                            ({"min_length": 200, "max_length": lc.UNLIMITED}, (199, 200, 5000)),
-                            ({"length": 5, "max_length": lc.UNLIMITED}, (n + 1,)),
-                            ({"min_length": 5, "max_length": lc.UNLIMITED}, (n + 1,))]:  # fmt: skip
-        for count in counts:
-            add("past-default", "number", run(count), options)
+                add(group, fmt, text, {**needed, **options})
 
-    # An integer's digits are held to the greatest length, and where an exact one replaces the
-    # default, to the greater of the two.
-    for text, options in [("1e127", {"length": 5}), ("1e128", {"length": 5}), ("1e128", {"min_length": 5}),
-                          ("1e128", {"length": 5, "max_length": lc.UNLIMITED}),
-                          ("1e009", {"length": 5, "max_length": 10}), ("1e010", {"length": 5, "max_length": 10}),
-                          ("1e5", {"length": 3}), ("1e1", {"min_length": 3}), ("1e3", {"min_length": 5}),
-                          ("1." + "0" * 194 + "e199", {"length": 200}), ("1." + "0" * 194 + "e200", {"length": 200}),
-                          ("1e128", {"length": n}), ("1e127", {"min_length": 3, "length": 5}),
-                          ("1e128", {"min_length": 3, "length": 5}),
-                          ("1." + "0" * 194 + "e299", {"min_length": 200, "max_length": 300}),
-                          ("1." + "0" * 194 + "e300", {"min_length": 200, "max_length": 300})]:  # fmt: skip
-        add("figure-integer", "integer", text, {**INTEGRAL, **options})
+    for fmt, texts in SIZED.items():
+        for options in [{"min_length": 6}, {"min_length": 6, "max_length": 6}]:
+            for text in texts:
+                add("least", fmt, text, options)
+        # A text of no form, of the wrong length and then of a right one.
+        for options in [{"min_length": 5}, {"min_length": 4, "max_length": 4}]:
+            add("least-malformed", fmt, "x123", options)
+        for options in [{"min_length": 1}, {"min_length": 0}]:
+            add("least-empty", fmt, "", options)
+    for options, text in [({"min_length": 0}, "1"), ({"max_length": 1}, "1"),
+                          ({"min_length": 0, "max_length": 1}, "1")]:  # fmt: skip
+        add("least", "number", text, options)
+    # The length before the type and before a bound.
+    for fmt, text in [("int64", "1.5"), ("integer", "1e999"), ("decimal", ".inf"), ("binary64", "1e999")]:  # fmt: skip
+        add("least-first", fmt, text, {"allow_special_values": True, "min_length": 6})
+        add("least-first", fmt, "99", {"max": "10", "min_length": 3})
 
-    for options in [{"min_length": 50}, {"length": 5}, {"length": 200}, {"min_length": 1, "max_length": 2}]:  # fmt: skip
-        add("figure-scan", "scan", "123,", options)
-        add("figure-scan", "scan", "1.x", options)
+    # A least length leaves the default, and one past it needs a greatest beside it.
+    sizes("least-default", {"min_length": 5}, (n, n + 1))
+    sizes("least-default", {"min_length": 200, "max_length": 300}, (199, 200, 300, 301))
+    for count in (n - 1, n, n + 1):
+        add("least-default", "number", run(count), {"min_length": n})
+    sizes("upper-bound", {"min_length": UPPER, "max_length": UPPER}, (UPPER - 1, UPPER, UPPER + 1))
 
-    # The least options that admit something, beside those that admit nothing.
-    for options, text in [({"min_length": 0}, "1"), ({"max_length": 1}, "1"), ({"length": 1}, "1"),
-                          ({"min_length": 0, "max_length": 1}, "1"), ({"min_length": 2, "max_length": 2}, "12"),
-                          ({"min_length": 2, "max_length": 2, "length": 2}, "12")]:  # fmt: skip
-        add("figure", "number", text, options)
-    refused = [(fmt, options) for fmt in (*READS, "scan") for options in NO_LENGTH]
-    refused += [("number", {"min_length": n + 1, "max_length": n}), ("number", {"length": n + 1, "max_length": n}),
-                ("number", {"min_length": -1, "max_length": lc.UNLIMITED}), ("number", {"min_length": 200}),
-                ("number", {"min_length": 2, "max_length": 4, "length": 1}),
-                ("number", {"min_length": 2, "max_length": 4, "length": 5})]  # fmt: skip
-    for fmt, options in refused:
-        assert not builds(options)
-        cases.append(
-            {
-                "id": w.next_id(LIMIT_FAMILY, "refused"),
-                "format": fmt,
-                "options": options,
-                "refused": {"options": True},
-            }
-        )
+    # An integer's digits are held to the greatest length, and not to the least.
+    for text, options in [("1e1", {"min_length": 3}), ("1e9", {"min_length": 5}), ("1e128", {"min_length": 5}),
+                          (fill(200, "1.", "e299", "0"), {"min_length": 200, "max_length": 300}),
+                          (fill(200, "1.", "e300", "0"), {"min_length": 200, "max_length": 300})]:  # fmt: skip
+        add("least-integer", "integer", text, {**INTEGRAL, **options})
+
+    for options in [{"min_length": 50}, {"min_length": 1, "max_length": 2}]:
+        add("least-scan", "scan", "123,", options)
+        add("least-scan", "scan", "1.x", options)
+    add("upper-bound", "scan", run(UPPER + 1) + ",", {"max_length": UPPER})
+
+    for fmt in (*READS, "scan"):
+        for options in NO_LENGTH:
+            w.refused(cases, LIMIT_FAMILY, "least-refused", fmt, options)
+        for options in PAST_UPPER:
+            w.refused(cases, LIMIT_FAMILY, "upper-bound-refused", fmt, options)
 
 
 if __name__ == "__main__":
