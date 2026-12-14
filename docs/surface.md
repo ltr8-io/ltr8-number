@@ -21,7 +21,7 @@ anything that gives its bytes, a `str` or bytes that may be no UTF-8, and an ind
 | A grammar made from the five switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` | `NumberGrammar::builder()` ... `.build()` |
 | The five switches | `allowPlusSign`, `allowLeadingPoint`, `allowSeparators`, `allowRadixPrefixes`, `allowSpecialValues` | the same five names, fields of `NumberGrammarOptions` | `allow_plus_sign`, `allow_leading_point`, `allow_separators`, `allow_radix_prefixes`, `allow_special_values` |
 | The grammar of every switch off | `NumberGrammar.JSON` | `JSON_NUMBER_GRAMMAR` | `NumberGrammar::JSON` |
-| The greatest length of a text, in octets of its UTF-8, 128 unless it is set and 1,024 at most, which `integer` holds on its value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` | `max_length` |
+| The greatest length of a text, in octets of its UTF-8, 128 unless it is set and 1,024 at most, which `integer` and `decimal` hold on their value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` | `max_length` |
 | The least length of a text, in the same octets | `minLength` | `minLength`, a field of `NumberGrammarOptions` | `min_length` |
 
 ## The formats of a text
