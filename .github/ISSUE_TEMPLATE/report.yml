@@ -18,6 +18,8 @@ body:
       options:
         - Java (io.ltr8:ltr8-number)
         - TypeScript (@ltr8/number)
+        - Rust (ltr8-number)
+        - Go (github.com/ltr8-io/ltr8-number-go)
     validations:
       required: true
   - type: textarea

@@ -53,7 +53,7 @@ The Go has one read for each question too, which answers an `error` beside the v
 | `int64` | `parseLong` | `parseInt64`, `tryParseInt64` | `parser.parse::<i64>` | `parser.ParseInt64` |
 | `integer` | `parseBigInteger` | `parseBigInt`, `tryParseBigInt` | `parser.parse::<BigInt>` | `parser.ParseBigInt`, a `*big.Int` |
 | `binary64` | `parseDouble` | `parseNumber`, `tryParseNumber` | `parser.parse::<f64>` | `parser.ParseFloat64`, a `float64` |
-| `binary32` | `parseBinary32`, a `float` | `parseBinary32`, `tryParseBinary32`, a `number` | `parser.parse_binary32`, an `f32` | `parser.ParseFloat32`, a `float32` |
+| `binary32` | `parseBinary32`, a `float` | `parseBinary32`, `tryParseBinary32`, a `number` | `parser.parse::<f32>`, an `f32` | `parser.ParseFloat32`, a `float32` |
 | `hex-float` | `parseHexFloat`, a `double` | `parseHexFloat`, `tryParseHexFloat`, a `number` | `parser.parse_hex_float`, an `f64` | `parser.ParseHexFloat`, a `float64` |
 | `hex-float32` | `parseHexFloat32`, a `float` | `parseHexFloat32`, `tryParseHexFloat32`, a `number` | `parser.parse_hex_float32`, an `f32` | `parser.ParseHexFloat32`, a `float32` |
 | `decimal` | `parseBigDecimal` | `parseDecimal`, `tryParseDecimal` | `parser.parse::<BigDecimal>` | `parser.ParseDecimal`, a `Decimal` |
@@ -76,7 +76,7 @@ either.
 | The reasons | `CHARACTER`, `END`, `DECIMAL`, `SPECIAL_VALUE`, `RANGE` | the same five, as strings | `Reason`: `Character`, `End`, `Decimal`, `SpecialValue`, `Range` | `ReasonCharacter`, `ReasonEnd`, `ReasonDecimal`, `ReasonSpecialValue`, `ReasonRange`, whose text is the suite's |
 | A value the options refuse, or a text of a length they refuse | `NumberConstraintException` | `NumberConstraintError` | `NumberError::Constraint` | `*ConstraintError` |
 | Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH` | `constraint`, the same names, as strings | `constraint`, a `Constraint`: the option's name in the language's case, `ExclusiveMin`, `MinLength`, `MaxLength` | `Constraint`, whose text is the field's name: `ExclusiveMin`, `MinLength`, `MaxLength` |
-| The length allowed, and what it counted | | | `limit`, a `Limit`: `Bytes` of the text, or `Digits` of an integer | `Limit`, and `Digits` where it counts those of the value |
+| The length allowed, and what it counted | | | `limit`, a `Limit`: `Bytes` of the text, or `Digits` of the value | `Limit`, and `Digits` where it counts those of the value |
 
 ## The values
 

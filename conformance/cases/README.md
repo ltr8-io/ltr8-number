@@ -7,8 +7,7 @@ sections are the contract every ltr8 hub's suite shares, held byte for byte with
 `docs/case-format.md`; the later ones are this hub's formats, options, values, reasons and families.
 
 A port reads the suite at a pinned commit of this hub, or a checkout this hub's checker has
-passed. Until the library moves to its ports, the implementations that build it first read this
-directory from a sibling checkout.
+passed.
 
 The cases are written to version 2 of the case format.
 
