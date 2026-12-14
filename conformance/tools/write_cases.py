@@ -178,11 +178,18 @@ class Grammar:
 
 
 def limit_of(options: dict) -> int | None:
-    """The greatest length a case admits, None for no limit: where the case sets none, the default,
-    or a greater length that the case needs."""
-    if "max_length" not in options:
-        return max(MAX_LENGTH, options.get("min_length", 0), options.get("length", 0))
-    return None if options["max_length"] == lc.UNLIMITED else options["max_length"]
+    """The greatest length of a text a case admits, None for no limit: the default where the case
+    sets neither it nor an exact length."""
+    limit = options.get("max_length", lc.UNLIMITED if "length" in options else MAX_LENGTH)
+    return None if limit == lc.UNLIMITED else limit
+
+
+def digits_of_value(options: dict) -> int | None:
+    """The most digits an integer's value may hold, None for no limit: where an exact length stands
+    in for the default, the greater of the two."""
+    if "max_length" in options:
+        return limit_of(options)
+    return max(MAX_LENGTH, options.get("length", 0))
 
 
 def wrong_length(options: dict, count: int) -> str | None:
@@ -566,9 +573,8 @@ def constraint(options: dict, value_of) -> str | None:
 
 def builds(options: dict) -> bool:
     """Whether a grammar and a parser are made with the options: whether they admit anything."""
-    lo, exact = options.get("min_length", 0), options.get("length")
-    limit = options.get("max_length", lc.UNLIMITED)
-    top = math.inf if limit == lc.UNLIMITED else limit
+    lo, exact, limit = options.get("min_length", 0), options.get("length"), limit_of(options)
+    top = math.inf if limit is None else limit
     if lo < 0 or top < max(lo, 1) or (exact is not None and not max(lo, 1) <= exact <= top):
         return False
     if "min" in options and "exclusive_min" in options:
@@ -604,7 +610,7 @@ def read(target: str, options: dict, text: str):
     refused = length_refusal(options, text)
     if refused:
         return "refused", refused
-    g, limit = grammar(options), limit_of(options)
+    g, limit = grammar(options), digits_of_value(options)
     refused = g.judge("number", text)
     if refused:
         return "refused", refused
@@ -1500,7 +1506,8 @@ SIZED = {
 
 # Options on the length that admit nothing, each alone and against another.
 NO_LENGTH = [{"length": 0}, {"length": -1}, {"min_length": -1}, {"min_length": 3, "max_length": 2},
-             {"length": 3, "max_length": 2}, {"min_length": 3, "length": 2}]  # fmt: skip
+             {"length": 3, "max_length": 2}, {"min_length": 3, "length": 2},
+             {"min_length": MAX_LENGTH + 1}]  # fmt: skip
 
 
 def lengths(w: Writer, cases: list[dict], add: Callable[[str, str, str, dict], None]) -> None:
@@ -1535,32 +1542,35 @@ def lengths(w: Writer, cases: list[dict], add: Callable[[str, str, str, dict], N
         for options in [{"min_length": 3}, {"length": 3}, {"length": 2}]:
             add("figure-order", fmt, "99", {"max": "10", **options})
 
-    # A length past the default and no greatest set: the limit is that length.
+    # An exact length replaces the default, and a least one past it needs a greatest beside it.
     for fmt in READS:
-        for options, counts in [({"length": 200}, (199, 200, 201)), ({"min_length": 200}, (199, 200, 201))]:  # fmt: skip
+        for options, counts in [({"length": 200}, (199, 200, 201)),
+                                ({"min_length": 200, "max_length": 300}, (199, 200, 300, 301))]:  # fmt: skip
             for count in counts:
                 needed, text = next((o, t) for f, o, t in of_length(count) if f == fmt)
-                add("raised", fmt, text, {**needed, **options})
+                add("past-default", fmt, text, {**needed, **options})
     for options, counts in [({"length": n}, (n - 1, n, n + 1)), ({"length": n + 1}, (n, n + 1, n + 2)),
-                            ({"min_length": n}, (n - 1, n, n + 1)), ({"min_length": n + 1}, (n, n + 1, n + 2)),
+                            ({"min_length": n}, (n - 1, n, n + 1)),
                             ({"min_length": 150, "length": 200}, (149, 199, 200, 201)),
-                            ({"min_length": 200, "max_length": 300}, (199, 200, 300, 301)),
                             ({"length": 200, "max_length": 300}, (199, 200, 201, 301)),
                             ({"length": 200, "max_length": lc.UNLIMITED}, (199, 200, 201)),
                             ({"min_length": 200, "max_length": lc.UNLIMITED}, (199, 200, 5000)),
                             ({"length": 5, "max_length": lc.UNLIMITED}, (n + 1,)),
                             ({"min_length": 5, "max_length": lc.UNLIMITED}, (n + 1,))]:  # fmt: skip
         for count in counts:
-            add("raised", "number", run(count), options)
+            add("past-default", "number", run(count), options)
 
-    # An integer's digits are held to the greatest length alone, as it is set, by default or raised.
+    # An integer's digits are held to the greatest length, and where an exact one replaces the
+    # default, to the greater of the two.
     for text, options in [("1e127", {"length": 5}), ("1e128", {"length": 5}), ("1e128", {"min_length": 5}),
                           ("1e128", {"length": 5, "max_length": lc.UNLIMITED}),
                           ("1e009", {"length": 5, "max_length": 10}), ("1e010", {"length": 5, "max_length": 10}),
                           ("1e5", {"length": 3}), ("1e1", {"min_length": 3}), ("1e3", {"min_length": 5}),
                           ("1." + "0" * 194 + "e199", {"length": 200}), ("1." + "0" * 194 + "e200", {"length": 200}),
-                          ("1." + "0" * 194 + "e199", {"min_length": 200}),
-                          ("1." + "0" * 194 + "e200", {"min_length": 200})]:  # fmt: skip
+                          ("1e128", {"length": n}), ("1e127", {"min_length": 3, "length": 5}),
+                          ("1e128", {"min_length": 3, "length": 5}),
+                          ("1." + "0" * 194 + "e299", {"min_length": 200, "max_length": 300}),
+                          ("1." + "0" * 194 + "e300", {"min_length": 200, "max_length": 300})]:  # fmt: skip
         add("figure-integer", "integer", text, {**INTEGRAL, **options})
 
     for options in [{"min_length": 50}, {"length": 5}, {"length": 200}, {"min_length": 1, "max_length": 2}]:  # fmt: skip
@@ -1574,7 +1584,7 @@ def lengths(w: Writer, cases: list[dict], add: Callable[[str, str, str, dict], N
         add("figure", "number", text, options)
     refused = [(fmt, options) for fmt in (*READS, "scan") for options in NO_LENGTH]
     refused += [("number", {"min_length": n + 1, "max_length": n}), ("number", {"length": n + 1, "max_length": n}),
-                ("number", {"min_length": -1, "max_length": lc.UNLIMITED}),
+                ("number", {"min_length": -1, "max_length": lc.UNLIMITED}), ("number", {"min_length": 200}),
                 ("number", {"min_length": 2, "max_length": 4, "length": 1}),
                 ("number", {"min_length": 2, "max_length": 4, "length": 5})]  # fmt: skip
     for fmt, options in refused:

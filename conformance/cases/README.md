@@ -305,7 +305,7 @@ before any character is read:
 | Option | Admits | Where a case does not set it |
 |---|---|---|
 | `min_length` | a text of at least this length | any length |
-| `max_length` | a text of at most this length | 128, or the greater of `min_length` and `length` where that is more |
+| `max_length` | a text of at most this length | 128, or any length where `length` is set |
 | `length` | a text of exactly this length | any length |
 
 The length is the text's as the port is given it, in the port's own unit, and nothing is counted or
@@ -321,8 +321,9 @@ the judgement of a value by the options never names it, and a reader does not as
 refused for it.
 
 `max_length` alone has a default, the library's own and no standard's, and alone takes `unlimited`,
-which sets none. A `min_length` of 200 and no `max_length` so admits a length of 200 and no more. No
-bound raises the default: a bound of 5,000 digits builds a parser, and the limit on the text stays.
+which sets none. A `length` that is set replaces the default: 129 characters under a `length` of 5
+are refused for `length`. No bound raises the default: a bound of 5,000 digits builds a parser, and
+the limit on the text stays.
 
 `scan` is held to none of the three: it builds nothing, and its answer is where the number ends. A
 caller asks it whether a text past the limit has a number's form.
@@ -439,8 +440,9 @@ Every component is as written, separators kept; every quantity that can pass 2^5
 - `int64` holds -2^63 to 2^63 - 1. With `allow_integral_decimals`, a decimal whose value is an
   integer outside that range is `RANGE`, and one whose value is no integer is `DECIMAL` however
   many digits it has: `99999999999999999999.5` is `DECIMAL`.
-- `integer` holds `max_length` on what it builds too, and neither `min_length` nor `length`. With
-  `allow_integral_decimals`, a decimal whose value is an integer of more decimal digits than the
+- `integer` holds `max_length` on what it builds too. Where a `length` replaces the default, that is
+  the greater of 128 and the `length`, and the refusal still names `max_length`. With
+  `allow_integral_decimals`, a decimal whose value is an integer of more decimal digits than that
   limit, those its exponent adds among them, and no sign and no leading zero, is refused for
   `max_length`. It is judged from the digits and the exponent, before the integer is built: after
   `DECIMAL`, and before the bounds. So by default `1e127` is read, `1e128` and `1e700000000` are
@@ -495,8 +497,8 @@ bounds, the lower is judged first, then the upper, then the step. NaN breaks eve
 multiple; an infinity breaks the bound on its side and is no multiple.
 
 A grammar is not built, and the case is `{"options": true}`, where `min_length` is negative, where
-`max_length` or `length` is 0 or below, since no number is empty, where `min_length` is above a
-`max_length` that is set, or where `length` is outside either: for `scan` as for the rest. A
+`max_length` or `length` is 0 or below, since no number is empty, where `min_length` is above
+`max_length`, set or by default, or where `length` is outside either: for `scan` as for the rest. A
 `min_length` of 0 admits every length. One that is no integer builds none either, which no case can
 state and each port tests for itself.
 
@@ -541,7 +543,7 @@ bound or step, an `integer` past 2^31 - 1 zeros, or a `decimal`'s exponent.
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-constraints`](choice-constraints.json) | 656 | Bounds and steps on each typed read, their order, an integer past the zeros the library writes out, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
-| [`choice-length-limit`](choice-length-limit.json) | 882 | Texts at the length limit and past it, by default, set lower, set higher and taken away, and at, below and past a least and an exact length, well formed and malformed; an integer whose exponent takes it past the limit; a scan, held to no length; options on the length that build no grammar | the library's limit, this README |
+| [`choice-length-limit`](choice-length-limit.json) | 898 | Texts at the length limit and past it, by default, set lower, set higher and taken away, and at, below and past a least and an exact length, well formed and malformed; an integer whose exponent takes it past the limit; a scan, held to no length; options on the length that build no grammar | the library's limit, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-reads`](choice-reads.json) | 571 | Each typed read: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
 | [`choice-special-values`](choice-special-values.json) | 29 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity` |
@@ -553,7 +555,7 @@ bound or step, an `integer` past 2^31 - 1 zeros, or a `decimal`'s exponent.
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 4,035 | | |
+| Total | 4,051 | | |
 
 A case of a family other than `choice-length-limit` that the default limit would refuse states
 `unlimited`.
