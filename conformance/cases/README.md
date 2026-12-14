@@ -368,6 +368,11 @@ hex-float    = [lead] "0x" hexdigits ["." hexdigits] binary-exp
 binary-exp   = ("p" / "P") ["-" / "+"] digits
 ```
 
+`DIGIT` and `HEXDIG` are RFC 5234's, of ASCII alone. A digit of another script is in no number, and
+is refused as any other character that has no place there: a `1` and then U+0661, the Arabic-Indic
+one, is `CHARACTER` at 1 to `number`, and a scan of it ends at 1. A host's own test for a digit may
+take such a digit, as `\d` does in some.
+
 The prefixes `0x`, `0o` and `0b` are lower case; the hexadecimal digits are of either case. A
 separator stands between two digits of one run, never first, last or doubled, and never beside a
 point, a prefix or an exponent's letter. A special value is lower case, and `.nan` takes no sign.
@@ -644,12 +649,13 @@ holds, the grammar is made and no more. The eleven are run and not skipped. No p
 | [`choice-switches`](choice-switches.json) | 280 | The texts each switch admits, under no switch, each alone and all | the library's grammar, wider than RFC 8259 |
 | [`exact-values`](exact-values.json) | 48 | Forms and exact values: zeros, the edges of 64 bits, long runs, every scale | RFC 8259 section 6; Python's `int` |
 | [`module-tables`](module-tables.json) | 306 | Texts first stated as one port's grammar tests; no port is the reference | as each case's format |
+| [`other-digits`](other-digits.json) | 632 | A digit of another script in each place that a digit may stand, in every form and every read of a text: Arabic-Indic, Devanagari and fullwidth digits, and one beyond the BMP; a superscript and a fullwidth letter in some; and where a scan ends at one | RFC 5234 appendix B.1's `DIGIT` and `HEXDIG`; this README's index |
 | [`refusals`](refusals.json) | 139 | Numbers cut at each place, and broken there by a character | RFC 8259 section 6; this README's index |
 | [`rfc-8259`](rfc-8259.json) | 84 | RFC 8259 section 6's number, section 13's examples, and texts it refuses | RFC 8259 sections 6 and 13 |
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 5,692 | | |
+| Total | 6,324 | | |
 
 A case of a family other than `choice-length-limit` that the default limit would refuse states a
 `max_length` of 1,024, unless that would refuse it too.

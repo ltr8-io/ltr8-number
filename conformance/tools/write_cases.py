@@ -31,7 +31,7 @@ import random
 import re
 import struct
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -788,6 +788,7 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     sampled(w)
     choice_binary32(w)
     choice_length_limit(w)
+    other_digits(w)
     disputed = [lc.Family(name, f"The cases of {name} on which a port and the suite differ.", cases)
                 for name, cases in w.disputed.items()]  # fmt: skip
     return w.families, disputed
@@ -1950,6 +1951,63 @@ def octets(add: Add) -> None:
         add("octets-lone", "number", text, JSON)
     for text in [run(8) + HIGH, run(9) + HIGH, run(10) + HIGH]:
         add("octets-lone", "number", text, {"min_length": 12, "max_length": 12})
+
+
+# The digit one of four scripts, which no place for a digit refuses for its value: Arabic-Indic,
+# Osmanya, which is beyond the BMP, fullwidth and Devanagari.
+ONES = ("\u0661", "\U000104a1", "\uff11", "\u0967")
+# What is no decimal digit, and what some hosts' tests take for one: a superscript two, and a
+# fullwidth letter, which Java's Character.digit reads as a hexadecimal digit.
+SUPERSCRIPT, LETTER = "\u00b2", "\uff21"
+# Texts with a digit in each place, which each format reads: with every switch off, and on.
+PLACES = {
+    "number": (["-12.34e+56", "12e34", "12"],
+               ["12.34e56", "+1_2.3_4e-5_6", ".1_2e3_4", "1_2e3_4", "1_2", "0x12", "0x1_2", "0o1_2",
+                "-0b1_1"]),
+    "rational": (["-12/34"], ["+1_2/3_4"]),
+    "complex": (["-12.34e56+12.34e-56i", "12.34e56j"],
+                ["1_2.3_4e5_6+.1_2e3_4i", ".1_2e3_4-1_2.3_4e5_6j", "1_2.3_4e5_6i", ".1_2e3_4i"]),
+    "hex-float": (["0x12.34p56", "-0x.12p-34", "0x12p34"], ["0x1_2.3_4p5_6", "+0x.1_2p+3_4"]),
+}  # fmt: skip
+
+
+def placed(text: str, character: str) -> Iterator[str]:
+    """``text`` with ``character`` in place of each digit in turn, that of a radix prefix apart."""
+    start = re.match(r"[+-]?(?:0[xob])?", text).end()
+    for at in range(start, len(text)):
+        if text[at].isdigit():
+            yield text[:at] + character + text[at + 1 :]
+
+
+def other_digits(w: Writer) -> None:
+    name = "other-digits"
+    cases = w.family(
+        name,
+        "A digit of another script, a superscript and a fullwidth letter in each place of a digit,"
+        " refused there as any character that no number holds, and a scan's end.",
+    )
+
+    def add(
+        group: str, fmt: str, texts: list[str], characters: Iterable[str], options=None
+    ) -> None:
+        for text in texts:
+            for character in characters:
+                for other in placed(text, character):
+                    w.case(cases, name, group, fmt, other, options)
+
+    for fmt, rule in [("number", "number"), ("scan", "number"), ("rational", "rational"),
+                      ("complex", "complex"), ("hex-float", "hex-float"),
+                      ("hex-float32", "hex-float")]:  # fmt: skip
+        strict, wide = PLACES[rule]
+        add(f"strict.{fmt}", fmt, strict, ONES)
+        add(f"all-on.{fmt}", fmt, wide, ONES[:2], ALL_ON)
+    for fmt in (*TARGETS, "binary32"):
+        add(f"strict.{fmt}", fmt, ["12.34e56", "12"], ONES[:2])
+    for fmt in ("number", "scan"):
+        add(f"superscript.{fmt}", fmt, ["12.34e56"], [SUPERSCRIPT])
+        add(f"letter.{fmt}", fmt, ["0x12"], [LETTER], ALL_ON)
+    for fmt in HEX_FLOATS:
+        add(f"letter.{fmt}", fmt, ["0x12.34p56"], [LETTER])
 
 
 if __name__ == "__main__":
