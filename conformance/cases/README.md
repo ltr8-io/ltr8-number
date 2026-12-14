@@ -637,6 +637,7 @@ holds, the grammar is made and no more. The eleven are run and not skipped. No p
 
 | Family | Cases | What it aims at | Answers from |
 |---|---:|---|---|
+| [`at-a-bound`](at-a-bound.json) | 784 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read | this README, The options |
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal texts and based integers read to the nearest binary32, rounded once, those that two roundings get wrong among them, and hexadecimal floats, which it refuses | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
@@ -657,7 +658,7 @@ holds, the grammar is made and no more. The eleven are run and not skipped. No p
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 6,324 | | |
+| Total | 7,108 | | |
 
 A case of a family other than `choice-length-limit` that the default limit would refuse states a
 `max_length` of 1,024, unless that would refuse it too.

@@ -789,6 +789,7 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     choice_binary32(w)
     choice_length_limit(w)
     other_digits(w)
+    at_a_bound(w)
     disputed = [lc.Family(name, f"The cases of {name} on which a port and the suite differ.", cases)
                 for name, cases in w.disputed.items()]  # fmt: skip
     return w.families, disputed
@@ -2008,6 +2009,50 @@ def other_digits(w: Writer) -> None:
         add(f"letter.{fmt}", fmt, ["0x12"], [LETTER], ALL_ON)
     for fmt in HEX_FLOATS:
         add(f"letter.{fmt}", fmt, ["0x12.34p56"], [LETTER])
+
+
+# A bound above zero, and for each kind of read the texts that equal it, then those beside it, above
+# and below, nearer than a float tells apart.
+HEX_AT = [("1", ["0x1p0", "0x10p-4", "0x1.0000000000001p0", "0x1.00000000000000001p0",
+                 "0x0.fffffffffffff8p0", "0x0.ffffffffffffffffp0"]),
+          ("0.1875", ["0x1.8p-3", "0x1.80000000000000001p-3", "0x1.7ffffffffffffffffp-3"]),
+          ("9007199254740993", ["0x20000000000001p0", "0x20000000000001.1p0", "0x20000000000000.fp0"])]  # fmt: skip
+DECIMALS_AT = [("1", ["1", "1.0", "10e-1", "1.00000000000000000000000001", "0.99999999999999999999999999"]),
+               ("0.1875", ["0.1875", "1875e-4", "0.18750000000000000000000001", "0.18749999999999999999999999"]),
+               ("9007199254740993", ["9007199254740993", "9007199254740993.1", "9007199254740992.9"])]  # fmt: skip
+INTEGERS_AT = [("1", ["1", "2", "0"]), ("9007199254740993", ["9007199254740993", "9007199254740994", "9007199254740992"]),
+               ("9223372036854775806", ["9223372036854775806", "9223372036854775807", "9223372036854775805"])]  # fmt: skip
+SPELLED_AT = [("1.0", {"allow_integral_decimals": True}), ("10e-1", {"allow_integral_decimals": True}),
+              ("0x1", {"allow_radix_prefixes": True})]  # fmt: skip
+
+
+def at_a_bound(w: Writer) -> None:
+    name = "at-a-bound"
+    cases = w.family(
+        name,
+        "A value equal to its bound and the values beside it, of each sign and about zero, under"
+        " each of the four bounds, in every typed read.",
+    )
+
+    def add(fmt: str, bound: str, text: str, options=None) -> None:
+        for option in ("min", "exclusive_min", "max", "exclusive_max"):
+            w.case(cases, name, fmt, fmt, text, {**(options or {}), option: bound})
+
+    for fmts, points, zeros in [
+        (HEX_FLOATS, HEX_AT, ["0x0p0", "-0x0p0", "0x1p-1074", "-0x1p-1074"]),
+        (("binary64", "binary32", "decimal"), DECIMALS_AT, ["0", "-0.0", "1e-400", "-1e-400"]),
+        (("int64", "integer"), INTEGERS_AT, ["0", "-0", "1", "-1"]),
+    ]:
+        for fmt in fmts:
+            for sign in ("", "-"):
+                for bound, texts in points:
+                    for text in texts:
+                        add(fmt, sign + bound, sign + text)
+                if fmt in ("int64", "integer"):
+                    for text, options in SPELLED_AT:
+                        add(fmt, sign + "1", sign + text, options)
+            for text in zeros:
+                add(fmt, "0", text)
 
 
 if __name__ == "__main__":
