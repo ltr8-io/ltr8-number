@@ -18,11 +18,8 @@ platform's own is marked so.
 | A grammar made from the five switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` |
 | The five switches | `allowPlusSign`, `allowLeadingPoint`, `allowSeparators`, `allowRadixPrefixes`, `allowSpecialValues` | the same five names, fields of `NumberGrammarOptions` |
 | The grammar of every switch off | `NumberGrammar.JSON` | `JSON_NUMBER_GRAMMAR` |
-| The greatest length of a text, 128 unless it is set and 1,024 at most, which `integer` holds on its value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` |
-| The least length of a text | `minLength` | `minLength`, a field of `NumberGrammarOptions` |
-
-The names of the two lengths, their constraints below among them, are settled, and no port has
-them yet.
+| The greatest length of a text, in octets of its UTF-8, 128 unless it is set and 1,024 at most, which `integer` holds on its value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` |
+| The least length of a text, in the same octets | `minLength` | `minLength`, a field of `NumberGrammarOptions` |
 
 ## The formats of a text
 

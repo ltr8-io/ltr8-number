@@ -137,9 +137,9 @@ text, so a reader tells a text written as an array by its content. A port whose 
 cannot hold a lone surrogate declares that it lacks the capability `lone_surrogates` (below).
 
 A text that holds a lone surrogate has no octets: no UTF-8 encodes it, and it is never read as
-octets. An encoder that writes U+FFFD in its place, as JavaScript's `TextEncoder` and Java's
-`String.getBytes` do, gives the octets of another text, so a reader that reads a case's `input`
-as its UTF-8 octets asks no such read of such an input.
+octets. An encoder that writes another character in its place, as JavaScript's `TextEncoder` writes
+U+FFFD and Java's `String.getBytes` a question mark, gives the octets of another text, so a reader
+that reads a case's `input` as its UTF-8 octets asks no such read of such an input.
 
 ## Indexes and lengths
 
@@ -154,9 +154,12 @@ outside the text, or inside a character, fails the case: the reader never reads 
 
 A length a format judges a text by, a whole number of quanta or a maximum, counts code points too,
 unless this README says otherwise for the format. Most texts are ASCII, where every unit agrees. A
-length an option states of the text is the text's as the port is given it, in the port's own unit,
-and no case turns on the unit, unless this README says otherwise. A length an option states of the
-value counts the value's own unit, which this README names for the option.
+length an option states of the value counts the value's own unit, which this README names for the
+option.
+
+A length an option states of the text is the number of octets of its UTF-8, in every port. A lone
+surrogate, which has no UTF-8, counts three, and a surrogate pair four. Where the input is `octets`,
+the length is their number.
 
 ## Judging a case
 
@@ -305,9 +308,11 @@ before any character is read:
 | `min_length` | a text of at least this length, 0 or more | any length |
 | `max_length` | a text of at most this length, 1 to 1,024 | 128 |
 
-Every number is ASCII, so every port has one figure for its length. A text beyond ASCII is no
-number, and is refused for its form or for its length, and which of these may turn on the port's
-unit. A read of a range holds the range's length.
+The length is the octets of the text's UTF-8 (Indexes and lengths). Every number is ASCII, so the
+unit changes no number's answer, but only why a text beyond ASCII is refused: for its length where
+its octets break an option, and otherwise for its form. By default 43 characters of three octets are
+refused for `max_length`, being 129, and 42 are `CHARACTER` at 0. A read of a range holds the
+range's length.
 
 A text of the wrong length is refused for that whether or not it is of the format: 128 letters are
 refused `CHARACTER` at 0, and 129 for their length. The refusal is a constraint on the text, naming
@@ -319,7 +324,7 @@ read under no option.
 `scan` is held to neither: it builds nothing, and its answer is where the number ends. A caller asks
 it whether a text past the limit has a number's form.
 
-A length is not a value: `1e12` is four characters. The limit bounds the work a text costs, and a
+A length is not a value: `1e12` is four octets. The limit bounds the work a text costs, and a
 `max` the value it names. `integer`, whose value an exponent makes long, holds `max_length` on its
 value's digits too (Typed reads).
 
@@ -503,7 +508,9 @@ binary64 nearest the text's exact value, and on every other case as stated.
 
 ## The capabilities
 
-None: no case asks a question a port may be unable to ask.
+| Capability | Cases | A port lacks it where |
+|---|---:|---|
+| `lone_surrogates` | 7 | its string cannot hold a lone surrogate |
 
 ## The families
 
@@ -512,9 +519,9 @@ None: no case asks a question a port may be unable to ask.
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal, hexadecimal and based texts read to the nearest binary32, rounded once, those that two roundings get wrong among them | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
-| [`choice-constraints`](choice-constraints.json) | 858 | Bounds and steps on each typed read, their order, a bound at and past the greatest size it may have, an exponent far past every bound, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
+| [`choice-constraints`](choice-constraints.json) | 866 | Bounds and steps on each typed read, their order, a bound at and past the greatest size it may have, an exponent far past every bound, a zero under a step of a higher power of ten, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
-| [`choice-length-limit`](choice-length-limit.json) | 650 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; an integer whose exponent takes it past the limit; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
+| [`choice-length-limit`](choice-length-limit.json) | 810 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, whose length is their octets; an integer whose exponent takes it past the limit; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-reads`](choice-reads.json) | 571 | Each typed read: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
 | [`choice-special-values`](choice-special-values.json) | 29 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity` |
@@ -526,7 +533,7 @@ None: no case asks a question a port may be unable to ask.
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 4,005 | | |
+| Total | 4,173 | | |
 
 A case of a family other than `choice-length-limit` that the default limit would refuse states a
 `max_length` of 1,024, unless that would refuse it too.
