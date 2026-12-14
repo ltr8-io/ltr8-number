@@ -89,7 +89,9 @@ A case is a JSON object with these keys, in this order:
   - `octets`: a string of lower-case base16 digits, the octets read by a format this README says
     reads octets. It is used only where the octets are no UTF-8 of a text; a text's octets are
     stated as its `input`.
-  - `value`: a value, in the shape this README gives the format, written by it.
+  - `value`: a value, in the shape this README gives the format, written by it. A case that holds
+    one holds no `options`, since a write is asked of no parser, unless this README says that the
+    format's writer takes them.
 - Then:
   - with `input` or `octets`, exactly one of `refused` and `accepted`, and `written` beside
     `accepted` exactly when this README says the format writes;
@@ -198,11 +200,13 @@ case:
   read refuses. A port that gives the format no raising read, only a boolean or an absent value, is
   held to the verdict alone.
 - **Refused, with a constraint.** The raising read raises the port's constraint refusal, naming the
-  case's option or rule, and the refusal answered without raising names the same. So does the
-  judgement, by the case's options, of the value that the text reads to with every option taken away
-  that names a constraint on the value, and none that names one on the text. The judgement is not
-  asked where the constraint is on the text, since no value is judged, nor where no read of the port
-  gives the value, as where each holds the rule that is broken. Every other read refuses.
+  case's option or rule, and the refusal answered without raising names the same. Every other read
+  refuses. The judgement of the value names the same too. To have the value, the reader reads the
+  text again with the case's options, leaving out each that names a constraint on the value. One
+  that names a constraint on the text stays, and so does one that says how a text is read. The
+  reader then asks the judgement of that value by all the case's options. It asks none where the
+  constraint is on the text, since no value is judged, nor where no read of the port gives the
+  value, as where each holds the rule that is broken.
 - **Refused, the options.** Making the parser with the case's options is refused. This is a
   verdict alone: a case never states why options admit nothing, and the names a port gives to why
   are its own, in its language's idiom.

@@ -219,7 +219,8 @@ class Format:
     option. ``whether`` says the format answers only whether a text is of it: ``accepted`` is a
     boolean, and a case refuses nothing but its options. ``defaults`` names the options that hold a
     default where a case does not set them. ``refusal_value`` says a refusal with an index carries
-    the text the read made of the input, where that is another text.
+    the text the read made of the input, where that is another text. ``writer_options`` says the
+    writer takes options, which a case of a ``value`` holds only then.
     """
 
     name: str
@@ -235,6 +236,7 @@ class Format:
     whether: bool = False
     defaults: frozenset[str] = frozenset()
     refusal_value: bool = False
+    writer_options: bool = False
 
 
 @dataclass
@@ -414,6 +416,8 @@ def check_case(case, family: str, spec: Spec, faults: list[str], disputed: bool 
     if subject == "value":
         if not fmt.writes:
             faults.append(f"{where}: {fmt.name} writes no value")
+        if "options" in case and not fmt.writer_options:
+            faults.append(f"{where}: options beside a value, and {fmt.name}'s writer takes none")
         fault = fmt.value(case["value"])
         if fault:
             faults.append(f"{where}: the value is {fault}")
