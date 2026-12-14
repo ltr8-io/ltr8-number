@@ -4,7 +4,7 @@ A difference between two ports is a defect in one of them unless it is listed he
 what differs, why, and whether it changes an answer: one that does has a rule in the conformance
 suite, named in the entry, so that the suite expects it and nothing else.
 
-Two are listed, and each changes an answer.
+Three are listed, and two change an answer.
 
 ## Ones that change an answer
 
@@ -22,7 +22,11 @@ Two are listed, and each changes an answer.
 
 ## Ones that change no answer
 
-None.
+- **The Rust holds an exact fraction in lowest terms**, and the Java and the TypeScript hold it as
+  written: `6/4` is 3 over 2 in the one, and 6 over 4 in the others. Each finds it equal to `3/2`,
+  and each port's form keeps the text's own digits. No case asks for the value, whose rule is in
+  [`conformance/cases/README.md`](../conformance/cases/README.md), Exact fractions and complex
+  numbers.
 
 ## Capability declarations
 
@@ -33,3 +37,4 @@ marks: [`conformance/cases/README.md`](../conformance/cases/README.md) lists the
 |---|---|
 | Java | none |
 | TypeScript | none |
+| Rust | `lone_surrogates`: its text is UTF-8, which holds none |
