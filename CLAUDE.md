@@ -103,6 +103,9 @@ A new port's directory is `../ltr8-number-<language>` and its repository
   | ------------------ | ------------------------------------------------------ |
   | `port: java`       | Affects the Java port                                  |
   | `port: typescript` | Affects the TypeScript port                            |
+  | `port: rust`       | Affects the Rust port                                  |
+  | `port: go`         | Affects the Go port                                    |
+  | `port: python`     | Affects the Python port                                |
   | `all ports`        | Affects every port                                     |
   | `conformance`      | The conformance suite or a disagreement between ports  |
   | `hub`              | The hub itself: its documents, its process             |
