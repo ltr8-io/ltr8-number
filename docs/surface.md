@@ -77,15 +77,15 @@ anything that gives its bytes, a `str` or bytes that may be no UTF-8, and an ind
 | The form of a `number` | `NumberForm`: `IntegerForm`, `BasedIntegerForm`, `FloatForm`, `SpecialValueForm` | `NumberForm`, the same four, told apart by `kind` | `NumberForm`, of `IntegerForm`, `BasedIntegerForm`, `FloatForm`, `SpecialValueForm` |
 | The form of a `rational` | `RationalForm` | `RationalForm` | `RationalForm` |
 | The form of a `complex` | `ComplexForm` | `ComplexForm` | `ComplexForm` |
-| The integer a form is | `NumberForms.toBigInteger(form)` | `numberFormToBigInt(form)` | `form.to_bigint()`, of an `IntegerForm` or a `BasedIntegerForm` |
-| The decimal a float form is | `NumberForms.toBigDecimal(form)` | `numberFormToDecimal(form)` | `form.to_decimal()`, a `Result` |
-| The binary64 a form is | | `numberFormToNumber(form)` | `form.to_f64()`, of a `SpecialValueForm` alone |
+| The integer a form is | `NumberForms.toBigInteger(form)` | `numberFormToBigInt(form)` | `form.to::<BigInt>()` or `form.to::<i64>()`, a `Result` |
+| The decimal a float form is | `NumberForms.toBigDecimal(form)` | `numberFormToDecimal(form)` | `form.to::<BigDecimal>()`, a `Result` |
+| The binary64 a form is | | `numberFormToNumber(form)` | `form.to::<f64>()`, a `Result`; `form.to_f64()` of a `SpecialValueForm`, which always has one |
 | An exact decimal | `java.math.BigDecimal`, the JDK's | `Decimal`: `{ unscaled, exponent }` | `BigDecimal`, the `bigdecimal` crate's, exported with it |
-| An exact fraction | `Rational` | `Rational` | `Rational`, in lowest terms |
-| The fraction a `rational`'s form is | | `rationalFormToRational(form)` | `form.to_rational()` |
-| Whether two fractions are the same number | `equals`, and `compareTo` for their order | `compareRationals(a, b)`, 0 where they are | `==`, the language's |
-| An exact complex number | `Complex` | `Complex` | `Complex` |
-| The complex number a `complex`'s form is | | `complexFormToComplex(form)` | `form.to_complex()`, a `Result` |
+| An exact fraction | `Rational` | `Rational` | |
+| The fraction a `rational`'s form is | | `rationalFormToRational(form)` | |
+| Whether two fractions are the same number | `equals`, and `compareTo` for their order | `compareRationals(a, b)`, 0 where they are | |
+| An exact complex number | `Complex` | `Complex` | |
+| The complex number a `complex`'s form is | | `complexFormToComplex(form)` | |
 
 ## A write
 
