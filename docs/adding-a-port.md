@@ -65,8 +65,8 @@ all that its author needs.
 - A wrong answer planted in a copy of the cases is shown to fail it. `ltr8cases.py plant` makes the
   copy, and the contract's section The tools has the command.
 - The port's own tests hold what no case states: the exact value of a form, a form read on to a
-  float, an option that is no integer, an exact decimal written as text, and octets that are no
-  UTF-8. The contract says what each has to answer.
+  float, an option that is no integer, and an exact decimal written as text. The contract says what
+  each has to answer.
 
 A port is one of the ports when its reader passes every case it is asked, and every difference is
 an entry of `differences.md`. The comparison of ports that

@@ -325,9 +325,12 @@ range's length.
 
 A port whose text is octets may be given some that are no UTF-8. Each counts one, and no number
 holds any, so a text of a length the options admit is refused `CHARACTER` at the first of them, if
-not before. `ED A0 80`, the three that UTF-8 would give a surrogate, are no more than that: they are
-no lone surrogate, which has no octets (Text values). Such a port declares that it lacks
-`lone_surrogates`, and tests a text of those three for itself.
+not before. That holds for one that continues nothing as for one that begins a character, and the
+index is its own place. To `scan` it is a character that no number goes on with: `12` and then the
+octet BF end at 2, and `1.` and then BF are `CHARACTER` at 2. `ED A0 80`, the three that UTF-8 would
+give a surrogate, are no more than that: they are no lone surrogate, which has no octets (Text
+values). Such a port declares that it lacks `lone_surrogates`, and one whose reads take no octets
+declares that it lacks `octets`.
 
 A text of the wrong length is refused for that whether or not it is of the format: 128 letters are
 refused `CHARACTER` at 0, and 129 for their length. The refusal is a constraint on the text, naming
@@ -639,6 +642,7 @@ holds, the grammar is made and no more. The eleven are run and not skipped. No p
 
 | Capability | Cases | A port lacks it where |
 |---|---:|---|
+| `octets` | 725 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
 
 ## The families
@@ -652,7 +656,7 @@ holds, the grammar is made and no more. The eleven are run and not skipped. No p
 | [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound, a decimal of the most digits it may have, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
 | [`choice-hex-float32`](choice-hex-float32.json) | 86 | The same texts, and those at and beside the points a binary32 rounds at, read to the nearest binary32, rounded once | the library's grammar; IEEE 754 rounding |
-| [`choice-length-limit`](choice-length-limit.json) | 988 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, whose length is their octets; an integer and a decimal whose exponent takes them past the limit, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
+| [`choice-length-limit`](choice-length-limit.json) | 1,102 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, whose length is their octets, and octets that are no UTF-8; an integer and a decimal whose exponent takes them past the limit, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
 | [`choice-overflow`](choice-overflow.json) | 498 | A finite text past the greatest float, to each read of a float: an infinity, or `RANGE` under `refuse_overflow`, at the point halfway to the next power of two, beside it and far past it, of each sign; the zeros and the special values, which the option does not refuse; the order of the form, the overflow and the bounds; a bound past the greatest float, at the point halfway and at that float | IEEE 754 rounding; the library's options, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-reads`](choice-reads.json) | 587 | Each typed read but those of a binary32 and of a hexadecimal float: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
@@ -660,13 +664,14 @@ holds, the grammar is made and no more. The eleven are run and not skipped. No p
 | [`choice-switches`](choice-switches.json) | 280 | The texts each switch admits, under no switch, each alone and all | the library's grammar, wider than RFC 8259 |
 | [`exact-values`](exact-values.json) | 48 | Forms and exact values: zeros, the edges of 64 bits, long runs, every scale | RFC 8259 section 6; Python's `int` |
 | [`module-tables`](module-tables.json) | 306 | Texts first stated as one port's grammar tests; no port is the reference | as each case's format |
+| [`no-utf8`](no-utf8.json) | 611 | Octets that are no UTF-8, read by every format that reads a text: alone, in each place of a text and at its end, beside a whole character beyond ASCII and beside another fault, and where a scan ends at one | RFC 8259 section 6; the library's grammar; this README, The length of a text |
 | [`other-digits`](other-digits.json) | 632 | A digit of another script in each place that a digit may stand, in every form and every read of a text: Arabic-Indic, Devanagari and fullwidth digits, and one beyond the BMP; a superscript and a fullwidth letter in some; and where a scan ends at one | RFC 5234 appendix B.1's `DIGIT` and `HEXDIG`; this README's index |
 | [`refusals`](refusals.json) | 139 | Numbers cut at each place, and broken there by a character | RFC 8259 section 6; this README's index |
 | [`rfc-8259`](rfc-8259.json) | 84 | RFC 8259 section 6's number, section 13's examples, and texts it refuses | RFC 8259 sections 6 and 13 |
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 7,108 | | |
+| Total | 7,833 | | |
 
 A case of a family other than `choice-length-limit` that the default limit would refuse states a
 `max_length` of 1,024, unless that would refuse it too.

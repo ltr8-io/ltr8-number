@@ -100,6 +100,7 @@ def formed(name: str, value) -> lc.Format:
     """A format a grammar reads, refused for its form or its length."""
     return lc.Format(
         name,
+        octets=True,
         options=GRAMMAR,
         reasons=SYNTAX,
         constraints=LENGTHS,
@@ -116,6 +117,7 @@ def typed(name: str, value, switch: str | None = None, reasons=TYPED) -> lc.Form
         options[switch] = lc.a_bool
     return lc.Format(
         name,
+        octets=True,
         options=options,
         reasons=reasons,
         constraints=LENGTHS | frozenset(BOUNDS),
@@ -131,6 +133,7 @@ SPEC = lc.Spec(
         # A scan is read under a grammar that holds a length, and is never refused for one.
         "scan": lc.Format(
             "scan",
+            octets=True,
             options=GRAMMAR,
             reasons=SYNTAX,
             defaults=LIMIT,

@@ -187,7 +187,11 @@ TOO_LONG = {"constraint": "max_length"}
 def length_refusal(options: dict, text: str) -> dict | None:
     """The refusal of a text for its length, or None: the octets of its UTF-8, a lone surrogate
     counting three."""
-    octets = len(text.encode("utf-8", "surrogatepass"))
+    return length_of(options, len(text.encode("utf-8", "surrogatepass")))
+
+
+def length_of(options: dict, octets: int) -> dict | None:
+    """The refusal of a text of so many octets for its length, or None."""
     if octets < options.get("min_length", 0):
         return {"constraint": "min_length"}
     return TOO_LONG if octets > most_of(options) else None
@@ -766,6 +770,33 @@ class Writer:
         self.add(cases, family, case)
         return case
 
+    def octets(self, cases, family, group, fmt, octets: bytes, options=None) -> None:
+        """A case of octets that are no UTF-8. No format holds one beyond ASCII, so each is refused
+        for its length or its form, before anything a typed read makes of a number; a scan ends."""
+        options = options or {}
+        if not builds(options):
+            raise SystemExit(f"{octets!r}: a case read under options that build no parser")
+        case = {"id": self.next_id(family, group), "format": fmt}
+        if options:
+            case["options"] = options
+        case["octets"] = octets.hex()
+        text = octets.decode("latin-1")  # each octet as the character of its number
+        length = None if fmt == "scan" else length_of(options, len(octets))
+        if (length is not None) != (family == LIMIT_FAMILY):
+            raise SystemExit(f"{octets!r}: its length is of another family")
+        rule = "number" if fmt == "scan" or fmt in TYPED else fmt
+        rule = "hex-float" if fmt in HEX_FLOATS else rule
+        g = grammar(options)
+        refused = g.judge(rule, text)
+        if refused is None:
+            raise SystemExit(f"{octets!r}: the grammar reads it")
+        end = g.viable("number", text)
+        if fmt == "scan" and g.matches("number", text[:end]):
+            case["accepted"] = {"end": end}
+        else:
+            case["refused"] = length or refused
+        self.add(cases, family, case)
+
 
 def families() -> tuple[list[lc.Family], list[lc.Family]]:
     w = Writer()
@@ -790,6 +821,7 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     choice_length_limit(w)
     other_digits(w)
     at_a_bound(w)
+    no_utf8(w)
     disputed = [lc.Family(name, f"The cases of {name} on which a port and the suite differ.", cases)
                 for name, cases in w.disputed.items()]  # fmt: skip
     return w.families, disputed
@@ -1785,6 +1817,19 @@ def choice_length_limit(w: Writer) -> None:
     for fmt, text in [("binary64", "1e999"), ("binary32", "1e999"), ("hex-float", "0x1p9999")]:
         overflow(add, fmt, text)
     hex_float32(w, cases, add)
+    # Octets that are no UTF-8, each of them one of the length, whether or not it begins a character.
+    e_acute = "\u00e9".encode()
+    for fmt, options, text in of_length(n):
+        w.octets(cases, LIMIT_FAMILY, "no-utf8", fmt, text.encode() + b"\xbf", options)
+    for fmt in (*READS, "hex-float32"):
+        past = [b"\xbf" * (n + 1), b"\xff" * (n + 1), e_acute * (n // 2) + b"\xbf"]
+        for text in past:
+            w.octets(cases, LIMIT_FAMILY, "no-utf8", fmt, text)
+        for text in (b"12\xbf", b"\xbf" * 3, e_acute + b"\xbf"):
+            w.octets(cases, LIMIT_FAMILY, "no-utf8", fmt, text, {"min_length": 4})
+            w.octets(cases, LIMIT_FAMILY, "no-utf8", fmt, text, {"max_length": 2})
+    for text in (run(UPPER).encode() + b"\xbf", b"\xbf" * (UPPER + 1)):
+        w.octets(cases, LIMIT_FAMILY, "no-utf8", "number", text, {"max_length": UPPER})
 
 
 Add = Callable[[str, str, str, dict], None]
@@ -2053,6 +2098,73 @@ def at_a_bound(w: Writer) -> None:
                         add(fmt, sign + "1", sign + text, options)
             for text in zeros:
                 add(fmt, "0", text)
+
+
+# A text of each format that reads one, and each kind of octets that are no UTF-8 of a text: one that
+# continues nothing, one that UTF-8 never has, a character cut short, an overlong form, the three
+# that UTF-8 would give a surrogate, and a value past the last.
+STEMS = {
+    "number": b"-1.5e+3", "scan": b"-1.5e+3", "rational": b"-12/34", "complex": b"1+2.5i",
+    "hex-float": b"0x1.8p-1", "hex-float32": b"0x1.8p-1", "binary32": b"1.5e-7", "binary64": b"1.5e-7",
+    "int64": b"-123", "integer": b"-123", "decimal": b"-1.50",
+}  # fmt: skip
+NO_UTF8 = (b"\x80", b"\xff", b"\xc3", b"\xe2\x82", b"\xf0\x9f\x98", b"\xc0\xb1", b"\xed\xa0\x80",
+           b"\xf4\x90\x80\x80")  # fmt: skip
+
+
+def no_utf8(w: Writer) -> None:
+    name = "no-utf8"
+    cases = w.family(
+        name,
+        "Octets that are no UTF-8, read by every format that reads a text: alone, in each place of a"
+        " text and at its end, beside a whole character beyond ASCII and beside another fault, each"
+        " refused where it stands; and where a scan ends at one.",
+    )
+
+    def add(group: str, fmt: str, *texts: bytes, options: dict | None = None) -> None:
+        for text in texts:
+            w.octets(cases, name, f"{fmt}.{group}", fmt, text, options)
+
+    wholes = ["\u00e9".encode(), SMILE.encode()]
+    for fmt, stem in STEMS.items():
+        add("alone", fmt, *NO_UTF8, b"\xbf" * 8)
+        add("added", fmt, *(stem[:at] + b"\xbf" + stem[at:] for at in range(len(stem) + 1)))
+        add("placed", fmt, *(stem[:at] + b"\xff" + stem[at + 1 :] for at in range(len(stem))))
+        add("end", fmt, *(stem + bad for bad in NO_UTF8))
+        for whole in wholes:
+            add("whole", fmt, whole + b"\xbf" + stem, b"\xbf" + whole, stem + whole + b"\xbf",
+                stem + b"\xbf" + whole, stem[:1] + whole + b"\xff" + stem[1:])  # fmt: skip
+    # Under every switch, after each part that a number may go on from or end at.
+    parts = b"+ 0x 0x1f 0o7 0b1 1_ 1_0 . .5 .i .inf .nan 1e 1e-".split()
+    for fmt in ("number", "scan", "binary64", "integer"):
+        add("switches", fmt, *(part + b"\xbf" for part in parts), options=ALL_ON)
+    # After another fault, which is refused, and before one.
+    for fmt in ("number", "scan"):
+        add("order", fmt, b"01\xbf", b"1.x\xbf", b"x\xbf", b"1 \xbf", b"12,\xbf", b"1\xbf.", b"-\xbfx", b"1e5.\xff",
+            b"1.\xbfx", b"12\xbf34", b"1.5 \xff,")  # fmt: skip
+    add("order", "rational", b"1/0\xbf", b"1/\xbf", b"1\xbf/0")
+    add("order", "complex", b"1+\xbf", b"1+2\xbf", b"1+2k\xbf")
+    # The form is judged before what a typed read makes of a number, and before its bounds.
+    add("order", "int64", b"1.5\xbf", b"99999999999999999999\xbf")
+    add("order", "int64", b".inf\xbf", options=ALL_ON)
+    add("order", "int64", b"1.5\xbf", options=INTEGRAL)
+    add("order", "integer", b"1.5\xbf", b"1e\xbf700000000")
+    add("order", "integer", b"1e128\xbf", options=INTEGRAL)
+    add("order", "decimal", b"1e128\xbf", b"1e-80000000\xbf")
+    for fmt, text in [("binary64", b"1e999"), ("binary32", b"1e999"), ("hex-float", b"0x1p9999"),
+                      ("hex-float32", b"0x1p9999")]:  # fmt: skip
+        add("order", fmt, text + b"\xbf", options={"refuse_overflow": True, "max": "10"})
+    for fmt in ("int64", "decimal"):
+        add("order", fmt, b"12\xbf", options={"max": "10"})
+    # At the greatest length, each octet one of it. A scan is held to none.
+    n = MAX_LENGTH
+    for fmt, options, text in of_length(n - 1):
+        add("length", fmt, text.encode() + b"\xbf", options=options)
+    for fmt in (*READS, "hex-float32"):
+        add("length", fmt, b"\xbf" * n, "\u00e9".encode() * (n // 2 - 1) + b"1\xff")
+        add("length", fmt, b"12\xbf", b"\xbf" * 3, options={"min_length": 3, "max_length": 3})
+    for count in (n - 1, n, n + 1, UPPER + 1):
+        add("length", "scan", run(count).encode() + b"\xbf", b"\xbf" * count)
 
 
 if __name__ == "__main__":
