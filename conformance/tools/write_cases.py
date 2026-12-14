@@ -56,6 +56,9 @@ LENGTHS = ("min_length", "max_length")
 MAX_LENGTH = 128  # the default of max_length
 UPPER = 1024  # the greatest max_length, and the most digits of a bound
 BOUND_EXPONENT = 8192  # the greatest power of ten of a bound, either side of zero
+# A power of ten past this, either side of zero, stands for every one further: the value is past every
+# bound, and a step of 1,024 digits holds 3,401 factors of two at most, so its answer is the same.
+FAR = BOUND_EXPONENT + 4 * UPPER
 TARGETS = ("int64", "binary64", "integer", "decimal")
 # Cases on which a port answers otherwise than the suite: id -> what it answers, and the clause.
 DISPUTED: dict[str, str] = {}
@@ -481,12 +484,14 @@ def binary64_of_decimal(text: str, g: Grammar) -> str:
 
 
 def exact(text: str, g: Grammar) -> Fraction:
+    """The value a text writes, as a bound or a step judges it: its power of ten cut to ``FAR``."""
     sign, rest = sign_of(text)
     radix = radix_of(rest, g)
     if radix != 10:
         value = int(rest[2:].replace("_", ""), radix)
         return Fraction(-value if sign == "-" else value)
     unscaled, scale = decimal_value(text)
+    scale = max(-FAR, min(scale, FAR))
     return (
         Fraction(unscaled) / Fraction(10) ** scale
         if scale >= 0
@@ -654,6 +659,8 @@ LIMIT_FAMILY = "choice-length-limit"
 RETIRED = {
     f"{LIMIT_FAMILY}.malformed-all": {9},
     f"{LIMIT_FAMILY}.supplementary": {*range(1, 20, 2), 20},
+    f"{LIMIT_FAMILY}.higher": {*range(93, 123)},
+    f"{LIMIT_FAMILY}.refused": {*range(23, 99)},
 }
 
 
@@ -1021,6 +1028,26 @@ BOUND_SIZES = ["1" + "0" * (UPPER - 1), "1" + "0" * UPPER, "1e8192", "1e8193", "
                "0.1e8193", "1.0e-8192"]  # fmt: skip
 
 
+# Exponents at the edges of a decimal's, and past a binary64's least, each under every bound and a
+# step; and steps of the most factors of two.
+FAR_TEXTS = {
+    "decimal": ["1e2147483648", "-1e2147483648", "1e-2147483647", "-1e-2147483647"],
+    "binary64": ["1e-99999999999", "-1e-99999999999"],
+}
+TWOS = str(2**3401)
+FAR_BOUNDS = [
+    ("decimal", "1e2147483648", {"max": "1e8192"}),
+    ("decimal", "1e-2147483647", {"min": "1e-8192"}),
+    ("decimal", "1e-2147483647", {"multiple_of": "1e-8192"}),
+    ("decimal", "3e2147483648", {"multiple_of": "3"}),
+    ("decimal", "0e2147483648", {"multiple_of": "3"}),
+    ("decimal", "1e2147483648", {"multiple_of": TWOS}),
+    ("decimal", "1e3400", {"multiple_of": TWOS}),
+    ("decimal", "1e3401", {"multiple_of": TWOS}),
+    ("binary64", "0e99999999999", {"multiple_of": "3"}),
+]
+
+
 # A value past the type of each read that has a range of its own in every port.
 RANGE_FIRST = {"int64": "1e19", "binary64": "1e999", "decimal": "1e2147483649"}
 
@@ -1073,6 +1100,14 @@ def choice_constraints(w: Writer) -> None:
                              ({"multiple_of": "3"}, past)]:  # fmt: skip
             group = f"{target}.range-first"
             w.case(cases, "choice-constraints", group, target, text, {**options, **bounds})
+    far = [(t, text, {b: "3" if b == "multiple_of" else "10"})
+           for t, texts in FAR_TEXTS.items() for text in texts for b in BOUNDS]  # fmt: skip
+    for target, text, bounds in far + FAR_BOUNDS:
+        w.case(cases, "choice-constraints", f"{target}.far-exponent", target, text, bounds)
+    for target in TARGETS:
+        w.case(cases, "choice-constraints", f"{target}.zero-bound", target, "1", {"min": "0e8192"})
+        for bounds in [{"min": "0e8193"}, {"max": "0e-8193"}]:
+            w.refused(cases, "choice-constraints", f"{target}.zero-bound", target, bounds)
 
 
 def choice_binary64_text(w: Writer) -> None:
