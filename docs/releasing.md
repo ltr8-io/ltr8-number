@@ -23,9 +23,11 @@ steps in that port's `CLAUDE.md`. What is common is here.
 - **A published version is permanent**, in every registry, and so is a Go module's tag.
 - **Only the owner publishes.** What an agent does ends at a version held by the registry and
   shown to nobody: a validated deployment on Maven Central, a staged version on npm.
-- **Where nothing holds a version, the owner's approval comes before it is sent.** crates.io makes a
-  version public at once. A Go module has no registry: its tag `vX.Y.Z` is the release, pushing it
-  is the owner's own act, and none is made until every port is ready to release that version.
+- **Where nothing holds a version, the owner's approval comes before it is sent.** crates.io and
+  PyPI make a version public at once, and the Python's workflow waits for that approval at an
+  environment that the owner makes before the first tag. A Go module has no registry: its tag
+  `vX.Y.Z` is the release, pushing it is the owner's own act, and none is made until every port is
+  ready to release that version.
 - **No credential is stored in a repository**, and none is printed or exported into a shell.
 - **A release is of a tagged commit on `main`**, `v<version>`, whose CI passed.
 
@@ -47,6 +49,7 @@ Each port by its own Releasing section, on the owner's word for that version of 
 | TypeScript | npm           | `ltr8-number-typescript/CLAUDE.md`, Releasing |
 | Rust       | crates.io     | not written yet                               |
 | Go         | none: its tag | not written yet                               |
+| Python     | PyPI          | `ltr8-number-python/CLAUDE.md`, Releasing     |
 
 ## After
 

@@ -26,20 +26,21 @@ Three are listed, and two change an answer.
 
 ## Ones that change no answer
 
-- **An exact decimal's text is spelled in each port's own way.** In Java and in Rust the type is the
-  host's or a crate's, and writes itself. The Go and the TypeScript define their own. Each writes a
-  number of RFC 8259 that reads back to the same number. The Java and the Go keep the unscaled value
-  and the exponent, the Rust drops the places of a zero and writes out a small power of ten, and the
-  TypeScript never writes an exponent.
+- **An exact decimal's text is spelled in each port's own way.** In Java, Python and Rust the type
+  is the host's or a crate's, and writes itself. The Go and the TypeScript define their own. Each
+  writes a number of RFC 8259 that reads back to the same number. The Java, the Go and the Python
+  keep the unscaled value and the exponent, the Rust writes out a small power of ten, and the
+  TypeScript never writes an exponent. The Rust drops the places of a zero from `bigdecimal` 0.4.8,
+  and keeps them at 0.4.7, the oldest that the port admits.
 
-  | Unscaled, exponent | Java | TypeScript | Rust | Go |
-  |---|---|---|---|---|
-  | 150, -2 | `1.50` | `1.50` | `1.50` | `1.50` |
-  | 1, 3 | `1E+3` | `1000` | `1000` | `1e3` |
-  | 1, -7 | `1E-7` | `0.0000001` | `1E-7` | `1e-7` |
-  | 123, -10 | `1.23E-8` | `0.0000000123` | `1.23E-8` | `123e-10` |
-  | 12345, 20 | `1.2345E+24` | `1234500000000000000000000` | `12345e+20` | `12345e20` |
-  | 0, -2 | `0.00` | `0.00` | `0` | `0.00` |
+  | Unscaled, exponent | Java | TypeScript | Rust | Go | Python |
+  |---|---|---|---|---|---|
+  | 150, -2 | `1.50` | `1.50` | `1.50` | `1.50` | `1.50` |
+  | 1, 3 | `1E+3` | `1000` | `1000` | `1e3` | `1E+3` |
+  | 1, -7 | `1E-7` | `0.0000001` | `1E-7` | `1e-7` | `1E-7` |
+  | 123, -10 | `1.23E-8` | `0.0000000123` | `1.23E-8` | `123e-10` | `1.23E-8` |
+  | 12345, 20 | `1.2345E+24` | `1234500000000000000000000` | `12345e+20` | `12345e20` | `1.2345E+24` |
+  | 0, -2 | `0.00` | `0.00` | `0`, or `0.00` at 0.4.7 | `0.00` | `0.00` |
 
   The rule is in [`conformance/cases/README.md`](../conformance/cases/README.md), Writing.
 
@@ -54,3 +55,4 @@ marks: [`conformance/cases/README.md`](../conformance/cases/README.md) lists the
 | TypeScript | none |
 | Rust | `lone_surrogates`: its text is UTF-8 or bytes, and neither holds one |
 | Go | `lone_surrogates`: its text is bytes, and the three that UTF-8 would give a surrogate are no UTF-8 |
+| Python | none |
