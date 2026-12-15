@@ -1824,15 +1824,15 @@ def choice_length_limit(w: Writer) -> None:
     for fmt, options, text in of_length(n):
         w.octets(cases, LIMIT_FAMILY, "no-utf8", fmt, text.encode() + b"\xbf", options)
     for fmt in (*READS, "hex-float32"):
-        past = [b"\xbf" * (n + 1), b"\xff" * (n + 1), e_acute * (n // 2) + b"\xbf"]
+        past = [b"\xbf" * (n + 1), b"\xff" * (n + 1), e_acute * n + b"\xbf"]
         for text in past:
             w.octets(cases, LIMIT_FAMILY, "no-utf8", fmt, text)
-        for text in (b"12\xbf", b"\xbf" * 3, e_acute + b"\xbf"):
+        for text in (b"12\xbf", b"\xbf" * 3, e_acute * 2 + b"\xbf"):
             w.octets(cases, LIMIT_FAMILY, "no-utf8", fmt, text, {"min_length": 4})
             w.octets(cases, LIMIT_FAMILY, "no-utf8", fmt, text, {"max_length": 2})
     for text in (run(UPPER).encode() + b"\xbf", b"\xbf" * (UPPER + 1)):
         w.octets(cases, LIMIT_FAMILY, "no-utf8", "number", text, {"max_length": UPPER})
-    code_points(w, cases, add)
+    code_points(w, cases)
 
 
 Add = Callable[[str, str, str, dict], None]
@@ -1966,9 +1966,10 @@ def least(w: Writer, cases: list[dict], add: Add) -> None:
 
 
 def wide(count: int, character: str) -> str:
-    """As many of ``character`` as ``count`` octets hold, after the digits that make it up."""
+    """A text of ``count`` code points, ``character`` after as many digits as its octets leave over
+    from ``count``."""
     size = len(character.encode("utf-8"))
-    return run(count % size) + character * (count // size)
+    return run(count % size) + character * (count - count % size)
 
 
 def wide_texts(add: Add, fmt: str) -> None:
@@ -1994,52 +1995,44 @@ def lead_pairs() -> list[str]:
 
 
 def octets(add: Add) -> None:
-    """Texts beyond ASCII, sized in the octets of their UTF-8, whose length is their code points.
-    None is of a format, so each is refused for its length or, within the limits, for its form."""
+    """Texts beyond ASCII, whose length is their code points and not their octets. None is of a
+    format, so each is refused for its length or, within the limits, for its form."""
     n = MAX_LENGTH
     for fmt in READS:
         wide_texts(add, fmt)
     for character in WIDE:
-        size = len(character.encode("utf-8"))
         # One character beyond ASCII, the last.
         for count in (n, n + 1):
-            add("octets-last", "number", run(count - size) + character, JSON)
+            add("octets-last", "number", run(count - 1) + character, JSON)
         for count in (UPPER, UPPER + 1):
             add("octets-upper", "number", wide(count, character), {"max_length": UPPER})
         for count in (UPPER - 1, UPPER):
             options = {"min_length": UPPER, "max_length": UPPER}
             add("octets-upper", "number", wide(count, character), options)
     # A lone surrogate counts one.
-    for text in [run(n - 3) + HIGH, run(n - 2) + HIGH, run(2) + LOW * 42, LOW * 43]:
+    for text in [run(n - 1) + HIGH, run(n) + HIGH, run(2) + LOW * (n - 2), LOW * (n + 1)]:
         add("octets-lone", "number", text, JSON)
-    for text in [run(8) + HIGH, run(9) + HIGH, run(10) + HIGH]:
+    for text in [run(10) + HIGH, run(11) + HIGH, run(12) + HIGH]:
         add("octets-lone", "number", text, {"min_length": 12, "max_length": 12})
     # Each character an octet from C2 to F4 begins counts one, however many octets it is.
     every = "1" + "".join(lead_pairs())
+    octets = len(every.encode())
+    every += run(octets - len(every))
     for fmt in READS:
-        for count in (len(every.encode()), len(every.encode()) - 1):
+        for count in (octets, octets - 1):
             add("lead", fmt, every, {"max_length": count})
 
 
-def code_points(w: Writer, cases: list[dict], add: Add) -> None:
-    """Texts at a limit and one past it in code points, beyond ASCII: a character of each width, a
-    lone surrogate, and octets that are no UTF-8, each maximal subpart one."""
+def code_points(w: Writer, cases: list[dict]) -> None:
+    """Octets at a limit and one past it in code points, each maximal subpart of a character cut
+    short one."""
     n = MAX_LENGTH
     for fmt in READS:
-        for character in WIDE:
-            for count in (n, n + 1):
-                add("code-points", fmt, character * count, JSON)
-                add("code-points", fmt, run(count - 1) + character, JSON)
-            for count in (11, 12, 13):
-                add("code-points", fmt, character * count, {"min_length": 12, "max_length": 12})
         for octets in (b"\xe2\x82" * n, b"\xe2\x82" * (n + 1), b"\xbf" * n):
             w.octets(cases, LIMIT_FAMILY, "code-points", fmt, octets)
         for octets in (b"\xf0\x9f\x98" * 3, b"\xf0\x9f\x98" * 4, b"\xf0\x9f\x98" * 5):
-            w.octets(
-                cases, LIMIT_FAMILY, "code-points", fmt, octets, {"min_length": 4, "max_length": 4}
-            )
-    for text in [run(n - 1) + HIGH, run(n) + HIGH, LOW * n, LOW * (n + 1)]:
-        add("code-points", "number", text, JSON)
+            options = {"min_length": 4, "max_length": 4}
+            w.octets(cases, LIMIT_FAMILY, "code-points", fmt, octets, options)
 
 
 # The digit one of four scripts, which no place for a digit refuses for its value: Arabic-Indic,
