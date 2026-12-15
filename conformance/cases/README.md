@@ -322,7 +322,7 @@ binary64. No accepted case holds `written`. A format is named by what its value 
 ### The length of a text
 
 Every format that reads a text, `scan` apart, holds its length to two options of the grammar,
-before any character is read:
+before the text is parsed:
 
 | Option | Admits | Where a case does not set it |
 |---|---|---|
