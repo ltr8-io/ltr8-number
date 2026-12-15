@@ -62,7 +62,7 @@ it is read.
 | `hex-float32` | `parseHexFloat32`, a `float` | `parseHexFloat32`, `tryParseHexFloat32`, a `number` | `parser.parse_hex_float32`, an `f32` | `parser.ParseHexFloat32`, a `float32` | `parser.parse_hex_float32`, `parser.try_parse_hex_float32`, a `float` |
 | `decimal` | `parseBigDecimal` | `parseDecimal`, `tryParseDecimal` | `parser.parse::<BigDecimal>` | `parser.ParseDecimal`, a `Decimal` | `parser.parse_decimal`, `parser.try_parse_decimal`, a `Decimal` |
 | An integer of -(2^53 - 1) to 2^53 - 1, which the suite has no format for | | `parseSafeInteger`, `tryParseSafeInteger` | | | |
-| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to a typed read of a range | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.binary32Refusal`, `parser.hexFloatRefusal`, `parser.hexFloat32Refusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal` | the `Err` of every read | the `error` of every read | |
+| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, given to a typed read of a range; `syntax` and `constraint` are both required, and `NumberRefusal.of(syntax, constraint)` takes one function for each | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.binary32Refusal`, `parser.hexFloatRefusal`, `parser.hexFloat32Refusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal` | the `Err` of every read | the `error` of every read | |
 | The judgement of a value by the options | | `parser.violation(value)` | | | |
 
 No port reads to a binary128 or a binary256, `float128` and `float256`, and that is a decision on
