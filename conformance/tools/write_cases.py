@@ -185,16 +185,15 @@ TOO_LONG = {"constraint": "max_length"}
 
 
 def length_refusal(options: dict, text: str) -> dict | None:
-    """The refusal of a text for its length, or None: the octets of its UTF-8, a lone surrogate
-    counting three."""
-    return length_of(options, len(text.encode("utf-8", "surrogatepass")))
+    """The refusal of a text for its length, or None: its code points, a lone surrogate one."""
+    return length_of(options, len(text))
 
 
-def length_of(options: dict, octets: int) -> dict | None:
-    """The refusal of a text of so many octets for its length, or None."""
-    if octets < options.get("min_length", 0):
+def length_of(options: dict, code_points: int) -> dict | None:
+    """The refusal of a text of so many code points for its length, or None."""
+    if code_points < options.get("min_length", 0):
         return {"constraint": "min_length"}
-    return TOO_LONG if octets > most_of(options) else None
+    return TOO_LONG if code_points > most_of(options) else None
 
 
 GRAMMARS: dict[frozenset, Grammar] = {}
@@ -781,8 +780,11 @@ class Writer:
             case["options"] = options
         case["octets"] = octets.hex()
         text = octets.decode("latin-1")  # each octet as the character of its number
-        length = None if fmt == "scan" else length_of(options, len(octets))
-        if (length is not None) != (family == LIMIT_FAMILY):
+        # Each maximal subpart of an ill-formed sequence is one code point, the U+FFFD that replaces it.
+        length = (
+            None if fmt == "scan" else length_of(options, len(octets.decode("utf-8", "replace")))
+        )
+        if length is not None and family != LIMIT_FAMILY:
             raise SystemExit(f"{octets!r}: its length is of another family")
         rule = "number" if fmt == "scan" or fmt in TYPED else fmt
         rule = "hex-float" if fmt in HEX_FLOATS else rule
@@ -1713,7 +1715,7 @@ def choice_length_limit(w: Writer) -> None:
         LIMIT_FAMILY,
         "Texts at and past the length limit, 128 by default, set lower, set higher and to its"
         " upper bound, and at, below and past a least length, refused for their length before their"
-        " form is read; texts beyond ASCII, whose length is their octets; an integer and a"
+        " form is read; texts beyond ASCII, whose length is their code points; an integer and a"
         " decimal of more digits than the limit; a scan, which is held to no length; and options"
         " on the length that build no grammar.",
     )
@@ -1817,7 +1819,7 @@ def choice_length_limit(w: Writer) -> None:
     for fmt, text in [("binary64", "1e999"), ("binary32", "1e999"), ("hex-float", "0x1p9999")]:
         overflow(add, fmt, text)
     hex_float32(w, cases, add)
-    # Octets that are no UTF-8, each of them one of the length, whether or not it begins a character.
+    # Octets that are no UTF-8, each maximal subpart one of the length, as the U+FFFD that replaces it.
     e_acute = "\u00e9".encode()
     for fmt, options, text in of_length(n):
         w.octets(cases, LIMIT_FAMILY, "no-utf8", fmt, text.encode() + b"\xbf", options)
@@ -1830,6 +1832,7 @@ def choice_length_limit(w: Writer) -> None:
             w.octets(cases, LIMIT_FAMILY, "no-utf8", fmt, text, {"max_length": 2})
     for text in (run(UPPER).encode() + b"\xbf", b"\xbf" * (UPPER + 1)):
         w.octets(cases, LIMIT_FAMILY, "no-utf8", "number", text, {"max_length": UPPER})
+    code_points(w, cases, add)
 
 
 Add = Callable[[str, str, str, dict], None]
@@ -1991,8 +1994,8 @@ def lead_pairs() -> list[str]:
 
 
 def octets(add: Add) -> None:
-    """Texts beyond ASCII, whose length is the octets of their UTF-8 and not their characters. None
-    is of a format, so each is refused for its length or, within the limits, for its form."""
+    """Texts beyond ASCII, sized in the octets of their UTF-8, whose length is their code points.
+    None is of a format, so each is refused for its length or, within the limits, for its form."""
     n = MAX_LENGTH
     for fmt in READS:
         wide_texts(add, fmt)
@@ -2006,16 +2009,37 @@ def octets(add: Add) -> None:
         for count in (UPPER - 1, UPPER):
             options = {"min_length": UPPER, "max_length": UPPER}
             add("octets-upper", "number", wide(count, character), options)
-    # A lone surrogate counts three.
+    # A lone surrogate counts one.
     for text in [run(n - 3) + HIGH, run(n - 2) + HIGH, run(2) + LOW * 42, LOW * 43]:
         add("octets-lone", "number", text, JSON)
     for text in [run(8) + HIGH, run(9) + HIGH, run(10) + HIGH]:
         add("octets-lone", "number", text, {"min_length": 12, "max_length": 12})
-    # Each octet that begins a character is counted, with those that follow it.
+    # Each character an octet from C2 to F4 begins counts one, however many octets it is.
     every = "1" + "".join(lead_pairs())
     for fmt in READS:
         for count in (len(every.encode()), len(every.encode()) - 1):
             add("lead", fmt, every, {"max_length": count})
+
+
+def code_points(w: Writer, cases: list[dict], add: Add) -> None:
+    """Texts at a limit and one past it in code points, beyond ASCII: a character of each width, a
+    lone surrogate, and octets that are no UTF-8, each maximal subpart one."""
+    n = MAX_LENGTH
+    for fmt in READS:
+        for character in WIDE:
+            for count in (n, n + 1):
+                add("code-points", fmt, character * count, JSON)
+                add("code-points", fmt, run(count - 1) + character, JSON)
+            for count in (11, 12, 13):
+                add("code-points", fmt, character * count, {"min_length": 12, "max_length": 12})
+        for octets in (b"\xe2\x82" * n, b"\xe2\x82" * (n + 1), b"\xbf" * n):
+            w.octets(cases, LIMIT_FAMILY, "code-points", fmt, octets)
+        for octets in (b"\xf0\x9f\x98" * 3, b"\xf0\x9f\x98" * 4, b"\xf0\x9f\x98" * 5):
+            w.octets(
+                cases, LIMIT_FAMILY, "code-points", fmt, octets, {"min_length": 4, "max_length": 4}
+            )
+    for text in [run(n - 1) + HIGH, run(n) + HIGH, LOW * n, LOW * (n + 1)]:
+        add("code-points", "number", text, JSON)
 
 
 # The digit one of four scripts, which no place for a digit refuses for its value: Arabic-Indic,
@@ -2175,7 +2199,7 @@ def no_utf8(w: Writer) -> None:
         add("order", fmt, text + b"\xbf", options={"refuse_overflow": True, "max": "10"})
     for fmt in ("int64", "decimal"):
         add("order", fmt, b"12\xbf", options={"max": "10"})
-    # At the greatest length, each octet one of it. A scan is held to none.
+    # At the greatest length, each maximal subpart one of it. A scan is held to none.
     n = MAX_LENGTH
     for fmt, options, text in of_length(n - 1):
         add("length", fmt, text.encode() + b"\xbf", options=options)

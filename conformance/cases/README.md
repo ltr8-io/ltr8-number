@@ -163,9 +163,10 @@ unless this README says otherwise for the format. Most texts are ASCII, where ev
 length an option states of the value counts the value's own unit, which this README names for the
 option.
 
-A length an option states of the text is the number of octets of its UTF-8, in every port. A lone
-surrogate, which has no UTF-8, counts three, and a surrogate pair four. Where the input is `octets`,
-the length is their number.
+A length an option states of the text is the number of its code points, in every port, as any
+other length of a text is. A lone surrogate counts one, and a surrogate pair one. Where the input is
+`octets`, each character they encode counts one, and so does each maximal subpart of an ill-formed
+sequence (the Unicode Standard, section 3.9), the one U+FFFD a decoder puts in its place.
 
 ## Judging a case
 
@@ -321,20 +322,21 @@ before any character is read:
 | `min_length` | a text of at least this length, 0 or more | any length |
 | `max_length` | a text of at most this length, 1 to 1,024 | 128 |
 
-The length is the octets of the text's UTF-8 (Indexes and lengths). Every number is ASCII, so the
-unit changes no number's answer, but only why a text beyond ASCII is refused: for its length where
-its octets break an option, and otherwise for its form. By default 43 characters of three octets are
-refused for `max_length`, being 129, and 42 are `CHARACTER` at 0. A read of a range holds the
-range's length.
+The length is the text's code points (Indexes and lengths). Every number is ASCII, so the unit
+changes no number's answer, but only why a text beyond ASCII is refused: for its length where its
+code points break an option, and otherwise for its form. By default 129 characters of four octets
+are refused for `max_length`, and 128 are `CHARACTER` at 0. A read of a range holds the range's
+length.
 
-A port whose text is octets may be given some that are no UTF-8. Each counts one, and no number
-holds any, so a text of a length the options admit is refused `CHARACTER` at the first of them, if
-not before. That holds for one that continues nothing as for one that begins a character, and the
-index is its own place. To `scan` it is a character that no number goes on with: `12` and then the
-octet BF end at 2, and `1.` and then BF are `CHARACTER` at 2. `ED A0 80`, the three that UTF-8 would
-give a surrogate, are no more than that: they are no lone surrogate, which has no octets (Text
-values). Such a port declares that it lacks `lone_surrogates`, and one whose reads take no octets
-declares that it lacks `octets`.
+A port whose text is octets may be given some that are no UTF-8. Each maximal subpart counts one,
+the octet BF alone and `E2 82`, a character cut short, alike, and no number holds any, so a text of
+a length the options admit is refused `CHARACTER` at the first of them, if not before. That holds
+for one that continues nothing as for one that begins a character, and the index is its own place.
+To `scan` it is a character that no number goes on with: `12` and then the octet BF end at 2, and
+`1.` and then BF are `CHARACTER` at 2. `ED A0 80`, the three that UTF-8 would give a surrogate, are
+no more than that: they are no lone surrogate, which has no octets (Text values). Such a port
+declares that it lacks `lone_surrogates`, and one whose reads take no octets declares that it lacks
+`octets`.
 
 A text of the wrong length is refused for that whether or not it is of the format: 128 letters are
 refused `CHARACTER` at 0, and 129 for their length. The refusal is a constraint on the text, naming
@@ -351,9 +353,9 @@ says which read it is.
 `scan` is held to neither: it builds nothing, and its answer is where the number ends. A caller asks
 it whether a text past the limit has a number's form.
 
-A length is not a value: `1e12` is four octets. The limit bounds the work a text costs, and a `max`
-the value it names. `integer` and `decimal`, whose value an exponent makes long, hold `max_length`
-on its digits too (Typed reads).
+A length is not a value: `1e12` is four code points. The limit bounds the work a text costs, and a
+`max` the value it names. `integer` and `decimal`, whose value an exponent makes long, hold
+`max_length` on its digits too (Typed reads).
 
 ### The grammar
 
@@ -500,16 +502,16 @@ takes a hexadecimal float, under any switch: to `binary64` and `binary32` alike,
     above 0, and one otherwise. By default `1e127`, `1e-127` and `0e-127` are read, of 128 each, and
     `1e128`, `1e-128` and `0e-128` refused. At the upper bound `1e1023` and `1e-1023` are read.
     `1.50` has three, and `0.00` three.
-  - A text with no exponent never has more digits than octets, so this refuses none that its own
-    length does not.
-  - A based integer is judged by its text alone: `0x` and 126 `f`s are 128 octets and read by
+  - A text with no exponent never has more digits than code points, so this refuses none that its
+    own length does not.
+  - A based integer is judged by its text alone: `0x` and 126 `f`s are 128 code points and read by
     default, though the value has 152 decimal digits.
   - No `integer` and no `decimal` is `RANGE`.
 - The length of the other typed reads is their text's alone, as that of `number` and its form is:
   `1e128` is `RANGE` to `int64`, `binary64` reads it, and `1e-80000000` is 0 to `binary64`.
-- `max_length` so names two limits of an `integer` and of a `decimal`: the octets of the text, and
-  the digits of the value. A port's message is its own, and is true of the one broken: `1e128` is
-  five octets, so it does not say that the text is too long.
+- `max_length` so names two limits of an `integer` and of a `decimal`: the code points of the text,
+  and the digits of the value. A port's message is its own, and is true of the one broken: `1e128`
+  is five code points, so it does not say that the text is too long.
 - `RANGE` is judged before the bounds and the step.
 
 ### A float
@@ -638,16 +640,16 @@ is `RANGE` to it too. No case states one.
 A port whose entry there says that a `max_length` of 0 is one not set makes a grammar of the default
 from it. Eleven cases refuse that option, one a format that takes it and each with no other option.
 On each, such a port is held to this in place of the refusal: the grammar is made, and the format's
-read refuses a text of 129 octets for `max_length` and not one of 128. Of `scan`, which no length
-holds, the grammar is made and no more. The eleven are run and not skipped. No port reads a bound of
-0 as one not set.
+read refuses a text of 129 code points for `max_length` and not one of 128. Of `scan`, which no
+length holds, the grammar is made and no more. The eleven are run and not skipped. No port reads a
+bound of 0 as one not set.
 
 ## The capabilities
 
 | Capability | Cases | A port lacks it where |
 |---|---:|---|
-| `octets` | 725 | it has no read that takes octets |
-| `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
+| `octets` | 779 | it has no read that takes octets |
+| `lone_surrogates` | 11 | its string cannot hold a lone surrogate, or its text is octets |
 
 ## The families
 
@@ -660,7 +662,7 @@ holds, the grammar is made and no more. The eleven are run and not skipped. No p
 | [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound, a decimal of the most digits it may have, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
 | [`choice-hex-float32`](choice-hex-float32.json) | 86 | The same texts, and those at and beside the points a binary32 rounds at, read to the nearest binary32, rounded once | the library's grammar; IEEE 754 rounding |
-| [`choice-length-limit`](choice-length-limit.json) | 1,120 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, with characters of each leading octet of UTF-8, whose length is their octets, and octets that are no UTF-8; an integer and a decimal whose exponent takes them past the limit, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
+| [`choice-length-limit`](choice-length-limit.json) | 1,367 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, with characters of each leading octet of UTF-8, whose length is their code points, a lone surrogate one, and octets that are no UTF-8, each maximal subpart one; an integer and a decimal whose exponent takes them past the limit, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
 | [`choice-overflow`](choice-overflow.json) | 498 | A finite text past the greatest float, to each read of a float: an infinity, or `RANGE` under `refuse_overflow`, at the point halfway to the next power of two, beside it and far past it, of each sign; the zeros and the special values, which the option does not refuse; the order of the form, the overflow and the bounds; a bound past the greatest float, at the point halfway and at that float | IEEE 754 rounding; the library's options, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-reads`](choice-reads.json) | 587 | Each typed read but those of a binary32 and of a hexadecimal float: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
@@ -675,7 +677,7 @@ holds, the grammar is made and no more. The eleven are run and not skipped. No p
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 7,851 | | |
+| Total | 8,098 | | |
 
 A case of a family other than `choice-length-limit` that the default limit would refuse states a
 `max_length` of 1,024, unless that would refuse it too.
