@@ -104,10 +104,10 @@ A case is a JSON object with these keys, in this order:
     names no position. With `value`, the port's writer refuses the value, and `index` is absent: a
     value has no position. The reason is the case's name for why the value is refused, and a
     port's writer refusal need not carry it as data (Judging a case).
-  - beside a `reason` and its `index`, possibly `value`, a text value: the text that the read made
-    of the input and judged in its place, as by normalizing it. The index is then into that text. A
-    case holds it only where this README says that a refusal of the format carries a value, and then
-    exactly where the text made is not the input.
+  - beside a `reason` and its `index`, possibly `value`, a text value. A case holds it only where
+    this README says that a refusal of the format carries a value, and the value holds nothing made
+    of the input, since a refusal holds nothing of it (Judging a case). The index is into the
+    caller's own text.
   - `constraint`, a string, the name of the option broken, as `options` names it, which the case
     sets or which has a default; or of a rule this README lists for the format: one its parser
     holds every value to, which no option sets. The port refuses with its constraint refusal,
@@ -156,7 +156,8 @@ first `i` code points. A port whose own index counts another unit, UTF-16 units 
 JavaScript or octets in Go and Rust, converts it before comparing. The conversion is exact: an
 index stands before a character or at the end, never inside one. A port's index that falls
 outside the text, or inside a character, fails the case: the reader never reads it as no index.
-Where a refusal holds a `value`, all of this is of that text in place of the one read.
+A refusal's index is into the text read, the caller's own, whether or not the refusal holds a
+`value`.
 
 A length a format judges a text by, a whole number of quanta or a maximum, counts code points too,
 unless this README says otherwise for the format. Most texts are ASCII, where every unit agrees. A
@@ -222,9 +223,13 @@ case:
   the case only where the value is written.
 
 What a read's refusal carries, by this contract, is its reason and its index, or its constraint, and
-the value of a format whose refusals carry one. Its message, the text it quotes, any other value it
-refused and its cause are each port's own, and no case states them, but for a rule of them that
-this README states outside this contract, which every port keeps. Raising anything else, a refusal
+the value of a format whose refusals carry one. A refusal holds nothing of the input, in every port,
+and is safe to log. Its message states the reason, the index, counted in the caller's own text, and
+a length or a count. No message, field or cause holds a character or an octet of the input, quoted
+or otherwise: no field returns the text, and no refusal keeps a host's error as its cause. An
+argument the caller gave, a limit, an index or a code point, is outside the rule. A caller that
+shows its text quotes it itself, with ltr8-unicode-units' quotation. The words of a message are each
+port's own, and no case states them. Raising anything else, a refusal
 of another type or reason, or any abnormal end, fails the case. A case passes when all of this
 holds. Where this README allows a port another answer, a rule that names the port's entry in the
 hub's `docs/differences.md` and allows that and nothing wider, a reader holds the port to the rule.
