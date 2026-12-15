@@ -40,7 +40,7 @@ language, and [`docs/differences.md`](docs/differences.md) where the ports diffe
 | Java       | [ltr8-number-java](https://github.com/ltr8-io/ltr8-number-java)             | `io.ltr8:ltr8-number`               | nothing  | Java 21                       |
 | TypeScript | [ltr8-number-typescript](https://github.com/ltr8-io/ltr8-number-typescript) | `@ltr8/number`                      | nothing  | Node 24, or a current browser |
 | Rust       | [ltr8-number-rust](https://github.com/ltr8-io/ltr8-number-rust)             | `ltr8-number`                       | nothing  | Rust 1.85                     |
-| Go         | [ltr8-number-go](https://github.com/ltr8-io/ltr8-number-go)                 | `github.com/ltr8-io/ltr8-number-go` | nothing  | Go 1.26                       |
+| Go         | [ltr8-number-go](https://github.com/ltr8-io/ltr8-number-go)                 | `ltr8.io/number` | nothing  | Go 1.26                       |
 | Python     | [ltr8-number-python](https://github.com/ltr8-io/ltr8-number-python)         | `ltr8-number`                       | nothing  | Python 3.11                   |
 
 This table is the record of what is released, and is changed with each release. Each port's

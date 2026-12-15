@@ -32,7 +32,7 @@ history and release steps. Its issues are here.
 | Java       | `../ltr8-number-java`       | `ltr8-io/ltr8-number-java`       | `io.ltr8:ltr8-number`, Maven Central             |
 | TypeScript | `../ltr8-number-typescript` | `ltr8-io/ltr8-number-typescript` | `@ltr8/number`, npm                              |
 | Rust       | `../ltr8-number-rust`       | `ltr8-io/ltr8-number-rust`       | `ltr8-number`, crates.io                         |
-| Go         | `../ltr8-number-go`         | `ltr8-io/ltr8-number-go`         | `github.com/ltr8-io/ltr8-number-go`, a Go module |
+| Go         | `../ltr8-number-go`         | `ltr8-io/ltr8-number-go`         | `ltr8.io/number`, a Go module |
 | Python     | `../ltr8-number-python`     | `ltr8-io/ltr8-number-python`     | `ltr8-number`, PyPI                              |
 
 A new port's directory is `../ltr8-number-<language>` and its repository
