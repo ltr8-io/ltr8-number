@@ -80,7 +80,7 @@ either.
 | The reasons | `CHARACTER`, `END`, `DECIMAL`, `SPECIAL_VALUE`, `RANGE` | the same five, as strings | `Reason`: `Character`, `End`, `Decimal`, `SpecialValue`, `Range` | `ReasonCharacter`, `ReasonEnd`, `ReasonDecimal`, `ReasonSpecialValue`, `ReasonRange`, whose text is the suite's | the same five, as strings, whose type is `Reason` |
 | A value the options refuse, or a text of a length they refuse | `NumberConstraintException` | `NumberConstraintError` | `NumberError::Constraint` | `*ConstraintError` | `NumberConstraintError` |
 | Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH` | `constraint`, the same names, as strings | `constraint`, a `Constraint`: the option's name in the language's case, `ExclusiveMin`, `MinLength`, `MaxLength` | `Constraint`, whose text is the field's name: `ExclusiveMin`, `MinLength`, `MaxLength` | `constraint`: the option's name in upper case, as a string, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, whose type is `Constraint` |
-| The length allowed, and what it counted | | | `limit`, a `Limit`: `Bytes` of the text, or `Digits` of the value | `Limit`, and `Digits` where it counts those of the value | |
+| The length allowed, and what it counted | | | `limit`, a `Limit`: `CodePoints` of the text, or `Digits` of the value | `Limit`, and `Digits` where it counts those of the value | |
 | Either refusal | `IllegalArgumentException`, the JDK's | | `NumberError` | | `NumberError`, a `ValueError` |
 
 ## The values
