@@ -19,7 +19,7 @@ body:
         - Java (io.ltr8:ltr8-number)
         - TypeScript (@ltr8/number)
         - Rust (ltr8-number)
-        - Go (github.com/ltr8-io/ltr8-number-go)
+        - Go (ltr8.io/number)
         - Python (ltr8-number on PyPI)
     validations:
       required: true
