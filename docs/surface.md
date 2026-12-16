@@ -107,6 +107,27 @@ later version may add a kind of refusal, as it may a reason, so a caller keeps a
 | Whether two fractions are the same number | `equals`, and `compareTo` for their order | `compareRationals(a, b)`, 0 where they are | | `Cmp`, the standard library's | `==`, the standard library's |
 | An exact complex number | `Complex` | `Complex` | | | `Complex`, of `real` and `imag` |
 | The complex number a `complex`'s form is | | `complexFormToComplex(form)` | | | `form.to_complex()` |
+| A form's exponent past decimal128's, -6,176 to 6,144: the decimal of a float form, and each part of a complex form | `NumberForms.toBigDecimal` throws `NumberLimitException`: `EXPONENT`, `bound()` -6,176 or 6,144, `index()` -1 | `numberFormToDecimal` and `complexFormToComplex` throw `NumberLimitError`: `'EXPONENT'`, `bound` `-6176n` or `6144n`, no `index` | `form.to::<BigDecimal>()` is `Err(NumberParserError::Limit)`: `Exponent`, `bound` -6,176 or 6,144, `index` `None` | `form.Decimal()` answers a `*LimitError`: `LimitExponent`, `Bound` -6,176 or 6,144, `Index` -1 | `form.to_decimal()` and `form.to_complex()` raise `NumberLimitError`: `'EXPONENT'`, `bound` -6,176 or 6,144, `index` `None` |
+| A form of more than 1,024 digits, which no read makes | `NumberForms.toBigDecimal` throws `ArithmeticException` | `numberFormToDecimal` and `complexFormToComplex` throw `RangeError` | no caller can build one: a form is made by a grammar, whose text is 1,024 code points at most | no caller can build one, as in Rust | no caller can build one, as in Rust |
+
+A conversion of a form to an exact value refuses as a read does (the owner, 2026-12-16). Where the
+power of ten of a non-zero value's leading digit is outside decimal128's, -6,176 to 6,144, the
+conversion refuses with the limit `EXPONENT`, carrying the bound it passed. A conversion has no
+text, so the index is the one `EXPONENT` gives in the table of a refusal: -1 in Java and Go, none in
+TypeScript, Rust and Python. Two conversions reach it, the decimal of a float form and the complex
+number of a complex form, which refuses as a whole when either part does. The others cannot:
+
+- The integer of a form is held by `max_length` or the range of its type, never by an exponent.
+- A binary64 or binary32 of a form answers an infinity or a zero, and needs no refusal.
+- A fraction's form has no exponent.
+
+A form of more than 1,024 digits is one no read makes, since a text is 1,024 code points at most, so
+only a caller who builds a form of their own makes it. It is no limit and has no kind of its own:
+the Java throws its `ArithmeticException` and the TypeScript its `RangeError`. The Rust, the Go and
+the Python hold no such form, as their forms are made by a grammar alone.
+
+No case states a conversion: the case format holds a text and its read, and a form is no input to a
+case (`conformance/cases/README.md`, The exact value of a form). Each port tests these for itself.
 
 ## A write
 
