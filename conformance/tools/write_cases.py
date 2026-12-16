@@ -176,12 +176,15 @@ class Grammar:
 
 
 def most_of(options: dict) -> int:
-    """The greatest length of a text, which the digits of an integer and of a decimal are held to as
-    well."""
+    """The greatest length of a text, which the digits of an integer are held to as well."""
     return options.get("max_length", MAX_LENGTH)
 
 
 TOO_LONG = {"constraint": "max_length"}
+# The power of ten of a decimal's leading digit, held to IEEE 754 decimal128's: Etiny, its subnormal
+# floor, to Emax. A zero's exponent is held to -ETINY places, its clamp.
+ETINY, EMAX = -6176, 6144
+OUT_OF_RANGE = {"constraint": "exponent"}
 
 
 def length_refusal(options: dict, text: str) -> dict | None:
@@ -587,14 +590,6 @@ def stripped(unscaled: int, scale: int) -> tuple[int, int]:
     return unscaled, scale
 
 
-def written_digits(unscaled: int, scale: int) -> int:
-    """The digits of a decimal written out with no exponent: its own, the zeros its scale puts after
-    them, or those it puts before them and one before the point. A zero of no fraction has one."""
-    if scale > 0:
-        return max(len(str(abs(unscaled))), scale + 1)
-    return len(str(abs(unscaled))) - scale if unscaled else 1
-
-
 INFINITIES = {encode(fmt, sign, None) for fmt in (BINARY64, BINARY32) for sign in (False, True)}
 
 
@@ -636,13 +631,10 @@ def read(target: str, options: dict, text: str):
             unscaled, scale = int(exact(text, g)), 0
         else:
             unscaled, scale = decimal_value(text)
-            digits = written_digits(unscaled, scale)
-            if not re.search("[eE]", text) and digits > len(text):
-                raise SystemExit(f"{text!r}: more digits than characters, with no exponent")
-            if digits > most_of(options):
-                return "refused", TOO_LONG
-            # A zero keeps the places after its point, and no power of ten.
-            scale = scale if unscaled else max(scale, 0)
+            if unscaled and not ETINY <= len(str(abs(unscaled))) - scale - 1 <= EMAX:
+                return "refused", OUT_OF_RANGE
+            # A zero keeps the places after its point, to decimal128's clamp, and no power of ten.
+            scale = scale if unscaled else min(max(scale, 0), -ETINY)
         broken = constraint(options, lambda: exact(text, g))
         if broken:
             return "refused", {"constraint": broken}
@@ -684,6 +676,8 @@ def limited(fmt: str, options: dict, text: str) -> bool:
 # The family the length limit is asked in. A case of any other that the default would refuse states
 # the upper bound, unless that would refuse it too.
 LIMIT_FAMILY = "choice-length-limit"
+# The family of a decimal's exponent, which asks the default limit of an integer beside it.
+EXPONENT_FAMILY = "choice-decimal-exponent"
 
 # The ids that are retired, by group: no case takes one.
 RETIRED = {
@@ -730,7 +724,7 @@ class Writer:
         options = {k: v for k, v in (options or {}).items() if v is not False}
         if not builds(options):
             raise SystemExit(f"{text[:40]!r}: a case read under options that build no parser")
-        if family != LIMIT_FAMILY and limited(fmt, options, text):
+        if family not in (LIMIT_FAMILY, EXPONENT_FAMILY) and limited(fmt, options, text):
             raised = {**options, "max_length": UPPER}
             options = options if limited(fmt, raised, text) else raised
         case = {"id": self.next_id(family, group), "format": fmt}
@@ -821,6 +815,7 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     sampled(w)
     choice_binary32(w)
     choice_length_limit(w)
+    choice_decimal_exponent(w)
     other_digits(w)
     at_a_bound(w)
     no_utf8(w)
@@ -1963,6 +1958,61 @@ def least(w: Writer, cases: list[dict], add: Add) -> None:
 
     for fmt in (*READS, "scan"):
         no_length(w, cases, fmt)
+
+
+# Each end of a decimal's exponent and one past it, of either sign and with more than one digit; the
+# values of more digits written out than the default length; exponents past an int64;
+# zeros, whose exponent is clamped; the switches, the length and the bounds beside the range.
+EXPONENT_TEXTS = {
+    "upper": ["1e6144", "-1e6144", "9.99e6144", "-9.99e6144", "9." + "9" * 39 + "e6144", "10e6143",
+              "0.1e6145", "0.001e6147", "1e6145", "-1e6145", "10e6144", "0.1e6146", "99999e6140",
+              "99999e6141"],
+    "lower": ["1e-6143", "-1e-6143", "1e-6144", "1e-6176", "-1e-6176", "1.5e-6176", "10e-6177",
+              "0.1e-6175", "0.0001e-6172", "1e-6177", "-1e-6177", "9.99e-6177", "0.1e-6176",
+              "0.0001e-6173"],
+    "default-length": ["1e200", "-1e200", "1e-200", "1e1024", "-1e1024", "1e-1024", "1.5e1024",
+                       "1e4932"],
+    "far": ["1e9007199254740993", "-1e9007199254740993", "1e-9007199254740993",
+            "-1e-9007199254740993", "1e18446744073709551617", "1e-18446744073709551617"],
+    "zero": ["0e9007199254740993", "-0e9007199254740993", "0e-9007199254740993",
+             "-0e-9007199254740993", "0e-6176", "0e-6177", "0.000e-6173", "0.000e-6174", "0e6145",
+             "-0.0e-99999999999"],
+}  # fmt: skip
+EXPONENT_OPTIONS = {
+    "all-on": [(text, ALL_ON) for text in ("1e6144", "1e6145", "1e-6177", "-1e-6177")],
+    "options": [*((text, ALL_ON) for text in ("+1e6_144", "+1e6_145", ".1e-6_175", ".1e-6_176")),
+                ("1e6145", {"max_length": 5}), ("1e6145", {"max_length": 6}),
+                ("1e6144", {"max_length": 6})],
+    "bound": [("1e6145", {"max": "10"}), ("-1e6145", {"min": "0"}), ("1e6145", {"multiple_of": "3"}),
+              ("1e-6177", {"exclusive_min": "0"}), ("1e-6177", {"multiple_of": "1"}),
+              ("1e6144", {"max": "10"}), ("-1e6144", {"min": "0"}), ("1e6144", {"multiple_of": "3"}),
+              ("1e6144", {"max": "1e8192"}), ("1e6144", {"multiple_of": "1e6144"}),
+              ("1e-6176", {"exclusive_min": "0"}), ("1e-6176", {"multiple_of": "1e-8192"}),
+              ("1e-6176", {"multiple_of": "1"}), ("0e-9007199254740993", {"min": "0", "max": "0"})],
+}  # fmt: skip
+INTEGER_EXPONENTS = [*((text, INTEGRAL) for text in ("1e127", "1e128", "1e129", "-1e129", "1e200", "1e6144")),
+                     *((text, {**INTEGRAL, "max_length": UPPER})
+                       for text in ("1e1023", "1e1024", "1e6144", "1e9007199254740993"))]  # fmt: skip
+
+
+def choice_decimal_exponent(w: Writer) -> None:
+    cases = w.family(
+        EXPONENT_FAMILY,
+        "The exponent of an exact decimal, held to IEEE 754 decimal128's, its subnormals among"
+        " them: the power of ten of a value's leading digit, from -6,176 to 6,144, whatever its"
+        " digits written out; each end and one past it, of either sign; values of more digits"
+        " written out than the default length, read at it; exponents past an int64; a zero of any"
+        " exponent, whose exponent is held to -6,176 to 0; the range under the options and before"
+        " the bounds; and an integer, which keeps the limit on its digits written out.",
+    )
+    for group, texts in EXPONENT_TEXTS.items():
+        for text in texts:
+            w.case(cases, EXPONENT_FAMILY, group, "decimal", text, JSON)
+    for group, pairs in EXPONENT_OPTIONS.items():
+        for text, options in pairs:
+            w.case(cases, EXPONENT_FAMILY, group, "decimal", text, options)
+    for text, options in INTEGER_EXPONENTS:
+        w.case(cases, EXPONENT_FAMILY, "integer", "integer", text, options)
 
 
 def wide(count: int, character: str) -> str:

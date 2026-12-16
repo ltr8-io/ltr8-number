@@ -361,8 +361,8 @@ says which read it is.
 it whether a text past the limit has a number's form.
 
 A length is not a value: `1e12` is four code points. The limit bounds the work a text costs, and a
-`max` the value it names. `integer` and `decimal`, whose value an exponent makes long, hold
-`max_length` on its digits too (Typed reads).
+`max` the value it names. `integer`, whose value an exponent makes long, holds `max_length` on its
+digits too, and `decimal` holds its exponent to decimal128's (Typed reads).
 
 ### The grammar
 
@@ -465,20 +465,24 @@ Every component is as written, separators kept; every quantity that can pass 2^5
 A port may read a form on to its exact value. No case states that value, so each port tests these
 for itself:
 
-- **A decimal or an integer of a float form** is held to the digits a typed read holds it to (Typed
-  reads), or the form is a way round the limit. The limit is that of the grammar that read the form,
-  so that the form answers as that grammar's parser does. Where a port's form cannot hold it, as
-  plain data a program may build cannot, the limit is 1,024.
+- **An integer of a float form** is held to the digits a typed read holds it to (Typed reads), or
+  the form is a way round the limit. The limit is that of the grammar that read the form, so that
+  the form answers as that grammar's parser does. Where a port's form cannot hold it, as plain data
+  a program may build cannot, the limit is 1,024.
+- **A decimal of a float form** is held to the exponent `decimal` holds it to, and a zero to the
+  same clamp (Typed reads), or the form is a way round the rule. Where a port's form cannot hold the
+  grammar that read it, as plain data a program may build cannot, it is held to 1,024 digits written
+  out as well.
 - **An exact fraction** is an integer over another, the lower above zero and the sign on the upper,
   so that `-6/4` is -6 over 4 or -3 over 2, and `-0/5` is a zero of no sign. It is the number and
   not the text: a port finds `6/4` and `3/2` equal. Whether it holds the two as written or in lowest
   terms is the port's. The form holds them as written in every port.
 - **An exact complex number** is two decimals, each as `decimal` reads its part, and 0 for a real
-  part not written. Each part is held to the digits a decimal is. Where either is past them, the
-  whole is refused: no part is rounded, left out or made a zero.
+  part not written. Each part is held as a decimal is. Where either is past that, the whole is
+  refused: no part is rounded, left out or made a zero.
 
-A port that refuses here as it refuses a text names `max_length`, as `decimal` does. One that
-answers with its host's refusal of a number gives that.
+A port that refuses here as it refuses a text names the constraint a typed read names, `max_length`
+or `exponent`. One that answers with its host's refusal of a number gives that.
 
 ### Typed reads
 
@@ -497,28 +501,39 @@ takes a hexadecimal float, under any switch: to `binary64` and `binary32` alike,
 - `int64` holds -2^63 to 2^63 - 1. With `allow_integral_decimals`, a decimal whose value is an
   integer outside that range is `RANGE`, and one whose value is no integer is `DECIMAL` however
   many digits it has: `99999999999999999999.5` is `DECIMAL`.
-- `integer` and `decimal` hold `max_length` on their value's digits too, those it has when written
-  out with no exponent, and no sign, point or leading zero but one before the point. A value of more
-  is refused for `max_length`, whatever the bounds. It is judged from the digits and the exponent,
-  before the value is built: after the form, `SPECIAL_VALUE` and `DECIMAL`, and before the bounds.
-  - Of an `integer`, read from a decimal with `allow_integral_decimals`, they are the integer's. By
-    default `1e127` is read, `1e128` and `1e700000000` are refused, and `0e700000000` is 0.
-  - Of a `decimal` they are those of `unscaled` and the zeros its `exponent` adds. For `p` digits in
-    `unscaled` and `s` places after the point, `s` being `exponent` negated, they are `p - s` where
-    `s` is 0 or less, and otherwise the greater of `p` and `s + 1`. A zero has `s + 1` where `s` is
-    above 0, and one otherwise. By default `1e127`, `1e-127` and `0e-127` are read, of 128 each, and
-    `1e128`, `1e-128` and `0e-128` refused. At the upper bound `1e1023` and `1e-1023` are read.
-    `1.50` has three, and `0.00` three.
-  - A text with no exponent never has more digits than code points, so this refuses none that its
-    own length does not.
+- `integer` holds `max_length` on its value's digits too, those it has when written out with no
+  exponent, sign or leading zero. A value of more is refused for `max_length`, whatever the bounds.
+  It is judged from the digits and the exponent, before the value is built: after the form,
+  `SPECIAL_VALUE` and `DECIMAL`, and before the bounds. Of a decimal read with
+  `allow_integral_decimals`, they are the integer's. By default `1e127` is read, `1e128` and
+  `1e700000000` are refused, and `0e700000000` is 0. A text with no exponent never has more digits
+  than code points, so this refuses none that its own length does not.
+- `decimal` holds the exponent of a value's leading digit to IEEE 754 decimal128's, from -6,176 to
+  6,144: its subnormal floor, Etiny, to Emax. For `p` digits in `unscaled`, leading zeros apart, it
+  is `p - 1` plus `exponent`. A value past either end is refused for the constraint `exponent`,
+  whatever the bounds. It is a rule of the format and no option, and judged from the digits and the
+  exponent before the value is built: after the length and the form, and before the bounds and the
+  step. So `1e6144`, `1e-6176` and `9.99e6144` are read, and `1e6145`, `10e6144`, `1e-6177` and
+  `1e9007199254740993` refused, at the default length.
+  - A literal's length and its value's size are two bounds. Every host's arbitrary-precision
+    decimal holds `1e1024` as a coefficient of 1 and an exponent of 1,024, cheaply: it is writing
+    the value out, or arithmetic that aligns two far exponents, that costs, and the range bounds
+    both. An integer is written out in full by its host, so its digits are its size.
+  - Subnormals are in, so that every finite decimal128 is read. The coefficient's digits are bounded
+    by the text's length and not held to decimal128's 34, so the rule is one of magnitude.
+  - A zero is always read. It keeps no power of ten above 0, as Values says, and none below
+    decimal128's: its places after the point are clamped at 6,176, so `0e-9999` is 0 and -6,176.
   - A based integer is judged by its text alone: `0x` and 126 `f`s are 128 code points and read by
     default, though the value has 152 decimal digits.
   - No `integer` and no `decimal` is `RANGE`.
 - The length of the other typed reads is their text's alone, as that of `number` and its form is:
   `1e128` is `RANGE` to `int64`, `binary64` reads it, and `1e-80000000` is 0 to `binary64`.
-- `max_length` so names two limits of an `integer` and of a `decimal`: the code points of the text,
-  and the digits of the value. A port's message is its own, and is true of the one broken: `1e128`
-  is five code points, so it does not say that the text is too long.
+- `max_length` so names two limits of an `integer`: the code points of the text, and the digits of
+  the value. A port's message is its own, and is true of the one broken: `1e128` is five code
+  points, so it does not say that the text is too long.
+- In judging order a typed read's constraints are `min_length`, `max_length`, `exponent`, and then
+  the bounds and the step. The form, and `SPECIAL_VALUE`, `DECIMAL` and `RANGE`, are judged after
+  the length and before `exponent`.
 - `RANGE` is judged before the bounds and the step.
 
 ### A float
@@ -564,9 +579,9 @@ A caller who needs one has two reads of a `number` to build on:
 
 - `number` gives the form, which holds the text whole, whatever its exponent: the form of `1e4932`
   is its digits and its exponent as written.
-- `decimal` gives the exact value, and does not cover the range. It holds at most `max_length`
-  digits written out, 1,024 at most, where a binary128 goes to about 1.19e4932. So `1e4932` is
-  refused for `max_length` under any grammar.
+- `decimal` gives the exact value, and covers a binary128's range, which goes to about 1.19e4932,
+  and not a binary256's: its exponent is held to decimal128's (Typed reads). So `1e4932` is read at
+  the default length, and `1e6145` is refused for `exponent`.
 
 A hexadecimal float has no form of its own, and is read to those two floats alone.
 
@@ -598,9 +613,10 @@ The typed reads take five bounds, each a decimal string of RFC 8259's form:
 Each judges the exact value the text writes, not the value read: `0.30000000000000001` is above a
 `max` of `0.3`, though its `binary64` is `0.3`'s. Where a port judges a value already read, a reader
 gives it the exact value of a float's text, and not the float. A text refused for its length, by the
-grammar or by its type is refused for that first. Of the bounds, the lower is judged first, then the
-upper, then the step. NaN breaks every bound and is no multiple; an infinity breaks the bound on its
-side and is no multiple.
+grammar, by its type or for a `decimal`'s `exponent` is refused for that first: `exponent` is judged
+after `max_length` and before `min`. Of the bounds, the lower is judged first, then the upper, then
+the step. NaN breaks every bound and is no multiple; an infinity breaks the bound on its side and is
+no multiple.
 
 A grammar is not built, and the case is `{"options": true}`, where `min_length` is negative, where
 `max_length` is outside 1 to 1,024, or where `min_length` is above `max_length`, set or by default:
@@ -666,10 +682,11 @@ bound of 0 as one not set.
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal texts and based integers read to the nearest binary32, rounded once, those that two roundings get wrong among them, and hexadecimal floats, which it refuses | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
-| [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound, a decimal of the most digits it may have, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
+| [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound and past decimal128's, a decimal of 1,024 digits written out, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
+| [`choice-decimal-exponent`](choice-decimal-exponent.json) | 87 | The exponent of an exact decimal, held to IEEE 754 decimal128's, subnormals included: each end and one past it, of either sign and of several digits; values of more digits written out than the default length, read at it; exponents past an int64; zeros of any exponent, clamped; the rule under the switches, the length and the bounds; and an integer, which keeps its limit on digits written out | IEEE 754 decimal128's exponent range; this README, Typed reads |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
 | [`choice-hex-float32`](choice-hex-float32.json) | 86 | The same texts, and those at and beside the points a binary32 rounds at, read to the nearest binary32, rounded once | the library's grammar; IEEE 754 rounding |
-| [`choice-length-limit`](choice-length-limit.json) | 1,174 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, with characters of each leading octet of UTF-8, whose length is their code points, a lone surrogate one, and octets that are no UTF-8, each maximal subpart one; an integer and a decimal whose exponent takes them past the limit, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
+| [`choice-length-limit`](choice-length-limit.json) | 1,174 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, with characters of each leading octet of UTF-8, whose length is their code points, a lone surrogate one, and octets that are no UTF-8, each maximal subpart one; an integer whose exponent takes it past the limit, and decimals of as many digits written out, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
 | [`choice-overflow`](choice-overflow.json) | 498 | A finite text past the greatest float, to each read of a float: an infinity, or `RANGE` under `refuse_overflow`, at the point halfway to the next power of two, beside it and far past it, of each sign; the zeros and the special values, which the option does not refuse; the order of the form, the overflow and the bounds; a bound past the greatest float, at the point halfway and at that float | IEEE 754 rounding; the library's options, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-reads`](choice-reads.json) | 587 | Each typed read but those of a binary32 and of a hexadecimal float: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
@@ -684,10 +701,11 @@ bound of 0 as one not set.
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 7,905 | | |
+| Total | 7,992 | | |
 
-A case of a family other than `choice-length-limit` that the default limit would refuse states a
-`max_length` of 1,024, unless that would refuse it too.
+A case of a family other than `choice-length-limit` and `choice-decimal-exponent`, each of which
+asks the default limit, that the default limit would refuse states a `max_length` of 1,024, unless
+that would refuse it too.
 
 Every verdict is computed by `../tools/write_cases.py` from regular expressions it builds from the
 ABNF above, and every one under no switch is held to an expression written from RFC 8259 section
