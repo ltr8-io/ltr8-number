@@ -28,7 +28,7 @@ it is read.
 | A grammar made from the five switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` | `NumberGrammar::builder()` ... `.build()` | `NewGrammar(GrammarOptions{...})`, and an `error` | `NumberGrammar(...)`, every option by keyword |
 | The five switches | `allowPlusSign`, `allowLeadingPoint`, `allowSeparators`, `allowRadixPrefixes`, `allowSpecialValues` | the same five names, fields of `NumberGrammarOptions` | `allow_plus_sign`, `allow_leading_point`, `allow_separators`, `allow_radix_prefixes`, `allow_special_values` | `AllowPlusSign`, `AllowLeadingPoint`, `AllowSeparators`, `AllowRadixPrefixes`, `AllowSpecialValues`, fields of `GrammarOptions` | `allow_plus_sign`, `allow_leading_point`, `allow_separators`, `allow_radix_prefixes`, `allow_special_values` |
 | The grammar of every switch off | `NumberGrammar.JSON` | `JSON_NUMBER_GRAMMAR` | `NumberGrammar::JSON` | `Grammar{}`, the zero value | `NumberGrammar()` |
-| The greatest length of a text, in code points, 128 unless it is set and 1,024 at most, which `integer` and `decimal` hold on their value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` | `max_length` | `MaxLength`, a field of `GrammarOptions`, whose 0 is one not set | `max_length` |
+| The greatest length of a text, in code points, 128 unless it is set and 1,024 at most, which `integer` holds on its value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` | `max_length` | `MaxLength`, a field of `GrammarOptions`, whose 0 is one not set | `max_length` |
 | The least length of a text, in the same code points | `minLength` | `minLength`, a field of `NumberGrammarOptions` | `min_length` | `MinLength`, a field of `GrammarOptions` | `min_length` |
 
 ## The formats of a text
@@ -68,8 +68,8 @@ it is read.
 No port reads to a binary128 or a binary256, `float128` and `float256`, and that is a decision on
 what the library is for: [`conformance/cases/README.md`](../conformance/cases/README.md), A float,
 has the reasons. The form of a `number` holds a text past the greatest binary64 whole. `decimal`
-gives its exact value, of 1,024 digits written out at most, which does not cover the range of
-either.
+gives its exact value, its exponent held to decimal128's: that covers the range of a binary128,
+and not that of a binary256.
 
 ## A refusal
 
@@ -79,8 +79,8 @@ either.
 | Why, and where | `reason()`, `index()` | `reason`, `index` | `reason`, `index` | `Reason`, `Index` | `reason`, `index` |
 | The reasons | `CHARACTER`, `END`, `DECIMAL`, `SPECIAL_VALUE`, `RANGE` | the same five, as strings | `Reason`: `Character`, `End`, `Decimal`, `SpecialValue`, `Range` | `ReasonCharacter`, `ReasonEnd`, `ReasonDecimal`, `ReasonSpecialValue`, `ReasonRange`, whose text is the suite's | the same five, as strings, whose type is `Reason` |
 | A value the options refuse, or a text of a length they refuse | `NumberConstraintException` | `NumberConstraintError` | `NumberError::Constraint` | `*ConstraintError` | `NumberConstraintError` |
-| Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH` | `constraint`, the same names, as strings | `constraint`, a `Constraint`: the option's name in the language's case, `ExclusiveMin`, `MinLength`, `MaxLength` | `Constraint`, whose text is the field's name: `ExclusiveMin`, `MinLength`, `MaxLength` | `constraint`: the option's name in upper case, as a string, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, whose type is `Constraint` |
-| The length allowed, and what it counted | | | `limit`, a `Limit`: `CodePoints` of the text, or `Digits` of the value | `Limit`, and `Digits` where it counts those of the value | |
+| Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, or the rule `EXPONENT` of a decimal | `constraint`, the same names, as strings | `constraint`, a `Constraint`: the option's name in the language's case, `ExclusiveMin`, `MinLength`, `MaxLength`, or the rule `Exponent` of a decimal | `Constraint`, whose text is the field's name: `ExclusiveMin`, `MinLength`, `MaxLength`, or the rule `Exponent` of a decimal | `constraint`: the option's name in upper case, as a string, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, or the rule `EXPONENT` of a decimal, whose type is `Constraint` |
+| The length allowed, and what it counted | | | `limit`, a `Limit`: `CodePoints` of the text, or `Digits` of an integer's value | `Limit`, and `Digits` where it counts those of an integer's value | |
 | Either refusal | `IllegalArgumentException`, the JDK's | | `NumberError` | | `NumberError`, a `ValueError` |
 
 ## The values

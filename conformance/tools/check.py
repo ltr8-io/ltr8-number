@@ -110,8 +110,10 @@ def formed(name: str, value) -> lc.Format:
     )
 
 
-def typed(name: str, value, switch: str | None = None, reasons=TYPED) -> lc.Format:
-    """A format a parser reads, with the bounds, the step and a switch of its own."""
+def typed(
+    name: str, value, switch: str | None = None, reasons=TYPED, rules=frozenset()
+) -> lc.Format:
+    """A format a parser reads, with the bounds, the step, a switch and constraints of its own."""
     options = {**GRAMMAR, **BOUNDS}
     if switch:
         options[switch] = lc.a_bool
@@ -120,7 +122,7 @@ def typed(name: str, value, switch: str | None = None, reasons=TYPED) -> lc.Form
         octets=True,
         options=options,
         reasons=reasons,
-        constraints=LENGTHS | frozenset(BOUNDS),
+        constraints=LENGTHS | frozenset(BOUNDS) | rules,
         defaults=LIMIT,
         value=value,
         options_refused=True,
@@ -148,7 +150,7 @@ SPEC = lc.Spec(
         "int64": typed("int64", lc.a_string(INTEGER), "allow_integral_decimals"),
         "integer": typed("integer", lc.a_string(INTEGER), "allow_integral_decimals", UNRANGED),
         "binary64": typed("binary64", lc.a_string(BITS), "refuse_overflow", RANGED),
-        "decimal": typed("decimal", A_DECIMAL),
+        "decimal": typed("decimal", A_DECIMAL, rules=frozenset({"exponent"})),
         "binary64-text": lc.Format(
             "binary64-text", reads=False, writes=True, value=lc.a_string(BITS)
         ),

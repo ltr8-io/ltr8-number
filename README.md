@@ -15,10 +15,15 @@ the issues, the conformance suite and the versions, for every language. The docu
 ltr8 libraries is published at https://ltr8.io.
 
 A text longer than 128 code points is refused by default, before it is read, and so is a read to
-an integer or an exact decimal whose exponent gives it more than 128 digits when written out. A scan
-for where a number ends has no limit. The limit is the library's and no standard's. A caller raises
-it, to 1,024 at most: [`docs/surface.md`](docs/surface.md) names the option. A longer text takes a
-parser of one's own. The limit bounds a text's length and not its value, which `max` does.
+an integer whose exponent gives it more than 128 digits when written out. A scan for where a number
+ends has no limit. The limit is the library's and no standard's. A caller raises it, to 1,024 at
+most: [`docs/surface.md`](docs/surface.md) names the option. A longer text takes a parser of one's
+own. The limit bounds a text's length and not its value, which `max` does.
+
+An exact decimal is held to IEEE 754 decimal128's exponents instead: its leading digit's power of
+ten lies from -6,176 to 6,144, subnormals included, and a zero is always read. A literal's length
+and a value's size are two bounds, and every host's arbitrary-precision decimal holds `1e1024`
+cheaply.
 
 The library reads to a binary64 and to a binary32, and to no other format of IEEE 754. A binary128
 and a binary256, `float128` and `float256`, are not supported. That is a decision on what the
@@ -26,8 +31,7 @@ library is for. Both are rare in data interchange, and call for handling of the 
 of the languages that the library is written in has a stable built-in type for either.
 
 In place of them, the form of a number holds its text whole, whatever its exponent. Its exact
-decimal does not cover the range: it has at most 1,024 digits written out, where a binary128 goes to
-about 1.19e4932.
+decimal covers a binary128's range, which goes to about 1.19e4932, and not a binary256's.
 
 The project is being set up. The library is written in Java, TypeScript, Rust, Go and Python, and
 nothing is released. [`docs/surface.md`](docs/surface.md) gives each question and its name in each
