@@ -1,4 +1,4 @@
-{"family": "choice-decimal-exponent", "about": "The exponent of an exact decimal, held to IEEE 754 decimal128's, its subnormals among them: the power of ten of a value's leading digit, from -6,176 to 6,144, whatever its digits written out; each end and one past it, of either sign; values of more digits written out than the default length, read at it; exponents past an int64; a zero of any exponent, whose exponent is held to -6,176 to 0; the range under the options and before the bounds; and an integer, which keeps the limit on its digits written out.", "cases": [
+{"family": "choice-decimal-exponent", "about": "The exponent of an exact decimal, held to IEEE 754 decimal128's, its subnormals among them: the power of ten of a value's leading digit, from -6,176 to 6,144, whatever its digits written out; each end and one past it, of either sign; values of more digits written out than the default length, read at it; exponents past an int64; a zero of any exponent, whose exponent is held to -6,176 to 0; the range under the options and before the bounds, after the length and the form; and an integer, which keeps the limit on its digits written out.", "cases": [
 {"id": "choice-decimal-exponent.upper.1", "format": "decimal", "input": "1e6144", "accepted": {"exponent": "6144", "unscaled": "1"}},
 {"id": "choice-decimal-exponent.upper.2", "format": "decimal", "input": "-1e6144", "accepted": {"exponent": "6144", "unscaled": "-1"}},
 {"id": "choice-decimal-exponent.upper.3", "format": "decimal", "input": "9.99e6144", "accepted": {"exponent": "6142", "unscaled": "999"}},
@@ -76,6 +76,16 @@
 {"id": "choice-decimal-exponent.bound.12", "format": "decimal", "options": {"multiple_of": "1e-8192"}, "input": "1e-6176", "accepted": {"exponent": "-6176", "unscaled": "1"}},
 {"id": "choice-decimal-exponent.bound.13", "format": "decimal", "options": {"multiple_of": "1"}, "input": "1e-6176", "refused": {"constraint": "multiple_of"}},
 {"id": "choice-decimal-exponent.bound.14", "format": "decimal", "options": {"max": "0", "min": "0"}, "input": "0e-9007199254740993", "accepted": {"exponent": "-6176", "unscaled": "0"}},
+{"id": "choice-decimal-exponent.order.1", "format": "decimal", "input": "1e6145x", "refused": {"reason": "CHARACTER", "index": 6}},
+{"id": "choice-decimal-exponent.order.2", "format": "decimal", "options": {"max_length": 6}, "input": "1e6145x", "refused": {"constraint": "max_length"}},
+{"id": "choice-decimal-exponent.order.3", "format": "decimal", "input": "+1e6145", "refused": {"reason": "CHARACTER", "index": 0}},
+{"id": "choice-decimal-exponent.order.4", "format": "decimal", "input": "1.e6145", "refused": {"reason": "CHARACTER", "index": 2}},
+{"id": "choice-decimal-exponent.order.5", "format": "decimal", "input": "01e6145", "refused": {"reason": "CHARACTER", "index": 1}},
+{"id": "choice-decimal-exponent.order.6", "format": "decimal", "options": {"allow_separators": true}, "input": "1e6145_", "refused": {"reason": "END", "index": 7}},
+{"id": "choice-decimal-exponent.order.7", "format": "decimal", "input": "1e6143", "accepted": {"exponent": "6143", "unscaled": "1"}},
+{"id": "choice-decimal-exponent.order.8", "format": "decimal", "input": "1e-6175", "accepted": {"exponent": "-6175", "unscaled": "1"}},
+{"id": "choice-decimal-exponent.order.9", "format": "decimal", "input": "-1e6143", "accepted": {"exponent": "6143", "unscaled": "-1"}},
+{"id": "choice-decimal-exponent.order.10", "format": "decimal", "input": "-1e-6175", "accepted": {"exponent": "-6175", "unscaled": "-1"}},
 {"id": "choice-decimal-exponent.integer.1", "format": "integer", "options": {"allow_integral_decimals": true}, "input": "1e127", "accepted": "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},
 {"id": "choice-decimal-exponent.integer.2", "format": "integer", "options": {"allow_integral_decimals": true}, "input": "1e128", "refused": {"constraint": "max_length"}},
 {"id": "choice-decimal-exponent.integer.3", "format": "integer", "options": {"allow_integral_decimals": true}, "input": "1e129", "refused": {"constraint": "max_length"}},
