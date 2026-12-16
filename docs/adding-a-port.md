@@ -81,5 +81,6 @@ no adapter for it.
 2. A release candidate through a trusted publisher where the registry has one, with no token stored
    anywhere, approved by the owner. A Go module has no candidate: its tag is as public and as
    lasting as a release's.
-3. The release that aligns it, on the owner's word: the current project version
+3. The release that aligns it, on the owner's word: the current `MAJOR.MINOR`, with a patch of its
+   own, normally 0 and higher where its registry already holds that number
    ([`releasing.md`](releasing.md)). While none is released, it joins the first.

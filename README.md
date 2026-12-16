@@ -48,13 +48,17 @@ README says how to install and use it.
 
 ## Versions
 
-There is one project version, `X.Y.Z`. The same version means the same answers in every language,
-but for the differences [`docs/differences.md`](docs/differences.md) lists, and a conformance run
-that passed between the commits released. A release is cut across all ports together, and a port
-with nothing to change still releases that number. A prerelease is a port's own, spelled as its
-ecosystem spells one, and claims no alignment with the other ports. A new port joins at the
-current project version, once it passes the suite. The conformance suite at project version
-`X.Y.Z` is this repository at the tag `vX.Y.Z`.
+The ports agree on `MAJOR.MINOR`, and the patch is each port's own. Every port at `1.0.x` has the
+same surface and gives the answers of the conformance suite at `1.0`, but for the differences
+[`docs/differences.md`](docs/differences.md) lists, and a conformance run that passed between the
+commits released. A minor or major version changes what a caller sees, and is released in every port
+together: a port with nothing to change still releases the number. A patch is one port's, a fix that
+changes nothing of the surface and no answer the suite asks for, and moves no other port's number. A
+prerelease is a port's own, spelled as its ecosystem spells one, and claims no alignment with the
+other ports. A new port joins at the current `MAJOR.MINOR`, with a patch of its own: normally 0, and
+higher where its registry already holds that number. It does so once it passes the suite. The
+conformance suite at `MAJOR.MINOR` is this repository at the tag `vMAJOR.MINOR.0`, and a patch moves
+no tag here. The table below records what each port has released.
 
 No project version is released. The first is 1.0.0.
 
