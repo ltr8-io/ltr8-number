@@ -55,8 +55,8 @@ Each port by its own Releasing section, on the owner's word for that version of 
 | ---------- | ------------- | --------------------------------------------- |
 | Java       | Maven Central | `ltr8-number-java/CLAUDE.md`, Releasing       |
 | TypeScript | npm           | `ltr8-number-typescript/CLAUDE.md`, Releasing |
-| Rust       | crates.io     | not written yet                               |
-| Go         | none: its tag | not written yet                               |
+| Rust       | crates.io     | `ltr8-number-rust/CLAUDE.md`, Releasing       |
+| Go         | none: its tag | `ltr8-number-go/CLAUDE.md`, Releasing         |
 | Python     | PyPI          | `ltr8-number-python/CLAUDE.md`, Releasing     |
 
 ## After
