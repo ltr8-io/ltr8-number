@@ -471,8 +471,9 @@ for itself:
   a program may build cannot, the limit is 1,024.
 - **A decimal of a float form** is held to the exponent `decimal` holds it to, and a zero to the
   same clamp (Typed reads), or the form is a way round the rule. Where a port's form cannot hold the
-  grammar that read it, as plain data a program may build cannot, it is held to 1,024 digits written
-  out as well.
+  grammar that read it, as plain data a program may build cannot, it is held to 1,024 of the digits
+  the form holds as well, its leading zeros among them and no digit that the form does not hold. So
+  `1e1024` from such a form is read, as `decimal` reads it.
 - **An exact fraction** is an integer over another, the lower above zero and the sign on the upper,
   so that `-6/4` is -6 over 4 or -3 over 2, and `-0/5` is a zero of no sign. It is the number and
   not the text: a port finds `6/4` and `3/2` equal. Whether it holds the two as written or in lowest
