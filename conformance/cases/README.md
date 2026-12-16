@@ -524,7 +524,8 @@ for itself:
   refused: no part is rounded, left out or made a zero.
 
 A port that refuses here as it refuses a text names what a typed read names: the constraint
-`max_length`, or the limit `exponent`. One that answers with its host's refusal of a number gives that.
+`max_length`, or the limit `exponent`. One that answers with its host's refusal of a number gives
+that.
 
 ### Typed reads
 
@@ -661,10 +662,10 @@ The typed reads take five bounds, each a decimal string of RFC 8259's form:
 Each judges the exact value the text writes, not the value read: `0.30000000000000001` is above a
 `max` of `0.3`, though its `binary64` is `0.3`'s. Where a port judges a value already read, a reader
 gives it the exact value of a float's text, and not the float. A text refused for its length, by the
-grammar, by its type or for a `decimal`'s `exponent` is refused for that first: the limit `exponent` is judged
-after `max_length` and before `min`. Of the bounds, the lower is judged first, then the upper, then
-the step. NaN breaks every bound and is no multiple; an infinity breaks the bound on its side and is
-no multiple.
+grammar, by its type or for a `decimal`'s `exponent` is refused for that first: the limit
+`exponent` is judged after `max_length` and before `min`. Of the bounds, the lower is judged first,
+then the upper, then the step. NaN breaks every bound and is no multiple; an infinity breaks the
+bound on its side and is no multiple.
 
 A grammar is not built, and the case is `{"options": true}`, where `min_length` is negative, where
 `max_length` is outside 1 to 1,024, or where `min_length` is above `max_length`, set or by default:
