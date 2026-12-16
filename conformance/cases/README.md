@@ -755,8 +755,8 @@ bound of 0 as one not set.
 | Total | 8,002 | | |
 
 A case of a family other than `choice-length-limit` and `choice-decimal-exponent`, each of which
-asks the default maximum length, that the default would refuse states a `max_length` of 1,024, unless
-that would refuse it too.
+asks the default maximum length, that the default would refuse states a `max_length` of 1,024,
+unless that would refuse it too.
 
 Every verdict is computed by `../tools/write_cases.py` from regular expressions it builds from the
 ABNF above, and every one under no switch is held to an expression written from RFC 8259 section
