@@ -572,7 +572,7 @@ takes a hexadecimal float, under any switch: to `binary64` and `binary32` alike,
   - No `integer` and no `decimal` is `RANGE`.
 - The length of the other typed reads is their text's alone, as that of `number` and its form is:
   `1e128` is `RANGE` to `int64`, `binary64` reads it, and `1e-80000000` is 0 to `binary64`.
-- `max_length` so names two limits of an `integer`: the code points of the text, and the digits of
+- `max_length` so names two lengths of an `integer`: the code points of the text, and the digits of
   the value. A port's message is its own, and is true of the one broken: `1e128` is five code
   points, so it does not say that the text is too long.
 - In judging order a typed read's refusals are the constraints `min_length` and `max_length`, then
@@ -602,7 +602,9 @@ another answer for some texts, `0x1.000001000000001p0` and `1.000000059604644775
 - **With `refuse_overflow`, a finite text that rounds to an infinity is refused for the constraint
   `refuse_overflow`**, as every constraint is named for its option, and no text that rounds to a
   finite value is. It is no `RANGE`: that reason is a value `int64` cannot hold, a limit (The
-  limits).
+  limits). It is a constraint on the text's rounding, judged in the read, and no judgement of a
+  value names it: a reader that asks a port to judge a value it already has skips the case under
+  that rule.
 - **A special value is no overflow.** It reads as what it says, with `refuse_overflow` or without,
   where the grammar admits it.
 - **The order** is the length, the form, the overflow, and then the bounds and the step. The cases
@@ -753,7 +755,7 @@ bound of 0 as one not set.
 | Total | 8,002 | | |
 
 A case of a family other than `choice-length-limit` and `choice-decimal-exponent`, each of which
-asks the default limit, that the default limit would refuse states a `max_length` of 1,024, unless
+asks the default maximum length, that the default would refuse states a `max_length` of 1,024, unless
 that would refuse it too.
 
 Every verdict is computed by `../tools/write_cases.py` from regular expressions it builds from the
