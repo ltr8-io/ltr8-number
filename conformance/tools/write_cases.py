@@ -1990,6 +1990,13 @@ EXPONENT_OPTIONS = {
               ("1e-6176", {"exclusive_min": "0"}), ("1e-6176", {"multiple_of": "1e-8192"}),
               ("1e-6176", {"multiple_of": "1"}), ("0e-9007199254740993", {"min": "0", "max": "0"})],
 }  # fmt: skip
+# The order of judgement: the length, then the form, then the exponent, then the bounds. A malformed
+# text is refused for its form whatever its exponent; one step inside each end is read.
+EXPONENT_ORDER = [
+    ("1e6145x", JSON), ("1e6145x", {"max_length": 6}), ("+1e6145", JSON), ("1.e6145", JSON),
+    ("01e6145", JSON), ("1e6145_", {"allow_separators": True}), ("1e6143", JSON),
+    ("1e-6175", JSON), ("-1e6143", JSON), ("-1e-6175", JSON),
+]  # fmt: skip
 INTEGER_EXPONENTS = [*((text, INTEGRAL) for text in ("1e127", "1e128", "1e129", "-1e129", "1e200", "1e6144")),
                      *((text, {**INTEGRAL, "max_length": UPPER})
                        for text in ("1e1023", "1e1024", "1e6144", "1e9007199254740993"))]  # fmt: skip
@@ -2003,7 +2010,7 @@ def choice_decimal_exponent(w: Writer) -> None:
         " digits written out; each end and one past it, of either sign; values of more digits"
         " written out than the default length, read at it; exponents past an int64; a zero of any"
         " exponent, whose exponent is held to -6,176 to 0; the range under the options and before"
-        " the bounds; and an integer, which keeps the limit on its digits written out.",
+        " the bounds, after the length and the form; and an integer, which keeps the limit on its digits written out.",
     )
     for group, texts in EXPONENT_TEXTS.items():
         for text in texts:
@@ -2011,6 +2018,8 @@ def choice_decimal_exponent(w: Writer) -> None:
     for group, pairs in EXPONENT_OPTIONS.items():
         for text, options in pairs:
             w.case(cases, EXPONENT_FAMILY, group, "decimal", text, options)
+    for text, options in EXPONENT_ORDER:
+        w.case(cases, EXPONENT_FAMILY, "order", "decimal", text, options)
     for text, options in INTEGER_EXPONENTS:
         w.case(cases, EXPONENT_FAMILY, "integer", "integer", text, options)
 
