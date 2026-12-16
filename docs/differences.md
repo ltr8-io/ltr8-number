@@ -17,7 +17,7 @@ Three are listed, and two change an answer.
   other ports read the greatest finite value. A bound and a step judge the text's exact value in
   this port too. One answer about them differs, since the range is judged first: under
   `refuseOverflow`, a text just below that point that also breaks a bound or the step is refused
-  here for `RANGE`, and in the other ports for the bound or the step.
+  here for `refuseOverflow`, and in the other ports for the bound or the step.
   `340282356779733661637539395458142568447` under a `max` of 340282346638528859811704183484516925440
   is one, read to a binary32. The difference holds until the port carries its own conversion. The
   rule is in [`conformance/cases/README.md`](../conformance/cases/README.md), Allowed differences.

@@ -39,8 +39,8 @@ GRAMMAR = {
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
 SYNTAX = {"CHARACTER": True, "END": True}
 TYPED = {**SYNTAX, "DECIMAL": True, "SPECIAL_VALUE": True, "RANGE": True}
-RANGED = {**SYNTAX, "RANGE": True}
 UNRANGED = {reason: at for reason, at in TYPED.items() if reason != "RANGE"}
+FLOAT_RULES = frozenset({"refuse_overflow"})
 SIGN = lc.a_string(r"[+-]")
 
 
@@ -144,12 +144,14 @@ SPEC = lc.Spec(
         ),
         "rational": formed("rational", A_RATIONAL),
         "complex": formed("complex", A_COMPLEX),
-        "hex-float": typed("hex-float", lc.a_string(BITS), "refuse_overflow", RANGED),
-        "hex-float32": typed("hex-float32", lc.a_string(BITS32), "refuse_overflow", RANGED),
-        "binary32": typed("binary32", lc.a_string(BITS32), "refuse_overflow", RANGED),
+        "hex-float": typed("hex-float", lc.a_string(BITS), "refuse_overflow", SYNTAX, FLOAT_RULES),
+        "hex-float32": typed(
+            "hex-float32", lc.a_string(BITS32), "refuse_overflow", SYNTAX, FLOAT_RULES
+        ),
+        "binary32": typed("binary32", lc.a_string(BITS32), "refuse_overflow", SYNTAX, FLOAT_RULES),
         "int64": typed("int64", lc.a_string(INTEGER), "allow_integral_decimals"),
         "integer": typed("integer", lc.a_string(INTEGER), "allow_integral_decimals", UNRANGED),
-        "binary64": typed("binary64", lc.a_string(BITS), "refuse_overflow", RANGED),
+        "binary64": typed("binary64", lc.a_string(BITS), "refuse_overflow", SYNTAX, FLOAT_RULES),
         "decimal": typed("decimal", A_DECIMAL, rules=frozenset({"exponent"})),
         "binary64-text": lc.Format(
             "binary64-text", reads=False, writes=True, value=lc.a_string(BITS)
@@ -241,7 +243,7 @@ def float_fault(case: dict) -> str | None:
     negative, value = written(case["input"])
     special = isinstance(value, str)
     if not special and options.get("refuse_overflow") and is_nearest(code, code[2], value):
-        wanted = {"reason": "RANGE", "index": 0}
+        wanted = {"constraint": "refuse_overflow"}
         return None if case.get("refused") == wanted else "an overflow that is not refused"
     name = broken(options, value if special else -value if negative else value, negative)
     if name:

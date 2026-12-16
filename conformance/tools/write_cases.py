@@ -622,7 +622,7 @@ def read(target: str, options: dict, text: str):
     if target in FLOATS:
         value = nearest_float(target, text, g)
         if options.get("refuse_overflow") and value in INFINITIES:
-            return "refused", {"reason": "RANGE", "index": 0}
+            return "refused", {"constraint": "refuse_overflow"}
         broken = constraint(options, lambda: exact(text, g))
         return ("refused", {"constraint": broken}) if broken else ("accepted", value)
     radix = radix_of(rest, g)

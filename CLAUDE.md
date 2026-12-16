@@ -160,8 +160,8 @@ issue that names ports ends `Refs #N`.
   suite at `1.0`, but for the differences `docs/differences.md` lists, and a conformance run passed
   between the commits released. The project version is that `MAJOR.MINOR`.
 - A minor version, or a major one, changes what a caller sees: a feature, a member of a closed set,
-  or an answer the suite asks for. It is released in every port together, and a port with nothing to
-  change still releases the number.
+  a new kind of refusal, or an answer the suite asks for. It is released in every port together, and
+  a port with nothing to change still releases the number.
 - A patch is one port's: a fix to a defect against the suite, to the cost or to the build, or
   packaging its language alone needs that breaks no dependent, such as a Cargo feature that is on by
   default. It changes nothing of the surface and no answer the suite asks for. It is released in
