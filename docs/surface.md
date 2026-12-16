@@ -86,10 +86,9 @@ and not that of a binary256.
 | The figure and the index of each | `EXPONENT`: -6,176 or 6,144, and index -1; `RANGE`: `Long.MIN_VALUE` or `Long.MAX_VALUE` by the sign, and the number's first character | `'EXPONENT'`: `-6176n` or `6144n`, and no index; `'RANGE'`: `-(2n**63n)` or `2n**63n - 1n` by the sign, and the number's first character; of `parseSafeInteger`, `'RANGE'` with `-(2n**53n - 1n)` or `2n**53n - 1n`, and index 0 | `Exponent`: -6,176 or 6,144, and no index; `Range`: `i64::MIN` or `i64::MAX` by the sign, and the number's first byte | `LimitExponent`: -6,176 or 6,144, and index -1; `LimitRange`: `math.MinInt64` or `math.MaxInt64` by the sign, and the number's first byte | `EXPONENT`: -6,176 or 6,144, and index `None`; `RANGE`: -2^63 or 2^63 - 1 by the sign, and the number's first character |
 | Every refusal of a parse | `NumberParserException`, sealed and abstract, an `IllegalArgumentException`: the syntax, constraint and limit kinds, and no other | `NumberParserError`, the type `NumberSyntaxError \| NumberConstraintError \| NumberLimitError`, and `isNumberParserError(e)`, a guard that stands for catching the base: `instanceof` narrows over the union, and a later minor version may add a kind, so a caller keeps a default arm | `NumberParserError`, the enum of `Syntax`, `Constraint` and `Limit`, `#[non_exhaustive]`, so a `match` on it has an arm for the rest | `ParserError`, an interface that `*SyntaxError`, `*ConstraintError` and `*LimitError` alone implement, the target of `errors.As`; a type switch over it has a `default` | `NumberParserError`, a `ValueError`: a `NumberSyntaxError`, a `NumberConstraintError` or a `NumberLimitError`, and no other |
 
-In the Rust, the Go and the Python, `refuse_overflow` is refused as a constraint of its own name,
-and `RANGE` and `EXPONENT` as limits, by the owner's rule of 2026-12-16 (ltr8-io-standards
-`docs/limits.md`). A later version may add a kind of refusal, as it may a reason, so a caller of the
-three keeps a default arm.
+In every port, `refuse_overflow` is refused as a constraint of its own name, and `RANGE` and
+`EXPONENT` as limits, by the owner's rule of 2026-12-16 (ltr8-io-standards `docs/limits.md`). A
+later version may add a kind of refusal, as it may a reason, so a caller keeps a default arm.
 
 ## The values
 
