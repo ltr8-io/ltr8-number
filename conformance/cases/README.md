@@ -556,10 +556,10 @@ takes a hexadecimal float, under any switch: to `binary64` and `binary32` alike,
 - `max_length` so names two limits of an `integer`: the code points of the text, and the digits of
   the value. A port's message is its own, and is true of the one broken: `1e128` is five code
   points, so it does not say that the text is too long.
-- In judging order a typed read's constraints are `min_length`, `max_length`, `exponent`, and then
-  the bounds and the step. The form, and `SPECIAL_VALUE`, `DECIMAL` and `RANGE`, are judged after
-  the length and before `exponent`.
-- `RANGE` is judged before the bounds and the step. So is `refuse_overflow` (A float).
+- In judging order a typed read's constraints are `min_length`, `max_length`, then `exponent` of a
+  `decimal` or `refuse_overflow` of a float, and then the bounds and the step. The form, and
+  `SPECIAL_VALUE`, `DECIMAL` and `RANGE`, are judged after the length and before those.
+- `RANGE` is judged before the bounds and the step.
 
 ### A float
 
