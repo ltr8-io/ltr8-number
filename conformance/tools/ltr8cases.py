@@ -39,6 +39,10 @@ TOTAL = re.compile(r"^\| Total \| ([0-9,]+) \|")
 CAPABILITY = re.compile(r"^\| `([^`]+)` \| ([0-9,]+) \|")
 CAPABILITIES = "## The capabilities"
 CHOICES = "## The choices"
+FIGURE = re.compile(r"([0-9]+(?:,[0-9]{3})*)(?: ([KM]iB))?")
+UNITS = {None: 1, "KiB": 1024, "MiB": 1024 * 1024}
+LIMITS = "## The limits"
+NO_LIMIT = "No refusal of this library is a limit."
 VERSION_LINE = re.compile(r"^The cases are written to version ([0-9]+) of the case format\.$")
 BEGIN = "<!-- common: begin -->"
 
@@ -536,9 +540,17 @@ def read_file(path: Path, faults: list[str]) -> dict | None:
 
 
 def check_file(
-    path: Path, spec: Spec, ids: dict, faults: list[str], disputed=False, capabilities=None
+    path: Path,
+    spec: Spec,
+    ids: dict,
+    faults: list[str],
+    disputed=False,
+    capabilities=None,
+    refusals=None,
 ) -> tuple[str, int]:
-    """Checks a family's file, counting in ``capabilities``, where given, the cases each marks."""
+    """Checks a family's file, counting in ``capabilities``, where given, the cases each marks,
+    and noting in ``refusals``, where given, each format's reason or constraint a case is refused
+    with."""
     data = read_file(path, faults)
     if data is None:
         return path.stem, 0
@@ -562,6 +574,12 @@ def check_file(
         if capabilities is not None and isinstance(case, dict):
             for mark in marks(case, spec):
                 capabilities[mark] = capabilities.get(mark, 0) + 1
+        if refusals is not None and isinstance(case, dict):
+            refused = case.get("refused")
+            if isinstance(refused, dict):
+                for key in ("reason", "constraint"):
+                    if isinstance(refused.get(key), str):
+                        refusals.add((case.get("format"), refused[key]))
     if isinstance(about, str) and all(isinstance(c, dict) for c in cases):
         try:
             laid_out = dump_family(family, about, cases)
@@ -582,6 +600,8 @@ def check_readme(
     capabilities: dict[str, int],
     ids: dict[str, str],
     faults: list[str],
+    spec: Spec | None = None,
+    refusals: set[tuple[str, str]] | None = None,
 ) -> None:
     readme = cases_dir / "README.md"
     if not readme.exists():
@@ -593,6 +613,8 @@ def check_readme(
     check_version(lines, faults)
     check_capabilities(lines, capabilities, faults)
     check_choices(lines, ids, faults)
+    if spec is not None:
+        check_limits(lines, spec, refusals or set(), faults)
     for line in lines:
         row = ROW.match(line)
         if row:
@@ -644,6 +666,115 @@ def check_choices(lines: list[str], ids: dict[str, str], faults: list[str]) -> N
                 faults.append(f"README.md: the choice {cells[0]!r} names {cid}, not in the suite")
 
 
+def table_rows(section: list[str], header: str) -> list[list[str]] | None:
+    """The cells of each row of the table in ``section`` whose first header cell is ``header``,
+    or None where there is no such table."""
+    rows: list[list[str]] | None = None
+    for line in section:
+        if not line.startswith("|"):
+            if rows is not None:
+                break
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if rows is None:
+            if cells[0] == header:
+                rows = []
+        elif not set(line) <= set("|-: "):
+            rows.append(cells)
+    return rows
+
+
+def names_in(cell: str) -> list[str]:
+    return re.findall(r"`([^`]+)`", cell)
+
+
+def leading_names(cell: str) -> list[str]:
+    """The name in backquotes that leads each ``, ``-separated item of a cell: what follows it,
+    as ``with`` and an option's name, or a note, is no name of a format."""
+    found = (re.match(r"`([^`]+)`", item) for item in cell.split(", "))
+    return [m[1] for m in found if m]
+
+
+def figure(cell: str) -> int | None:
+    """A length as the README writes it, ``N`` or ``N,NNN`` with an optional `` KiB`` or
+    `` MiB``, in octets; None where it is none."""
+    m = FIGURE.fullmatch(cell)
+    return int(m[1].replace(",", "")) * UNITS[m[2]] if m else None
+
+
+def check_limits(
+    lines: list[str], spec: Spec, refusals: set[tuple[str, str]], faults: list[str]
+) -> None:
+    """The README's section on the limits against the hub's formats and the suite: a reason or
+    constraint of each row that each format it reads has, and that a case of each is refused
+    with; a ceiling of eight times the default for each format with a ``max_length``."""
+    if LIMITS not in lines:
+        faults.append(f"README.md: no section {LIMITS!r}")
+        return
+    start = lines.index(LIMITS) + 1
+    end = next(
+        (i for i in range(start, len(lines)) if lines[i].startswith("## ") or lines[i] == BEGIN),
+        len(lines),
+    )
+    section = lines[start:end]
+    rows = table_rows(section, "Refusal")
+    if NO_LIMIT in section:
+        if rows is not None:
+            faults.append(f"README.md: {LIMITS} says no refusal is a limit, and lists some")
+    elif rows is None:
+        faults.append(f"README.md: {LIMITS} has no table of refusals, and not {NO_LIMIT!r}")
+    for cells in rows or []:
+        if len(cells) < 2 or not names_in(cells[0]) or len(names_in(cells[0])) != 1:
+            faults.append(f"README.md: a limit's row {cells[:1]} names no one refusal")
+            continue
+        refusal = names_in(cells[0])[0]
+        formats = leading_names(cells[1])
+        if not formats:
+            faults.append(f"README.md: the limit {refusal} reads no format")
+        for name in formats:
+            fmt = spec.formats.get(name)
+            if fmt is None:
+                faults.append(f"README.md: the limit {refusal} reads {name}, which is no format")
+                continue
+            known = fmt.reasons if refusal.isupper() else fmt.constraints
+            kind = "reason" if refusal.isupper() else "constraint"
+            if refusal not in known:
+                faults.append(f"README.md: the limit {refusal} is no {kind} of {name}")
+            elif (name, refusal) not in refusals:
+                faults.append(f"README.md: no case of {name} is refused for the limit {refusal}")
+    check_ceilings(section, spec, faults)
+
+
+def check_ceilings(section: list[str], spec: Spec, faults: list[str]) -> None:
+    having = {n for n, f in spec.formats.items() if "max_length" in f.constraints}
+    rows = table_rows(section, "`max_length` of")
+    if rows is None and not having:
+        return
+    listed: set[str] = set()
+    for cells in rows or []:
+        formats = leading_names(cells[0])
+        if len(cells) != 3 or not formats:
+            faults.append(f"README.md: a max_length row {cells[:1]} names no format or a figure")
+            continue
+        default, ceiling = figure(cells[1]), figure(cells[2])
+        if default is None or ceiling is None:
+            faults.append(f"README.md: the max_length row of {formats} has no figures")
+            continue
+        for name in formats:
+            if name not in having:
+                faults.append(f"README.md: {name} has no max_length constraint, and a row")
+            elif name in listed:
+                faults.append(f"README.md: {name} has two max_length rows")
+            listed.add(name)
+        if ceiling != 8 * default:
+            faults.append(
+                f"README.md: the max_length ceiling of {formats} is {cells[2]}, not eight times"
+                f" its default {cells[1]}"
+            )
+    for name in sorted(having - listed):
+        faults.append(f"README.md: no max_length row for {name}")
+
+
 def check_capabilities(lines: list[str], capabilities: dict[str, int], faults: list[str]) -> None:
     """The README's table of capabilities against the cases each marks: a README with no section
     lists none."""
@@ -671,14 +802,16 @@ def check_suite(cases_dir: Path, spec: Spec, faults: list[str]) -> dict[str, int
     capabilities: dict[str, int] = {}
     for entry in irregular_entries(cases_dir):
         faults.append(f"{entry.name}: named as a file of the suite, and no regular file")
+    refusals: set[tuple[str, str]] = set()
     counts = dict(
-        check_file(p, spec, ids, faults, capabilities=capabilities) for p in family_files(cases_dir)
+        check_file(p, spec, ids, faults, capabilities=capabilities, refusals=refusals)
+        for p in family_files(cases_dir)
     )
     if not counts:
         faults.append(f"no *.json in {cases_dir}")
     elif not sum(counts.values()):
         faults.append(f"no case in any file of {cases_dir}")
-    check_readme(cases_dir, counts, capabilities, ids, faults)
+    check_readme(cases_dir, counts, capabilities, ids, faults, spec, refusals)
     disputed = cases_dir.parent / "disputed"
     if disputed.is_dir():
         for path in family_files(disputed):

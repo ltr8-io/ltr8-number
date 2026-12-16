@@ -276,6 +276,23 @@ states each port's declarations. A reader is given its port's declarations. It s
 cases a declaration marks, and judges every other. A declaration that marks no case of the suite
 fails the reader, and so does a skip that no declaration marks. No other case is skipped.
 
+## A limit
+
+A limit is a refusal that no option moves (`docs/limits.md` of ltr8-io-standards): its receiver
+must store the value another way, or use another reader. The case format has no kind of refusal for
+it.
+
+- The hub's README lists its limits under `## The limits`, outside this contract. A table of
+  `Refusal`, `Reads`, `What it holds` and `Bound` has a row for each: the reason or constraint in
+  backquotes, and the formats it applies to. A hub with no limit says `No refusal of this library
+  is a limit.` in its place. A second table, of `` `max_length` of ``, `Default` and `Ceiling`,
+  gives the ceiling of each format that holds a `max_length`, eight times its default.
+- A case refused for a limit states its refusal as any other: a `reason`, or a `constraint`.
+- A reader maps the list onto its port's kind of refusal, and the cases need no other key.
+- The hub's checker holds the list to the suite: each reason or constraint is one of each format
+  the row reads, and a case of each format is refused with it; each ceiling is eight times its
+  default; and each format with a `max_length` has a row.
+
 ## Families
 
 A family's name says the format it asks and what it aims at. A family whose answers rest on a
