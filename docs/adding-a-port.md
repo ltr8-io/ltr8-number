@@ -19,13 +19,19 @@ is answered here for every port.
    the standard's value exactly, the port defines its own. The ports agree in their answers, not
    in their types. List also where the platform's parsers read text the standards refuse: the port
    reads text itself. It is the port's first design decision and goes in its `CLAUDE.md`.
-3. **How it refuses.** A read refuses with a typed error that carries a stable reason and an index,
-   or the option broken. A language that raises has a typed exception, and one that does not returns
-   the error: a `Result` in Rust, an `error` in Go. The reason, the index and the option are the
-   contract between ports; the message is the port's own. Beside that read a port may have one that
+3. **How it refuses.** A read refuses with a typed error of one of three kinds, under one base the
+   caller catches: syntax, which carries a stable reason and an index; a constraint, which names
+   the option broken; and a limit, which no option moves, and which names the limit, its figure and,
+   where it has one, an index. A `max_length` refusal carries its figure too. A language that raises
+   has a typed exception, and one that does not returns the error: a `Result` in Rust, an `error` in
+   Go. The reason, the index, the option and the limit are the contract between ports; the message
+   is the port's own, and holds nothing of the text. Beside that read a port may have one that
    answers nothing where it refuses, and one that answers a boolean.
 4. **What a text is**, and what an index counts: characters, code units or bytes. A length is the
-   octets of the text's UTF-8 in every port, whatever its strings hold.
+   text's code points in every port, whatever its strings hold, counted through ltr8-unicode-units
+   where the host's string does not count them itself. Each maximal subpart of octets that are no
+   UTF-8 counts one. An index is in the port's own unit, and its reader converts it before comparing
+   it with a case's.
 5. **The names**, in the language's idiom, as a column of [`surface.md`](surface.md). The
    questions are fixed; a method, a function, a builder or a record is the language's choice.
    A port need not have an entry point for every row, and an empty cell says that it has none.

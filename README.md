@@ -63,7 +63,7 @@ spells one, and claims no alignment with the other ports. A new port joins at th
 `MAJOR.MINOR`, with a patch of its own: normally 0, and higher where its registry already holds
 that number. It does so once it passes the suite. The
 conformance suite at `MAJOR.MINOR` is this repository at the tag `vMAJOR.MINOR.0`, and a patch moves
-no tag here. The table below records what each port has released.
+no tag here. The table of the ports, above, records what each port has released.
 
 No project version is released. The first is 1.0.0.
 

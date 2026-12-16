@@ -541,6 +541,9 @@ takes a hexadecimal float, under any switch: to `binary64` and `binary32` alike,
 | `DECIMAL` | a decimal to `int64` or `integer`, without `allow_integral_decimals`, or with it where its value is no integer | the point, or the exponent's letter where there is none |
 | `RANGE` | a value `int64` cannot hold | 0 |
 
+`RANGE` is a limit and no reason of syntax (The limits). A case states it as a reason, as
+`{"reason": "RANGE"}`, at index 0, which the list of limits maps onto a port's limit kind.
+
 - `int64` holds -2^63 to 2^63 - 1. With `allow_integral_decimals`, a decimal whose value is an
   integer outside that range is `RANGE`, and one whose value is no integer is `DECIMAL` however
   many digits it has: `99999999999999999999.5` is `DECIMAL`.
