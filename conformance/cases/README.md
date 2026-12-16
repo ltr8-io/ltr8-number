@@ -523,8 +523,9 @@ for itself:
   part not written. Each part is held as a decimal is. Where either is past that, the whole is
   refused: no part is rounded, left out or made a zero.
 
-A port that refuses here as it refuses a text names the constraint a typed read names, `max_length`
-or `exponent`. One that answers with its host's refusal of a number gives that.
+A port that refuses here as it refuses a text names what a typed read names: the constraint
+`max_length`, or the limit `exponent`. One that answers with its host's refusal of a number gives
+that.
 
 ### Typed reads
 
@@ -552,8 +553,9 @@ takes a hexadecimal float, under any switch: to `binary64` and `binary32` alike,
   than code points, so this refuses none that its own length does not.
 - `decimal` holds the exponent of a value's leading digit to IEEE 754 decimal128's, from -6,176 to
   6,144: its subnormal floor, Etiny, to Emax. For `p` digits in `unscaled`, leading zeros apart, it
-  is `p - 1` plus `exponent`. A value past either end is refused for the constraint `exponent`,
-  whatever the bounds. It is a rule of the format and no option, and judged from the digits and the
+  is `p - 1` plus `exponent`. A value past either end is refused for the limit `exponent`,
+  whatever the bounds. A case states it as `{"constraint": "exponent"}`, which the list of limits
+  maps. It is a rule of the format and no option moves it, and judged from the digits and the
   exponent before the value is built: after the length and the form, and before the bounds and the
   step. So `1e6144`, `1e-6176` and `9.99e6144` are read, and `1e6145`, `10e6144`, `1e-6177` and
   `1e9007199254740993` refused, at the default length.
@@ -573,9 +575,10 @@ takes a hexadecimal float, under any switch: to `binary64` and `binary32` alike,
 - `max_length` so names two limits of an `integer`: the code points of the text, and the digits of
   the value. A port's message is its own, and is true of the one broken: `1e128` is five code
   points, so it does not say that the text is too long.
-- In judging order a typed read's constraints are `min_length`, `max_length`, then `exponent` of a
-  `decimal` or `refuse_overflow` of a float, and then the bounds and the step. The form, and
-  `SPECIAL_VALUE`, `DECIMAL` and `RANGE`, are judged after the length and before those.
+- In judging order a typed read's refusals are the constraints `min_length` and `max_length`, then
+  the limit `exponent` of a `decimal` or the constraint `refuse_overflow` of a float, and then the
+  bounds and the step. The form, and `SPECIAL_VALUE`, `DECIMAL` and `RANGE`, are judged after the
+  length and before those.
 - `RANGE` is judged before the bounds and the step.
 
 ### A float
@@ -659,10 +662,10 @@ The typed reads take five bounds, each a decimal string of RFC 8259's form:
 Each judges the exact value the text writes, not the value read: `0.30000000000000001` is above a
 `max` of `0.3`, though its `binary64` is `0.3`'s. Where a port judges a value already read, a reader
 gives it the exact value of a float's text, and not the float. A text refused for its length, by the
-grammar, by its type or for a `decimal`'s `exponent` is refused for that first: `exponent` is judged
-after `max_length` and before `min`. Of the bounds, the lower is judged first, then the upper, then
-the step. NaN breaks every bound and is no multiple; an infinity breaks the bound on its side and is
-no multiple.
+grammar, by its type or for a `decimal`'s `exponent` is refused for that first: the limit
+`exponent` is judged after `max_length` and before `min`. Of the bounds, the lower is judged first,
+then the upper, then the step. NaN breaks every bound and is no multiple; an infinity breaks the
+bound on its side and is no multiple.
 
 A grammar is not built, and the case is `{"options": true}`, where `min_length` is negative, where
 `max_length` is outside 1 to 1,024, or where `min_length` is above `max_length`, set or by default:
