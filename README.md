@@ -33,19 +33,19 @@ of the languages that the library is written in has a stable built-in type for e
 In place of them, the form of a number holds its text whole, whatever its exponent. Its exact
 decimal covers a binary128's range, which goes to about 1.19e4932, and not a binary256's.
 
-The project is being set up. The library is written in Java, TypeScript, Rust, Go and Python, and
-nothing is released. [`docs/surface.md`](docs/surface.md) gives each question and its name in each
-language, and [`docs/differences.md`](docs/differences.md) where the ports differ on purpose.
+The library is written in Java, TypeScript, Rust, Go and Python, and every port has released 1.0.0.
+[`docs/surface.md`](docs/surface.md) gives each question and its name in each language, and
+[`docs/differences.md`](docs/differences.md) where the ports differ on purpose.
 
 ## The ports
 
-| Port       | Repository                                                                  | Package                             | Released | Minimum runtime               |
-| ---------- | --------------------------------------------------------------------------- | ----------------------------------- | -------- | ----------------------------- |
-| Java       | [ltr8-number-java](https://github.com/ltr8-io/ltr8-number-java)             | `io.ltr8:ltr8-number`               | nothing  | Java 21                       |
-| TypeScript | [ltr8-number-typescript](https://github.com/ltr8-io/ltr8-number-typescript) | `@ltr8/number`                      | nothing  | Node 24, or a current browser |
-| Rust       | [ltr8-number-rust](https://github.com/ltr8-io/ltr8-number-rust)             | `ltr8-number`                       | nothing  | Rust 1.85                     |
-| Go         | [ltr8-number-go](https://github.com/ltr8-io/ltr8-number-go)                 | `ltr8.io/number` | nothing  | Go 1.26                       |
-| Python     | [ltr8-number-python](https://github.com/ltr8-io/ltr8-number-python)         | `ltr8-number`                       | nothing  | Python 3.11                   |
+| Port       | Repository                                                                  | Package                                                                            | Released | Minimum runtime               |
+| ---------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------- | ----------------------------- |
+| Java       | [ltr8-number-java](https://github.com/ltr8-io/ltr8-number-java)             | [`io.ltr8:ltr8-number`](https://central.sonatype.com/artifact/io.ltr8/ltr8-number) | 1.0.0    | Java 21                       |
+| TypeScript | [ltr8-number-typescript](https://github.com/ltr8-io/ltr8-number-typescript) | [`@ltr8/number`](https://www.npmjs.com/package/@ltr8/number)                       | 1.0.0    | Node 24, or a current browser |
+| Rust       | [ltr8-number-rust](https://github.com/ltr8-io/ltr8-number-rust)             | [`ltr8-number`](https://crates.io/crates/ltr8-number)                              | 1.0.0    | Rust 1.85                     |
+| Go         | [ltr8-number-go](https://github.com/ltr8-io/ltr8-number-go)                 | [`ltr8.io/number`](https://pkg.go.dev/ltr8.io/number)                              | 1.0.0    | Go 1.26                       |
+| Python     | [ltr8-number-python](https://github.com/ltr8-io/ltr8-number-python)         | [`ltr8-number`](https://pypi.org/project/ltr8-number/)                             | 1.0.0    | Python 3.11                   |
 
 This table is the record of what is released, and is changed with each release. Each port's
 README says how to install and use it.
@@ -65,7 +65,8 @@ that number. It does so once it passes the suite. The
 conformance suite at `MAJOR.MINOR` is this repository at the tag `vMAJOR.MINOR.0`, and a patch moves
 no tag here. The table of the ports, above, records what each port has released.
 
-No project version is released. The first is 1.0.0.
+The first project version is 1.0.0, and every port has released it. This repository is tagged
+`v1.0.0` at `083cc52`.
 
 ## Conformance
 

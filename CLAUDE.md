@@ -15,9 +15,8 @@ this repository for changes and updates the website from them, so what is on `ma
 website's source. The manager does not edit the website: what the website should say is written
 here.
 
-The project is being set up. The library is written in Java, TypeScript, Rust, Go and Python, and
-nothing is released. The conformance suite's stated cases are written, in `conformance/cases/`, and
-each port's own test asks them. The comparison of ports is not written.
+Every port has released 1.0.0, on 2026-12-17. The conformance suite's stated cases are written, in
+`conformance/cases/`, and each port's own test asks them. The comparison of ports is not written.
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.
@@ -174,8 +173,8 @@ issue that names ports ends `Refs #N`.
   ecosystem: `-SNAPSHOT` in Maven, `1.0.0-rc.0` on npm.
 - A new port joins at the current `MAJOR.MINOR`, with a patch of its own: normally 0, and higher
   where its registry already holds that number. It does so once it passes the suite.
-- Where things stand is `README.md`'s table: no project version is released, and the first is
-  1.0.0.
+- Where things stand is `README.md`'s table: the first project version, 1.0.0, is released in every
+  port, and this repository is tagged `v1.0.0`.
 
 ## Contributions
 
