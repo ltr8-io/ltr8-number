@@ -811,12 +811,13 @@ bound of 0 as one not set.
 
 A case whose `options` give `allow_leading_zeros`, `true` or `false`, marks the capability of that
 name, and one whose `options` give `refuse_exponent` marks that one; a case that gives both marks
-both. A port whose
-grammar lacks the switch declares the capability, and its reader skips the cases it marks. A reader
-never asks such a case of a grammar made without the switch: the answer would be the grammar's
-with the switch off, and a case that passed so would say nothing of the port. A port that has the
-switch declares nothing, and its reader gives the switch to the grammar of every case that gives
-it, as the case gives it.
+both. A port whose grammar lacks the switch declares the capability, and its reader skips the cases
+it marks. A reader never asks such a case of a grammar made without the switch: the answer would be
+the grammar's with the switch off, and a case that passed so would say nothing of the port. A case
+that gives the switch `false` is marked too, though its answer is the one with the switch off: a
+port that lacks the switch has no option of that name to give, so it cannot ask the case as stated.
+A port that has the switch declares nothing, and its reader gives the switch to the grammar of every
+case that gives it, as the case gives it.
 
 ## The families
 
