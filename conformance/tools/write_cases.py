@@ -3266,47 +3266,76 @@ def writes(options: dict) -> bool:
     return whole is None or 1 <= whole <= UPPER
 
 
+# The longest text the writer is asked to write in full. A value of a vast exponent is refused, or
+# rounds to a few places, and is never written out.
+LONGEST_WRITTEN = 100_000
+
+
 def rounded(unscaled: int, exponent: int, options: dict) -> tuple[int, int]:
-    """The value rounded to ``max_fraction_digits`` places, as an integer and its places, in
-    integers alone."""
-    n, places = (unscaled * 10**exponent, 0) if exponent >= 0 else (unscaled, -exponent)
+    """The value rounded to ``max_fraction_digits`` places, as an integer and the power of ten it
+    is scaled by, in integers alone. No power of ten past the value's own digits is computed: a
+    value whose digits all lie more than one place below the last place kept is below half a unit
+    of it, whatever its exponent."""
     most = options.get(MOST_PLACES)
-    if most is None or places <= most:
-        return n, places
-    unit = 10 ** (places - most)
-    q, r = divmod(abs(n), unit)
+    if most is None or exponent >= -most:
+        return unscaled, exponent
+    shift = -exponent - most
+    if shift > len(str(abs(unscaled))):
+        return 0, -most
+    unit = 10**shift
+    q, r = divmod(abs(unscaled), unit)
     away = options.get(ROUNDING, "half_even") == "half_away_from_zero"
     if 2 * r > unit or (2 * r == unit and (away or q % 2 == 1)):
         q += 1
-    return (-q if n < 0 else q), most
+    return (-q if unscaled < 0 else q), -most
+
+
+def whole_digits(unscaled: int, exponent: int) -> int:
+    """The digits before the point of a value, from its digits and its exponent alone."""
+    return 0 if unscaled == 0 else max(len(str(abs(unscaled))) + exponent, 0)
 
 
 def write_text(unscaled: int, exponent: int, options: dict) -> str | None:
     """The text the writer writes, or None where ``max_integer_digits`` refuses the value."""
-    n, places = rounded(unscaled, exponent, options)
-    whole, part = divmod(abs(n), 10**places)
-    if MOST_WHOLE in options and whole >= 10 ** options[MOST_WHOLE]:
+    q, e = rounded(unscaled, exponent, options)
+    if MOST_WHOLE in options and whole_digits(q, e) > options[MOST_WHOLE]:
         return None
-    fraction = (str(part).rjust(places, "0") if places else "").rstrip("0")
-    fraction = fraction.ljust(options.get(LEAST_PLACES, 0), "0")
-    return ("-" if n < 0 else "") + str(whole) + ("." + fraction if fraction else "")
+    digits = str(abs(q))
+    if q == 0:
+        whole, fraction = "0", ""
+    elif e >= 0:
+        if len(digits) + e > LONGEST_WRITTEN:
+            raise SystemExit(f"{unscaled}e{exponent} under {options}: a text too long to write")
+        whole, fraction = digits + "0" * e, ""
+    else:
+        if -e > LONGEST_WRITTEN:
+            raise SystemExit(f"{unscaled}e{exponent} under {options}: a text too long to write")
+        whole = digits[:e] or "0"
+        fraction = digits[e:].rjust(-e, "0")
+    fraction = fraction.rstrip("0").ljust(options.get(LEAST_PLACES, 0), "0")
+    return ("-" if q < 0 else "") + whole + ("." + fraction if fraction else "")
 
 
-EXACT = decimal.Context(prec=20000, Emax=10**9, Emin=-(10**9))
+# A context of Python's decimal for every value the case format can state: the exponents of the
+# host's own limits, and a precision above every rounded value's digits.
+EXACT = decimal.Context(prec=20000, Emax=decimal.MAX_EMAX, Emin=decimal.MIN_EMIN)
 
 
 def write_by_decimal(unscaled: int, exponent: int, options: dict) -> str | None:
-    """The same text by Python's ``decimal``: ``quantize`` under a context wide enough for every
-    value, and ``format`` with ``f``."""
-    value = Decimal(unscaled).scaleb(exponent, EXACT)
+    """The same text by Python's ``decimal``: the value made from its sign, digits and exponent,
+    with no arithmetic; ``quantize`` under a context of its own; the digits before the point
+    judged by ``adjusted``; and ``format`` with ``f``."""
+    digits = tuple(int(d) for d in str(abs(unscaled)))
+    value = Decimal((int(unscaled < 0), digits, exponent))
     most = options.get(MOST_PLACES)
-    if most is not None and value.as_tuple().exponent < -most:
+    if most is not None and exponent < -most:
         mode = {"half_even": decimal.ROUND_HALF_EVEN, "half_away_from_zero": decimal.ROUND_HALF_UP}
-        value = value.quantize(
-            Decimal(1).scaleb(-most), mode[options.get(ROUNDING, "half_even")], EXACT
-        )
-    if MOST_WHOLE in options and value.copy_abs() >= 1 and value.adjusted() >= options[MOST_WHOLE]:
+        value = value.quantize(Decimal((0, (1,), -most)), mode[options.get(ROUNDING, "half_even")],
+                               EXACT)  # fmt: skip
+    if MOST_WHOLE in options and not value.is_zero() and value.adjusted() >= options[MOST_WHOLE]:
         return None
+    if not value.is_zero() and max(value.adjusted(), -value.as_tuple().exponent) > LONGEST_WRITTEN:
+        raise SystemExit(f"{unscaled}e{exponent} under {options}: a text too long to write")
     text = format(value.copy_abs(), "f")
     whole, _, fraction = text.partition(".")
     fraction = fraction.rstrip("0")
@@ -3315,15 +3344,23 @@ def write_by_decimal(unscaled: int, exponent: int, options: dict) -> str | None:
     return sign + whole + ("." + fraction if fraction else "")
 
 
+def spelled_once(unscaled: int, exponent: int) -> tuple[str, int]:
+    """A number as its digits with no zero after them and its exponent: one spelling of each."""
+    if unscaled == 0:
+        return "0", 0
+    digits = str(unscaled)
+    kept = digits.rstrip("0")
+    return kept, exponent + len(digits) - len(kept)
+
+
 def read_back(text: str, unscaled: int, exponent: int, options: dict) -> None:
     """Stops the writer unless a text written is a number of RFC 8259 that ``number`` reads, with
     no switch, to the number written: the value rounded."""
     if not RFC_8259.fullmatch(text) or grammar(JSON).judge("number", text) is not None:
         raise SystemExit(f"{text[:40]!r}: written, and no number of RFC 8259")
-    n, places = rounded(unscaled, exponent, options)
     back, scale = decimal_value(text)
-    if Fraction(back) / Fraction(10) ** scale != Fraction(n, 10**places):
-        raise SystemExit(f"{text[:40]!r}: reads back to another number than {n}e-{places}")
+    if spelled_once(back, -scale) != spelled_once(*rounded(unscaled, exponent, options)):
+        raise SystemExit(f"{text[:40]!r}: reads back to another number than {unscaled}e{exponent}")
 
 
 def value_case(
@@ -3528,6 +3565,16 @@ SEPARATOR_TEXTS = [
     ({**SEP, INTEGER_DIGITS: 3}, ["123_", "123_x", "123_4", "123_,"]),
     ({**SEP, FRACTION_DIGITS: 2}, ["1.55_", "1.55_x", "1.55_5"]),
 ]
+# Separators within each run a bound holds, the run at its bound and one past it.
+SEPARATOR_RUNS = [
+    ({**SEP, DECIMAL_DIGITS: 2, FRACTION_DIGITS: 2},
+     ["1_2.3_4", "1_2.3_4_5", "1_2_3.4", "12.3_4", "1_2.34", "1_2e5", "1_2_3e5", "1_2",
+      "1_2.3_4_"]),
+    ({**SEP, INTEGER_DIGITS: 3}, ["1_2_3", "1_2_3_4", "12_3", "1_23_4", "1_2_3.4", "1_2_3_4.5"]),
+    ({**SEP, INTEGER_DIGITS: 3, DECIMAL_DIGITS: 2, FRACTION_DIGITS: 2},
+     ["1_2_3", "1_2_3_4", "1_2.3_4", "1_2_3.4", "1_2.3_4_5", "0.1_2", "0.1_2_3"]),
+    ({**SEP, **LZ, INTEGER_DIGITS: 3}, ["0_0_1", "0_0_0_1", "0_01"]),
+]  # fmt: skip
 # Options on the bounds that build no grammar, in each format and in number and scan.
 BAD_BOUNDS = [{INTEGER_DIGITS: -1}, {INTEGER_DIGITS: 1025}, {DECIMAL_DIGITS: -1},
               {DECIMAL_DIGITS: 1025}, {FRACTION_DIGITS: -1}, {FRACTION_DIGITS: 1025},
@@ -3545,7 +3592,8 @@ def choice_digit_bounds(w: Writer) -> None:
         " zeros among them, and no separator, sign, prefix or exponent's digit; a scan, which a"
         " bound refuses and does not end early; every typed read; what no bound holds; the order"
         " of the refusals; a bound of 1,024; the options that build no grammar; and a separator"
-        " after the last digit a bound admits.",
+        " after the last digit a bound admits; and separators within each run a bound holds, at the"
+        " bound and one past it.",
     )
 
     def add(group: str, fmt: str, text: str, options: dict) -> None:
@@ -3606,6 +3654,11 @@ def choice_digit_bounds(w: Writer) -> None:
         for text in texts:
             for fmt in ("number", "scan"):
                 add("separator", fmt, text, options)
+    # A separator within a run a bound holds, on both sides of each bound: it counts as no digit.
+    for options, texts in SEPARATOR_RUNS:
+        for text in texts:
+            for fmt in ("number", "scan"):
+                add("separator-run", fmt, text, options)
 
 
 # The issue's table of RFC 9651's grammar, with the hub's scan and number for each text, written by
@@ -3853,6 +3906,55 @@ WRITER_REFUSED_OPTIONS = [
 ]  # fmt: skip
 
 
+# The largest scale the case format's value states, the negated least exponent: -(2^31 - 1), the
+# least exponent of the Java's BigDecimal, whose scale is an int. Every other host holds more.
+LARGEST_SCALE = 2**31 - 1
+VAST_SCALES = [10**4, 10**6, 10**9, LARGEST_SCALE]
+# Far below half a unit of the last place kept, at each vast scale: a digit, many digits, zero.
+BELOW_VALUES = [1, -1, 0, 4, -4, 123456789, -987654321, int("9" * 300), -int("9" * 300)]
+# The positive exponents, to 2^31, the greatest the value states, the Java's least scale negated.
+POSITIVE_SCALES = [13, 10**4, 10**9, 2**31]
+# Trailing zeros of a vast precision: 1 and 1.5 written with 3,000 zeros, and 10^2000.
+TRAILING_VAST = [(10**3000, -3000), (15 * 10**3000, -3001), (10**3000, -1000),
+                 (10**3000, -3003), (10**3000, -3004), (-(10**3000), -3004)]  # fmt: skip
+ZERO_POSITIVE_OPTIONS = [{MOST_WHOLE: 1}, {MOST_WHOLE: 1, MOST_PLACES: 3, LEAST_PLACES: 2},
+                         {MOST_WHOLE: 1, MOST_PLACES: 0}, {}, RFC_WRITER,
+                         {MOST_PLACES: 3, LEAST_PLACES: 3}]  # fmt: skip
+
+
+def tie_values_vast() -> list[tuple[int, int]]:
+    """Exact ties of three places at a precision of 2,001 and 3,001 digits: the digits kept are
+    0, 1, 2 or 12, of each parity, and then a 5 and zeros alone; of either sign."""
+    out = []
+    for zeros in (2000, 3000):
+        for kept in ("", "1", "2", "12"):
+            digits = int(kept + "5" + "0" * zeros)
+            for sign in (1, -1):
+                out.append((sign * digits, -(zeros + 1 + 3)))
+    return out
+
+
+def near_tie_values() -> list[tuple[int, int]]:
+    """One unit of the last digit above and below a tie, 2,001 digits down, of either sign."""
+    out = []
+    for kept in ("", "1"):
+        for tail in ("5" + "0" * 1999 + "1", "4" + "9" * 2000):
+            for sign in (1, -1):
+                out.append((sign * int(kept + tail), -(len(tail) + 3)))
+    return out
+
+
+def boundary_values() -> list[tuple[int, int]]:
+    """Values whose scale less three places is their precision and one either side, so that the
+    rounding looks at the first digit, a digit beyond it, or none: short and of 2,001 digits."""
+    out = []
+    for digits in ("5", "4", "6", "49", "51", "5" + "0" * 2000, "4" + "9" * 2000, "9" * 2001):
+        for delta in (-1, 0, 1):
+            for sign in (1, -1):
+                out.append((sign * int(digits), -(len(digits) + 3 + delta)))
+    return out
+
+
 def choice_decimal_text(w: Writer) -> None:
     name = WRITER_FAMILY
     cases = w.family(
@@ -3861,8 +3963,10 @@ def choice_decimal_text(w: Writer) -> None:
         " beside it, of either sign and each parity, to 0, 1 and 3 places; zeros, signed and"
         " rounded to; min_fraction_digits 0, 1 and 3; max_integer_digits at its figure, one past"
         " it after rounding and far past it; many places and large values under no option;"
-        " trailing zeros dropped; options given at their defaults; and the options that make no"
-        " writer.",
+        " trailing zeros dropped; options given at their defaults; the options that make no"
+        " writer; and values of a vast scale, to the largest the value states, far below half a"
+        " unit, at a tie and one digit either side far down, and of a vast positive exponent;"
+        " trailing zeros of a vast precision; and a zero of a positive exponent.",
     )
 
     def add(group: str, unscaled: int, exponent: int, options: dict) -> None:
@@ -3905,6 +4009,32 @@ def choice_decimal_text(w: Writer) -> None:
         add("defaults", unscaled, exponent, {ROUNDING: "half_away_from_zero"})
     for options in WRITER_REFUSED_OPTIONS:
         no_writer(w, cases, name, "options", options)
+    # A vast scale, to the largest the case format's value states. These cases are large on
+    # purpose: a writer that computes a power of ten of the scale does not finish them.
+    for setting, options in WRITER_SETTINGS:
+        for exponent in VAST_SCALES:
+            for unscaled in BELOW_VALUES:
+                add(f"vast-below.{setting}", unscaled, -exponent, options)
+    for options in ({MOST_PLACES: 0}, {MOST_PLACES: UPPER, LEAST_PLACES: 2}):
+        for exponent in VAST_SCALES:
+            for unscaled in (1, -1):
+                add("vast-below.places", unscaled, -exponent, options)
+    for setting, options in WRITER_SETTINGS:
+        for unscaled, exponent in tie_values_vast():
+            add(f"vast-tie.{setting}", unscaled, exponent, options)
+        for unscaled, exponent in near_tie_values():
+            add(f"vast-near.{setting}", unscaled, exponent, options)
+        for unscaled, exponent in boundary_values():
+            add(f"vast-boundary.{setting}", unscaled, exponent, options)
+        for exponent in POSITIVE_SCALES:
+            for unscaled in (1, -1, 999, 0):
+                add(f"vast-positive.{setting}", unscaled, exponent, options)
+    for unscaled, exponent in TRAILING_VAST:
+        for options in ({}, RFC_WRITER, {MOST_PLACES: UPPER, LEAST_PLACES: 3}, {MOST_PLACES: 3}):
+            add("vast-trailing", unscaled, exponent, options)
+    for options in ZERO_POSITIVE_OPTIONS:
+        for exponent in (1, 5, 1000, 10**9, 2**31):
+            add("zero-positive", 0, exponent, options)
 
 
 # Anchors of #72, written by hand: the issue's two tables, and a text for each other ruled point
@@ -3942,6 +4072,25 @@ UNHELD_ANCHORS = [
 ]
 
 
+# The assessor's table of ltr8-io/ltr8-number#72's writer at a vast scale, under RFC 9651's setting,
+# and a zero of a positive exponent, written by hand: the value, and the text under half_even and
+# half_away_from_zero, None where it is refused.
+VAST_ANCHORS = [
+    (1, -(10**9), RFC_WRITER, "0.0", "0.0"),
+    (-1, -(10**9), RFC_WRITER, "0.0", "0.0"),
+    (0, -(10**9), RFC_WRITER, "0.0", "0.0"),
+    (int("5" + "0" * 2000), -2004, RFC_WRITER, "0.0", "0.001"),
+    (-int("5" + "0" * 2000), -2004, RFC_WRITER, "0.0", "-0.001"),
+    (int("5" + "0" * 1999 + "1"), -2004, RFC_WRITER, "0.001", "0.001"),
+    (int("4" + "9" * 2000), -2004, RFC_WRITER, "0.0", "0.0"),
+    (1, 10**9, RFC_WRITER, None, None),
+    (10**3000, -3000, {}, "1", "1"),
+    (0, 5, {MOST_WHOLE: 1}, "0", "0"),
+    (1, -LARGEST_SCALE, RFC_WRITER, "0.0", "0.0"),
+    (0, 2**31, {MOST_WHOLE: 1, MOST_PLACES: 3, LEAST_PLACES: 2}, "0.00", "0.00"),
+]
+
+
 def anchors_72() -> None:
     """Stops the writer unless each anchor of #72 is what the hub states; run before any family is
     made."""
@@ -3961,6 +4110,12 @@ def anchors_72() -> None:
         got = write_text(unscaled, exponent, options)
         if got != text:
             raise SystemExit(f"the anchor {unscaled}e{exponent} under {options}: {got}")
+    for unscaled, exponent, options, even, away in VAST_ANCHORS:
+        for mode, text in (("half_even", even), ("half_away_from_zero", away)):
+            given = {**options, ROUNDING: mode}
+            for derive in (write_text, write_by_decimal):
+                if derive(unscaled, exponent, given) != text:
+                    raise SystemExit(f"the anchor {unscaled % 1000}e{exponent} under {given}")
     for value, test, verdict in WORKING_GROUP_WRITES:
         if write_text(*value_of(value), RFC_WRITER) != verdict:
             raise SystemExit(f"the anchor of the working group's {test!r}")
@@ -3985,6 +4140,24 @@ BOUND_KEYS = [
 def relation(count: int, most: int) -> str:
     return ("within" if count < most else "at" if count == most else
             "past" if count == most + 1 else "far")  # fmt: skip
+
+
+def separator_run_classes(fmt: str, text: str, options: dict, verdict: str) -> set[tuple]:
+    """Each run of a text that holds a separator against the bound on it: at or past it."""
+    whole, before, after = bounds_of(options)
+    m = NUMERAL.match(text)
+    _sign, integer, point, fraction, letter = m.groups()
+    decimal_form = bool(point or letter)
+    runs = [("decimal" if decimal_form else "integer", integer, before if decimal_form else whole)]
+    if point:
+        runs.append(("fraction", fraction, after))
+    found = set()
+    for part, run, most in runs:
+        if most is not None and "_" in run:
+            found.add(
+                ("separator-run", fmt, part, relation(len(run.replace("_", "")), most), verdict)
+            )
+    return found
 
 
 def bound_classes(family: lc.Family) -> set[tuple]:
@@ -4013,6 +4186,8 @@ def bound_classes(family: lc.Family) -> set[tuple]:
             (bool(options.get(LEADING_ZEROS)), bool(options.get(NO_EXPONENT)), five)
         )
         found.add(("verdict", fmt, group, verdict))
+        if group == "separator-run":
+            found |= separator_run_classes(fmt, text, options, verdict)
         if fmt not in ("number", "scan") or group not in ("number", "scan"):
             if group in ("unheld",) or fmt in TYPED:
                 found.add(("read", group, fmt, verdict))
@@ -4107,7 +4282,34 @@ def writer_classes(family: lc.Family) -> set[tuple]:
             found.add(("large", len(written) > 100, written.startswith("-")))
         if group == "defaults":
             found.add(("defaults", tuple(sorted(options.items()))))
+        sign = (unscaled > 0) - (unscaled < 0)
+        mode = options.get(ROUNDING)
+        if group == "vast-below":
+            found.add(("vast-below", -exponent, sign, mode or "places", written))
+        if group in ("vast-tie", "vast-near", "vast-boundary"):
+            found.add((group, mode, sign, *place_of(unscaled, exponent, options)))
+        if group == "vast-positive":
+            found.add(("vast-positive", exponent, sign, mode, written is None))
+        if group == "vast-trailing":
+            found.add(("vast-trailing", tuple(sorted(options)), exponent, sign))
+        if group == "zero-positive":
+            found.add(("zero-positive", tuple(sorted(options.items())), exponent, written))
     return found
+
+
+def place_of(unscaled: int, exponent: int, options: dict) -> tuple:
+    """Where a value lies against a tie of its last place kept, by its digits as written: the
+    shift less the precision, the tail at, above or below half, and the parity of the digit kept,
+    and whether its precision is vast."""
+    digits = str(abs(unscaled))
+    shift = -exponent - options[MOST_PLACES]
+    if shift > len(digits):
+        tail, kept = "below", "0"
+    else:
+        rest, kept = digits[len(digits) - shift :], digits[: len(digits) - shift] or "0"
+        half = "5" + "0" * (shift - 1)
+        tail = "at" if rest == half else "above" if rest > half else "below"
+    return (shift - len(digits), tail, int(kept[-1]) % 2, len(digits) > 1000)
 
 
 def needed_72() -> dict[str, set[tuple]]:
@@ -4179,7 +4381,58 @@ def needed_72() -> dict[str, set[tuple]]:
         for o in ({MOST_PLACES: 0}, {LEAST_PLACES: 0}, {MOST_WHOLE: 0},
                   {MOST_PLACES: 0, LEAST_PLACES: 0})
     }  # fmt: skip
+    writer |= needed_vast()
+    bounds |= {
+        ("separator-run", fmt, part, rel, verdict)
+        for fmt in ("number", "scan")
+        for part in ("integer", "decimal", "fraction")
+        for rel, verdict in (("at", "accepted"), ("past", "CHARACTER"))
+    }
     return {BOUNDS_FAMILY: bounds, WRITER_FAMILY: writer}
+
+
+def needed_vast() -> set[tuple]:
+    """The classes of the writer at a vast scale and of a zero of a positive exponent, named
+    apart from the lists that make them."""
+    out: set[tuple] = set()
+    for scale in (10**4, 10**6, 10**9, 2**31 - 1):
+        for mode in ROUNDINGS:
+            out |= {("vast-below", scale, 1, mode, "0.0"), ("vast-below", scale, -1, mode, "0.0"),
+                    ("vast-below", scale, 0, mode, "0.0")}  # fmt: skip
+        out |= {("vast-below", scale, 1, "places", "0"), ("vast-below", scale, -1, "places", "0"),
+                ("vast-below", scale, 1, "places", "0.00")}  # fmt: skip
+    # Where each lies, by the shift less the precision, the tail against half and the parity of
+    # the digit kept, short and vast.
+    places = {
+        True: [(-1, "below", 1), (-1, "above", 0), (-1, "above", 1), (0, "at", 0),
+               (0, "below", 0), (0, "above", 0), (1, "below", 0)],
+        False: [(-1, "above", 0), (-1, "below", 1), (0, "at", 0), (0, "above", 0),
+                (0, "below", 0), (1, "below", 0)],
+    }  # fmt: skip
+    for mode in ROUNDINGS:
+        for sign in (1, -1):
+            out.add(("vast-tie", mode, sign, 0, "at", 0, True))
+            out.add(("vast-tie", mode, sign, -1, "at", 1, True))
+            out.add(("vast-tie", mode, sign, -2, "at", 0, True))
+            for tail in ("above", "below"):
+                out.add(("vast-near", mode, sign, 0, tail, 0, True))
+                out.add(("vast-near", mode, sign, -1, tail, 1, True))
+            for vast, where in places.items():
+                for delta, tail, parity in where:
+                    out.add(("vast-boundary", mode, sign, delta, tail, parity, vast))
+            for exponent in (10**9, 2**31):
+                out.add(("vast-positive", exponent, sign, mode, True))
+                out.add(("vast-positive", exponent, 0, mode, False))
+    for options in ((), (MOST_PLACES, LEAST_PLACES), (MOST_PLACES,)):
+        out.add(("vast-trailing", options, -3000, 1))
+    out.add(("vast-trailing", (), -1000, 1))
+    out.add(("vast-trailing", (), -3004, -1))
+    for options, written in [({MOST_WHOLE: 1}, "0"),
+                             ({MOST_WHOLE: 1, MOST_PLACES: 3, LEAST_PLACES: 2}, "0.00"),
+                             ({MOST_WHOLE: 1, MOST_PLACES: 0}, "0"), ({}, "0")]:  # fmt: skip
+        for exponent in (5, 10**9, 2**31):
+            out.add(("zero-positive", tuple(sorted(options.items())), exponent, written))
+    return out
 
 
 def complete_72(families: list[lc.Family]) -> None:

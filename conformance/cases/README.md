@@ -539,7 +539,10 @@ the grammar, with no new reason. Under 3 no number begins with four digits, so `
 it needs a digit after it: with `allow_separators` and 3, `123_4` is `CHARACTER` at 3, and `1_234`
 is `CHARACTER` at 4. A point or an exponent's letter after more digits than
 `max_decimal_integer_digits` is the character refused: under 2, `123.5` and `123e5` are each
-`CHARACTER` at 3, and `1234` is read.
+`CHARACTER` at 3, and `1234` is read. A separator within a run counts as no digit of it, on
+either side of a bound: with `allow_separators`, a `max_decimal_integer_digits` of 2 and a
+`max_fraction_digits` of 2, `1_2.3_4` is read and its scan ends at 7, and `1_2.3_4_5` is
+`CHARACTER` at 7. The groups `choice-digit-bounds.separator-run.*` hold each run so.
 
 The table of the issue, under RFC 9651's grammar: `allow_leading_zeros`, `refuse_exponent`,
 `max_integer_digits` 15, `max_decimal_integer_digits` 12 and `max_fraction_digits` 3, and no other
@@ -899,6 +902,20 @@ its writer takes four options:
   `rounding` of another name makes none either, which no case states.
 - **No float.** The writer takes an exact decimal and never a binary float. A caller with a float
   converts it through its shortest text first. No case gives a float.
+- **Any scale.** A writer answers a value of any scale its host's decimal holds, and the answer
+  turns on the value's digits and its exponent alone. A value whose digits all lie more than one
+  place below the last place kept rounds to zero, whatever its exponent; a vast positive exponent
+  is refused from the digits' count, under `max_integer_digits`; and a zero is written `0`, with
+  the places `min_fraction_digits` asks, whatever its exponent. The case format's `value` states
+  an exponent of -2,147,483,647 to 2,147,483,648, the least and the greatest that the Java's
+  `BigDecimal` holds, whose scale is an `int`. Every other host holds more: the TypeScript's
+  `Decimal` an exponent that is a safe integer, the Go's an `int64`, the Rust's `BigDecimal` a
+  scale of `i64`, and the Python's `decimal` an exponent to its `MAX_EMAX` and `MIN_EMIN`, about
+  10^18, under a context of its own. So every case is stated to every port, behind no capability.
+  The groups `choice-decimal-text.vast-*` and `choice-decimal-text.zero-positive` hold it, at the
+  scales 10^4, 10^6, 10^9 and 2,147,483,647 and the exponents to 2,147,483,648. They are large on
+  purpose: a writer that builds a power of ten of the scale, or writes out the digits of a value it
+  rounds or refuses, does not finish them in any time a build allows.
 
 Beside the writer, a port's exact decimal may write itself as text. No format asks it, and the
 spelling is the port's own, or its host's where the type is the host's: 1 and 3 may be `1e3`,
@@ -938,10 +955,10 @@ port reads it as unset.
 |---|---:|---|
 | `octets` | 779 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
-| `allow_leading_zeros` | 8,962 | its grammar has no switch for leading zeros |
+| `allow_leading_zeros` | 8,968 | its grammar has no switch for leading zeros |
 | `refuse_exponent` | 8,962 | its grammar has no switch that refuses an exponent |
-| `digit_bounds` | 6,798 | its grammar has no bound on digits |
-| `decimal_writer` | 264 | it has no writer of an exact decimal to places |
+| `digit_bounds` | 6,848 | its grammar has no bound on digits |
+| `decimal_writer` | 582 | it has no writer of an exact decimal to places |
 
 A case whose `options` give `allow_leading_zeros`, `true` or `false`, marks the capability of that
 name, and one whose `options` give `refuse_exponent` marks that one; a case that gives both marks
@@ -967,7 +984,7 @@ The readings that the issue, ltr8-io/ltr8-number#72, leaves unstated, and that t
 |---|---|---|
 | The range of the writer's `max_integer_digits` | 1 to 1,024, the range the issue gives the grammar's bounds and the upper bound of every figure of this library. Against two other readings: one that admits 0, as a figure that writes only a value below 1, which moves `options.7`; and one with no upper bound, which moves `options.9` | `choice-decimal-text.options.7`, `choice-decimal-text.options.9` |
 | `min_fraction_digits` with `max_fraction_digits` unset | 0 to 1,024. The issue says "0 to `max_fraction_digits`", which says nothing where that is unset. Against two other readings: one that holds it to 0 there, which refuses every write of a `min_fraction_digits` above 0 with no `max_fraction_digits`, and moves the groups `least.1` and `least.3` and `places.8`; and one with no upper bound, which moves `options.4` | `choice-decimal-text.least.1.1`, `choice-decimal-text.least.1.2`, `choice-decimal-text.least.1.3`, `choice-decimal-text.least.1.4`, `choice-decimal-text.least.1.5`, `choice-decimal-text.least.1.6`, `choice-decimal-text.least.1.7`, `choice-decimal-text.least.3.1`, `choice-decimal-text.least.3.2`, `choice-decimal-text.least.3.3`, `choice-decimal-text.least.3.4`, `choice-decimal-text.least.3.5`, `choice-decimal-text.least.3.6`, `choice-decimal-text.least.3.7`, `choice-decimal-text.places.8`, `choice-decimal-text.options.4` |
-| A scan at a separator after the last digit a bound admits, with no digit after the separator | Refused `CHARACTER` at the separator (`scan`). The issue's exception names two digits that a bound parts, and a point or an exponent's letter. Against the reading that applies it there alone, so that `123_x` under 3 ends at 3 | `choice-digit-bounds.scan.integer-1.all-on-both.23`, `choice-digit-bounds.scan.integer-3.all-on-both.25`, `choice-digit-bounds.scan.integer-3-decimal-2.all-on-both.25`, `choice-digit-bounds.scan.integer-3-decimal-3.all-on-both.25`, `choice-digit-bounds.scan.integer-3-fraction-2.all-on-both.25`, `choice-digit-bounds.scan.all.all-on-both.25`, `choice-digit-bounds.separator.2`, `choice-digit-bounds.separator.4`, `choice-digit-bounds.separator.8`, `choice-digit-bounds.separator.10`, `choice-digit-bounds.separator.12` |
+| A scan at a separator after the last digit a bound admits, with no digit after the separator | Refused `CHARACTER` at the separator (`scan`). The issue's exception names two digits that a bound parts, and a point or an exponent's letter. Against the reading that applies it there alone, so that `123_x` under 3 ends at 3 | `choice-digit-bounds.scan.integer-1.all-on-both.23`, `choice-digit-bounds.scan.integer-3.all-on-both.25`, `choice-digit-bounds.scan.integer-3-decimal-2.all-on-both.25`, `choice-digit-bounds.scan.integer-3-decimal-3.all-on-both.25`, `choice-digit-bounds.scan.integer-3-fraction-2.all-on-both.25`, `choice-digit-bounds.scan.all.all-on-both.25`, `choice-digit-bounds.separator.2`, `choice-digit-bounds.separator.4`, `choice-digit-bounds.separator.8`, `choice-digit-bounds.separator.10`, `choice-digit-bounds.separator.12`, `choice-digit-bounds.separator-run.18` |
 
 Each row names the cases that its other reading would answer otherwise, and `check.py` holds that
 list to the one the writer finds.
@@ -992,9 +1009,9 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound and past decimal128's, a decimal of 1,024 digits written out, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
-| [`choice-decimal-text`](choice-decimal-text.json) | 231 | An exact decimal written as plain text to a number of places: each rounding at a tie and beside it, of either sign and each parity, to 0, 1 and 3 places; zeros, signed and rounded to; `min_fraction_digits` 0, 1 and 3; `max_integer_digits` at its figure, one past it after rounding and far past it; many places and large values under no option; trailing zeros dropped; options given at their defaults; and the options that make no writer | the library's writer, ltr8-io/ltr8-number#72, this README, Writing |
+| [`choice-decimal-text`](choice-decimal-text.json) | 549 | An exact decimal written as plain text to a number of places: each rounding at a tie and beside it, of either sign and each parity, to 0, 1 and 3 places; zeros, signed and rounded to; `min_fraction_digits` 0, 1 and 3; `max_integer_digits` at its figure, one past it after rounding and far past it; many places and large values under no option; trailing zeros dropped; options given at their defaults; the options that make no writer; and values of a vast scale, to the largest the value states, far below half a unit, at a tie and one digit either side far down, and of a vast positive exponent; trailing zeros of a vast precision; and a zero of a positive exponent | the library's writer, ltr8-io/ltr8-number#72, this README, Writing |
 | [`choice-decimal-exponent`](choice-decimal-exponent.json) | 97 | The exponent of an exact decimal, held to IEEE 754 decimal128's, subnormals included: each end and one past it, of either sign and of several digits; values of more digits written out than the default length, read at it; exponents past an int64; zeros of any exponent, clamped; the rule under the switches, the length and the bounds, and after the length and the form; and an integer, which keeps its limit on digits written out | IEEE 754 decimal128's exponent range; this README, Typed reads |
-| [`choice-digit-bounds`](choice-digit-bounds.json) | 6,661 | Texts at, below and past each of `max_integer_digits`, `max_decimal_integer_digits` and `max_fraction_digits`, set alone and together, beside the switches of ltr8-io/ltr8-number#71 and the five: digits counted as written, leading and trailing zeros among them, and no separator, sign, prefix or digit of an exponent; a scan, which a bound refuses and does not end early; every typed read; what no bound holds; the order of the refusals; a bound of 1,024; the options that build no grammar; and a separator after the last digit a bound admits | the library's grammar and its bounds, ltr8-io/ltr8-number#72, this README, The bounds on digits |
+| [`choice-digit-bounds`](choice-digit-bounds.json) | 6,711 | Texts at, below and past each of `max_integer_digits`, `max_decimal_integer_digits` and `max_fraction_digits`, set alone and together, beside the switches of ltr8-io/ltr8-number#71 and the five: digits counted as written, leading and trailing zeros among them, and no separator, sign, prefix or digit of an exponent; a scan, which a bound refuses and does not end early; every typed read; what no bound holds; the order of the refusals; a bound of 1,024; the options that build no grammar; a separator after the last digit a bound admits; and separators within each run a bound holds, at the bound and one past it | the library's grammar and its bounds, ltr8-io/ltr8-number#72, this README, The bounds on digits |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
 | [`choice-leading-zeros`](choice-leading-zeros.json) | 6,112 | Texts with leading zeros and without, under `allow_leading_zeros` and `refuse_exponent` each unset and set, alone and together, beside the five switches: before each kind of part, of each sign, with separators, before a prefix and a special value, beside a digit of another script; each rational's numerator and denominator, a denominator of zeros alone among them; each magnitude of a complex; a hexadecimal float; the edges of each typed read; a length and one past it, every zero counted; the texts `-` and `1.` of the issue's table in every format; each switch given `false`, alone and beside the other set | the library's grammar and its switch `allow_leading_zeros`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-hex-float32`](choice-hex-float32.json) | 86 | The same texts, and those at and beside the points a binary32 rounds at, read to the nearest binary32, rounded once | the library's grammar; IEEE 754 rounding |
@@ -1015,7 +1032,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 24,748 | | |
+| Total | 25,116 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros` and `choice-digit-bounds`, each of which asks the default maximum length,
@@ -1061,7 +1078,11 @@ otherwise stops the writer. The families of ltr8-io/ltr8-number#72 stop it where
 setting, a figure against its bound, a rounding, a sign or a parity is missing from them, where a
 test of the working group's is not carried, or where a cell of the issue's two tables is not what
 the writer derives. The anchors hold each cell of the two tables, the working group's writes, and a
-text for each ruled point of the bounds.
+text for each ruled point of the bounds. Neither derivation of `decimal-text` builds a power of ten
+of a value's scale: the integers round from the value's digits and its exponent, and Python's
+`decimal` makes the value from its sign, digits and exponent, with no arithmetic, and rounds it
+under a context of the host's widest exponents. The anchors hold a table of values of a vast scale
+and a zero of a positive exponent, each under both roundings, against both derivations.
 
 Values are Python's `int` and `fractions.Fraction`. A binary64 and a binary32
 are rounded by the writer from the exact value, in integers; the binary64 of a decimal text is held

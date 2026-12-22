@@ -251,3 +251,10 @@ The writer's names are the issue's. Its options that make no writer are refused 
 and the name of a writer's refusal under a base named for a parser, in the Java, the Rust and the
 Go, is for the ports' review to settle, as the issue says. The writer takes an exact decimal and no
 binary float.
+
+A writer answers a value of any scale its host's decimal holds: a value far below half a unit of
+the last place kept rounds to zero, and one of a vast positive exponent is refused under
+`max_integer_digits`, without a power of ten of the scale built or the digits written out. The
+cases `choice-decimal-text.vast-*` and `choice-decimal-text.zero-positive` hold it, to the exponents
+-2,147,483,647 and 2,147,483,648 that the case format's value states
+([`conformance/cases/README.md`](../conformance/cases/README.md), Writing).
