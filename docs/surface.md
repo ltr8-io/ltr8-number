@@ -28,6 +28,7 @@ it is read.
 | A grammar made from the switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` | `NumberGrammar::builder()` ... `.build()` | `NewGrammar(GrammarOptions{...})`, and an `error` | `NumberGrammar(...)`, every option by keyword |
 | The five switches | `allowPlusSign`, `allowLeadingPoint`, `allowSeparators`, `allowRadixPrefixes`, `allowSpecialValues` | the same five names, fields of `NumberGrammarOptions` | `allow_plus_sign`, `allow_leading_point`, `allow_separators`, `allow_radix_prefixes`, `allow_special_values` | `AllowPlusSign`, `AllowLeadingPoint`, `AllowSeparators`, `AllowRadixPrefixes`, `AllowSpecialValues`, fields of `GrammarOptions` | `allow_plus_sign`, `allow_leading_point`, `allow_separators`, `allow_radix_prefixes`, `allow_special_values` |
 | The two switches of ltr8-io/ltr8-number#71, `allow_leading_zeros` and `refuse_exponent` (below) | `allowLeadingZeros`, `refuseExponent`, on the builder | `allowLeadingZeros`, `refuseExponent`, fields of `NumberGrammarOptions` | `allow_leading_zeros`, `refuse_exponent` | `AllowLeadingZeros`, `RefuseExponent`, fields of `GrammarOptions` | `allow_leading_zeros`, `refuse_exponent` |
+| The three bounds on digits of ltr8-io/ltr8-number#72, `max_integer_digits`, `max_decimal_integer_digits` and `max_fraction_digits` (below) | `maxIntegerDigits`, `maxDecimalIntegerDigits`, `maxFractionDigits`, on the builder | the same names, fields of `NumberGrammarOptions` | `max_integer_digits`, `max_decimal_integer_digits`, `max_fraction_digits`, on the builder | `MaxIntegerDigits`, `MaxDecimalIntegerDigits`, `MaxFractionDigits`, fields of `GrammarOptions`, whose 0 is one not set | `max_integer_digits`, `max_decimal_integer_digits`, `max_fraction_digits`, by keyword |
 | The grammar of every switch off | `NumberGrammar.JSON` | `JSON_NUMBER_GRAMMAR` | `NumberGrammar::JSON` | `Grammar{}`, the zero value | `NumberGrammar()` |
 | The greatest length of a text, in code points, 128 unless it is set and 1,024 at most, which `integer` holds on its value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` | `max_length` | `MaxLength`, a field of `GrammarOptions`, whose 0 is one not set | `max_length` |
 | The least length of a text, in the same code points | `minLength` | `minLength`, a field of `NumberGrammarOptions` | `min_length` | `MinLength`, a field of `GrammarOptions` | `min_length` |
@@ -81,6 +82,56 @@ exact position is specific. This hub reads it so: such a run is refused where th
 as any other text, and that is judged before the zeros, so that with `allow_separators` `1/00_` is
 `END` at 5. The cases README states the rule and this reading, under Leading zeros, and a number
 with no exponent.
+
+### The bounds on digits, and the writer
+
+ltr8-io/ltr8-number#72 proposes three bounds of the grammar on a number's digits as written, and a
+writer of an exact decimal to a number of places (A write, below). The names in the tables are the
+issue's, those each port is to give them. No port's `main` holds a bound, the writer, or either
+switch of #71.
+[`conformance/cases/README.md`](../conformance/cases/README.md), The bounds on digits and Writing,
+states what each reads and writes, and the capabilities `digit_bounds` and `decimal_writer` let a
+port without them decline their cases.
+
+The owner, 2026-12-22, on the points that ltr8-io/ltr8-number#72 proposed: "On number #72
+rulings. 1. agree with recommended. 2. agree syntax. 3. agree character. 4. not sure.. scan can
+end on first refusal? 5. agree.  6. agree. 7. agree. 8. agree. 9.agree. 10 agree."
+
+Of point 4, the owner then said, of the reply that a scan refuses at a bound:
+
+> "Refuse. Returning a wrong number silently is the worst thing a parsing library can do"
+> completely agree.
+
+The words in quotation marks are the manager's reply to that question, and not the owner's.
+
+Of point 11, the version: "the next version will include all fixes with the version number to be
+determined when ready." This hub reads those words, on point 11 as the issue's comment names it,
+so: the next version holds #71 and #72, and no number is set for it here.
+
+Point 12 is ltr8-io/ltr8-number#74, value bounds, and no part of this.
+
+This hub reads the ten points so, as the issue proposed them:
+
+1. The library holds RFC 9651's digit bounds, as three bounds of the grammar, each unset unless
+   given and each a count of digits as written.
+2. A bound is refused as syntax, with a reason and an index.
+3. The reason is `CHARACTER`, at the first character past the bound, and no new reason.
+4. `scan` refuses at a bound, and does not end before it.
+5. The bounds hold `number` and `scan` alone, and not `rational`, `complex`, `hex-float`, a based
+   integer or a special value.
+6. The value stays as the library reads it: an Integer by `int64`, and a Decimal by `decimal`.
+7. The library adds a writer of an exact decimal to places, plain and never with an exponent, with
+   `max_fraction_digits`, `min_fraction_digits`, `rounding` and `max_integer_digits`, its text
+   stated by the suite in the format `decimal-text`.
+8. The roundings are `half_even`, the default, and `half_away_from_zero`.
+9. The writer refuses past `max_integer_digits` with the constraint of that name, its figure as
+   data and no index.
+10. The writer takes no binary float, and each port's README says to convert a float through its
+    shortest text.
+
+What the issue leaves unstated, this hub has chosen, and the cases README lists it under The
+choices: the range of the writer's `max_integer_digits`, that of `min_fraction_digits` with
+`max_fraction_digits` unset, and a scan at a separator after the last digit a bound admits.
 
 ## The formats of a text
 
@@ -191,3 +242,12 @@ case (`conformance/cases/README.md`, The exact value of a form). Each port tests
 | `binary64-text`: a binary64 written as a token the grammar reads | `NumberForms.floatToken(value)` | `floatText(value)` | `float_text(value)` | `FormatFloat64(value)` | `format_float(value)` |
 | An exact decimal written as text | `toString()`, the JDK's | `decimalText(value)` | `Display`, the crate's | `decimal.String()`, and `MarshalText`; `MarshalJSON` writes a JSON number | `str(value)`, the standard library's |
 | An exact fraction written as text | `toString()` | `rationalText(value)`, its numerator, a slash and its denominator, as they are | | `String()`, the standard library's | `str(value)`, the standard library's |
+| `decimal-text`: a writer of an exact decimal to places, made from options, of ltr8-io/ltr8-number#72 | `DecimalWriter.builder()` ... `.build()`, and `writer.write(BigDecimal)` | `decimalWriter(options)`, and `writer.write(value: Decimal)` | `DecimalWriter::builder()` ... `.build()`, and `writer.write(&BigDecimal)`, a `Result` | `NewDecimalWriter(DecimalWriterOptions{...})`, and `w.Write(d)`, a string and an `error` | `DecimalWriter(...)`, every option by keyword, and `writer.write(value)` |
+| Its options | `maxFractionDigits`, `minFractionDigits`, `rounding`, `maxIntegerDigits` | the same names | `max_fraction_digits`, `min_fraction_digits`, `rounding`, `max_integer_digits` | `MaxFractionDigits`, a `*int`, since its 0 is a setting; `MinFractionDigits`, `Rounding`, `MaxIntegerDigits`, whose 0 is one not set | `max_fraction_digits`, `min_fraction_digits`, `rounding`, `max_integer_digits` |
+| The rounding, a named value | `DecimalRounding.HALF_EVEN`, `HALF_AWAY_FROM_ZERO` | `'HALF_EVEN'`, `'HALF_AWAY_FROM_ZERO'` | `Rounding::HalfEven`, `Rounding::HalfAwayFromZero` | `RoundHalfEven`, `RoundHalfAwayFromZero` | `Rounding.HALF_EVEN`, `HALF_AWAY_FROM_ZERO` |
+| A value past `max_integer_digits`, and its figure | `NumberConstraintException`, `MAX_INTEGER_DIGITS`, `bound()` the figure | `NumberConstraintError`, `'MAX_INTEGER_DIGITS'`, `bound` | `Constraint::MaxIntegerDigits` | `*ConstraintError` of `MaxIntegerDigits` | `NumberConstraintError`, `MAX_INTEGER_DIGITS` |
+
+The writer's names are the issue's. Its options that make no writer are refused as a parser's are,
+and the name of a writer's refusal under a base named for a parser, in the Java, the Rust and the
+Go, is for the ports' review to settle, as the issue says. The writer takes an exact decimal and no
+binary float.

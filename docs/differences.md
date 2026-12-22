@@ -4,7 +4,7 @@ A difference between two ports is a defect in one of them unless it is listed he
 what differs, why, and whether it changes an answer: one that does has a rule in the conformance
 suite, named in the entry, so that the suite expects it and nothing else.
 
-Three are listed, and two change an answer.
+Five are listed, and three change an answer.
 
 ## Ones that change an answer
 
@@ -26,6 +26,13 @@ Three are listed, and two change an answer.
   its options in a struct, whose fields are 0 until they are set, and Go's own packages read a 0
   there as the default. The port cannot tell a 0 that was written from one that was not. A negative
   length is refused, as in every port. The rule is in the same section, over eleven cases.
+- **The Go port reads a bound on digits of 0 as one not set**, `MaxIntegerDigits`,
+  `MaxDecimalIntegerDigits` and `MaxFractionDigits` of `GrammarOptions` and the writer's
+  `MaxIntegerDigits`, for the same reason, and so makes the grammar or the writer as if it were
+  unset. The other ports refuse to make one, since each bound is 1 to 1,024. The writer's
+  `MaxFractionDigits` of 0 is a setting, rounding to an integer, so it is a `*int` and the Go reads
+  it as every port does. These are ltr8-io/ltr8-number#72's, and no port's `main` holds them. The
+  rule is in the same section, over thirty-four cases.
 
 ## Ones that change no answer
 
@@ -45,7 +52,19 @@ Three are listed, and two change an answer.
   | 12345, 20 | `1.2345E+24` | `1234500000000000000000000` | `12345e+20` | `12345e20` | `1.2345E+24` |
   | 0, -2 | `0.00` | `0.00` | `0`, or `0.00` at 0.4.7 | `0.00` | `0.00` |
 
-  The rule is in [`conformance/cases/README.md`](../conformance/cases/README.md), Writing.
+  The rule is in [`conformance/cases/README.md`](../conformance/cases/README.md), Writing. The
+  writer of `decimal-text`, of ltr8-io/ltr8-number#72, is no part of this: its text is stated by
+  the suite, and the same in every port.
+- **The writer of `decimal-text` takes each port's own exact decimal**: the Java a `BigDecimal`,
+  the TypeScript and the Go their `Decimal`, the Rust a `BigDecimal` of `bigdecimal`, and the
+  Python a `decimal.Decimal`. Each rounds it exactly, and the text is the same. A caller with a
+  binary float converts it through its shortest text first, as the Java's `BigDecimal.valueOf` and
+  the Python's `Decimal(repr(x))` do. An exact conversion of the binary value, as the Java's
+  `new BigDecimal(double)`, the Python's `Decimal(x)` and the TypeScript's `decimalFromNumber`
+  make, rounds another number: `0.0025` is `0.003` by it. No case gives a float. Every figure of a
+  case is 1,024 at most, and every exponent of a value within decimal128's, so each host's type
+  holds every value and option the suite gives. The Python rounds under a context of its own, since
+  its default of 28 digits cannot round every value the suite gives.
 
 ## Capability declarations
 
@@ -64,3 +83,8 @@ The capabilities `allow_leading_zeros` and `refuse_exponent` mark the cases of t
 ltr8-io/ltr8-number#71. The commit of the suite that each port pins holds none of them, so no port
 declares either. A port whose grammar lacks a switch declares that capability when it reads a
 commit that holds its cases.
+
+The capabilities `digit_bounds` and `decimal_writer` mark the cases of the bounds on digits and of
+the writer of ltr8-io/ltr8-number#72, in the same way. No port declares either, for the same
+reason, and a port without the bounds or without the writer declares that capability when it reads
+a commit that holds their cases.

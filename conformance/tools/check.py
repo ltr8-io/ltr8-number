@@ -1,8 +1,9 @@
 """Checks the suite without any port: every file and case against the contract in
-``../cases/README.md`` and the formats below, the README's table of families against the files, and
-that the suite and the disputed cases are as ``write_cases.py`` writes them. It works out each read
-of a float a second way, with none of the writer's arithmetic: the overflow, the bounds and the
-nearest float. Exits 1 on any fault, naming each.
+``../cases/README.md`` and the formats below, the README's table of families against the files,
+that the suite and the disputed cases are as ``write_cases.py`` writes them, and that the README's
+table of choices names, row by row, exactly the cases ``write_cases.choices`` finds resting on each.
+It works out each read of a float a second way, with none of the writer's arithmetic: the overflow,
+the bounds and the nearest float. Exits 1 on any fault, naming each.
 
 usage: check.py [--cases DIR]
 
@@ -35,6 +36,7 @@ LIMIT = frozenset({"max_length"})
 GRAMMAR = {
     **dict.fromkeys(write_cases.GRAMMAR_SWITCHES, lc.a_bool),
     **dict.fromkeys(LENGTHS, lc.an_int(-lc.LARGEST)),
+    **dict.fromkeys(write_cases.DIGIT_BOUNDS, lc.an_int(-lc.LARGEST)),
 }
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
 SYNTAX = {"CHARACTER": True, "END": True}
@@ -94,6 +96,13 @@ def an_exponent(v):
 
 
 A_DECIMAL = lc.an_object({"unscaled": lc.a_string(INTEGER), "exponent": an_exponent})
+# The writer of an exact decimal to a number of places, of ltr8-io/ltr8-number#72.
+WRITER_OPTIONS = {
+    write_cases.MOST_PLACES: lc.an_int(-lc.LARGEST),
+    write_cases.LEAST_PLACES: lc.an_int(-lc.LARGEST),
+    write_cases.ROUNDING: lc.a_string(),
+    write_cases.MOST_WHOLE: lc.an_int(-lc.LARGEST),
+}
 
 
 def formed(name: str, value) -> lc.Format:
@@ -131,12 +140,19 @@ def typed(
 
 def marks(case: dict) -> list[str]:
     """The hub's own capabilities: a case whose options give allow_leading_zeros, or
-    refuse_exponent, of ltr8-io/ltr8-number#71, true or false."""
+    refuse_exponent, of ltr8-io/ltr8-number#71, true or false; a case of a format a grammar reads
+    whose options give a bound of ltr8-io/ltr8-number#72, digit_bounds; and every case of the
+    writer of #72, decimal_writer."""
+    if case.get("format") == write_cases.WRITER:
+        return ["decimal_writer"]
     options = case.get("options")
     if not isinstance(options, dict):
         return []
     switches = (write_cases.LEADING_ZEROS, write_cases.NO_EXPONENT)
-    return [s for s in switches if isinstance(options.get(s), bool)]
+    found = [s for s in switches if isinstance(options.get(s), bool)]
+    if any(b in options for b in write_cases.DIGIT_BOUNDS):
+        found.append("digit_bounds")
+    return found
 
 
 SPEC = lc.Spec(
@@ -165,6 +181,16 @@ SPEC = lc.Spec(
         "decimal": typed("decimal", A_DECIMAL, rules=frozenset({"exponent"})),
         "binary64-text": lc.Format(
             "binary64-text", reads=False, writes=True, value=lc.a_string(BITS)
+        ),
+        write_cases.WRITER: lc.Format(
+            write_cases.WRITER,
+            reads=False,
+            writes=True,
+            writer_options=True,
+            options=WRITER_OPTIONS,
+            constraints=frozenset({write_cases.MOST_WHOLE}),
+            value=A_DECIMAL,
+            options_refused=True,
         ),
     },
     marks=marks,
@@ -293,11 +319,38 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
     return count, faults
 
 
+def choice_faults(readme: Path) -> list[str]:
+    """The README's table of choices against the ids each choice decides, row by row in the order
+    of ``write_cases.CHOICES``."""
+    rows: list[list[str]] = []
+    within = False
+    for line in readme.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            within = line == lc.CHOICES
+        if within and line.startswith("| ") and not set(line) <= set("|- "):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if cells[-1] != "Cases":
+                rows.append(re.findall(r"`([^`]+)`", cells[-1]))
+    found = write_cases.choices(write_cases.families()[0])
+    if len(rows) != len(found):
+        return [f"README.md: {len(rows)} choices listed, not {len(found)}"]
+    return [
+        f"README.md: the choice {name} names {sorted(set(listed) ^ set(ids))[:10]} wrongly"
+        for listed, (name, ids) in zip(rows, found.items(), strict=True)
+        if listed != ids
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--cases", type=Path)
     args = parser.parse_args()
     cases = args.cases or HERE.parent / "cases"
+    if not args.cases:
+        faults = choice_faults(cases / "README.md")
+        print(*faults, sep="\n")
+        if faults:
+            sys.exit(1)
     try:
         lc.main_check(SPEC, cases, None if args.cases else write_cases.families)
     except SystemExit as end:
