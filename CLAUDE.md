@@ -17,6 +17,9 @@ here.
 
 Every port has released 1.0.0, on 2026-12-17. The conformance suite's stated cases are written, in
 `conformance/cases/`, and each port's own test asks them. The comparison of ports is not written.
+The switches of #71 and the bounds and the writer of #72 are in the suite; the Java has them on its
+`main`, not released, at `23a81ee`, and no other port has them. Both issues stay open until they
+are released, and the version is to be determined when ready (`docs/surface.md`, What stays open).
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.

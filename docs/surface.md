@@ -38,8 +38,9 @@ Every switch is off unless it is set, and off is RFC 8259's reading. `allow_lead
 leading zeros, which RFC 8259 refuses, and `refuse_exponent` refuses an exponent, which RFC 8259
 admits. [`conformance/cases/README.md`](../conformance/cases/README.md), The grammar, states what
 each reads, and the suite's capabilities of the same names let a port without one decline its cases.
-The names in the table are those each port is to give them. No port's `main` holds either switch
-yet.
+The names in the table are those each port is to give them. The Java has both switches on its
+`main`, not released, as `allowLeadingZeros(boolean)` and `refuseExponent(boolean)` on
+`NumberGrammar.builder()` (ltr8-io/ltr8-number-java#29). No other port has them.
 
 ### What is ruled of the two switches
 
@@ -87,8 +88,12 @@ with no exponent.
 
 ltr8-io/ltr8-number#72 proposes three bounds of the grammar on a number's digits as written, and a
 writer of an exact decimal to a number of places (A write, below). The names in the tables are the
-issue's, those each port is to give them. No port's `main` holds a bound, the writer, or either
-switch of #71.
+issue's, those each port is to give them. The Java has the bounds and the writer on its `main`, not
+released, by the tables' names (ltr8-io/ltr8-number-java#30, merged at `23a81ee`, which asks the
+suite at this hub's `205f6a3`): `maxIntegerDigits`, `maxDecimalIntegerDigits` and
+`maxFractionDigits` on `NumberGrammar.builder()`, each 1 to 1,024; `DecimalWriter`, with
+`DecimalRounding`; and the constraint `NumberConstraintException.Constraint.MAX_INTEGER_DIGITS`. No
+other port has a bound or the writer, or either switch of #71.
 [`conformance/cases/README.md`](../conformance/cases/README.md), The bounds on digits and Writing,
 states what each reads and writes, and the capabilities `digit_bounds` and `decimal_writer` let a
 port without them decline their cases.
@@ -128,6 +133,21 @@ This hub reads the ten points so, as the issue proposed them:
    data and no index.
 10. The writer takes no binary float, and each port's README says to convert a float through its
     shortest text.
+
+### What stays open
+
+Nothing here is decided by the Java's merge, and each of these is the owner's:
+
+- Two points raised on ltr8-io/ltr8-number#72 since its rulings, each stated there as open: what a
+  writer with `max_integer_digits` unset does with a value of a vast positive exponent, whose text
+  has that many digits; and whether the Go's surface gains a constructor of a wider exponent than
+  an `int32` (A write, below).
+- ltr8-io/ltr8-number#74, the two constraints on the digits of a number's value.
+- The version. The owner, on #72: "the next version will include all fixes with the version number
+  to be determined when ready." No number is set for it here, and the Java sets none.
+
+#71 and #72 stay open until their fix is released, as an issue of code does. The TypeScript, the
+Rust, the Go and the Python have neither yet.
 
 What the issue leaves unstated, this hub has chosen, and the cases README lists it under The
 choices: the range of the writer's `max_integer_digits`, that of `min_fraction_digits` with
@@ -250,7 +270,10 @@ case (`conformance/cases/README.md`, The exact value of a form). Each port tests
 The writer's names are the issue's. Its options that make no writer are refused as a parser's are,
 and the name of a writer's refusal under a base named for a parser, in the Java, the Rust and the
 Go, is for the ports' review to settle, as the issue says. The writer takes an exact decimal and no
-binary float.
+binary float. The Java's column is its `main`'s, not released, and it is built by these names: its
+options that make no writer are an `IllegalArgumentException`, as a grammar's are, and its refusal
+is the `NumberConstraintException` its parser gives, under the sealed `NumberParserException`. The
+other columns are proposed, and no other port has the writer.
 
 A writer answers a value of any scale its host's decimal holds: a value far below half a unit of
 the last place kept rounds to zero, and one of a vast positive exponent is refused under
