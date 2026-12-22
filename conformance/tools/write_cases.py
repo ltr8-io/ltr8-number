@@ -167,6 +167,10 @@ class Grammar:
         mag = alt(*magnitude)
         complex_ = alt(seq(lead, mag, SIGN, mag, cls("[ij]")), seq(lead, mag, cls("[ij]")))
         rational = seq(lead, natural, lit("/"), denominator)
+        # A denominator whose run of digits is whole and holds no digit but zero, under
+        # allow_leading_zeros: what opens the rational before it, and the run of zeros.
+        self.head = re.compile(seq(lead, natural, lit("/")).full)
+        self.zero_run = re.compile("0(?:_?0)*" if sep else "0+")
         self.rules = {
             name: (re.compile(r.full), re.compile(r.pre))
             for name, r in [("number", alt(*number)), ("rational", rational),
@@ -192,9 +196,34 @@ class Grammar:
     def judge(self, rule: str, text: str):
         """``None`` where ``rule`` reads ``text`` whole, otherwise the refusal."""
         if self.matches(rule, text):
+            refused = None
+        elif (j := self.zeros_at(rule, text)) is not None:
+            refused = {"reason": "CHARACTER", "index": j}
+        else:
+            k = self.viable(rule, text)
+            refused = {"reason": "END" if k == len(text) else "CHARACTER", "index": k}
+        if refused != walk_judge(self.switches, rule, text):
+            raise SystemExit(f"{rule} {text[:40]!r}: the expression and the walk refuse it apart")
+        return refused
+
+    def zeros_at(self, rule: str, text: str) -> int | None:
+        """Where a rational's denominator starts, under allow_leading_zeros, where its run of
+        digits is whole and holds no digit but zero: the owner's ruling of 2026-12-22 refuses it
+        there. A run the grammar does not finish, a separator with no digit after it, is not
+        whole, and is refused where the grammar stops."""
+        if rule != "rational" or LEADING_ZEROS not in self.switches:
             return None
-        k = self.viable(rule, text)
-        return {"reason": "END" if k == len(text) else "CHARACTER", "index": k}
+        head = self.head.match(text)
+        if head is None:
+            return None
+        run = self.zero_run.match(text, head.end())
+        if run is None:
+            return None
+        after = text[run.end() : run.end() + 1]
+        sep = "allow_separators" in self.switches
+        if after and (after in DIGITS or (sep and after == "_")):
+            return None
+        return head.end()
 
 
 class Stop(Exception):
@@ -209,6 +238,7 @@ class Walk:
 
     def __init__(self, switches: frozenset[str], text: str):
         self.on, self.t, self.i = switches.__contains__, text, 0
+        self.zeros: int | None = None
 
     def at(self, chars: str) -> bool:
         return self.i < len(self.t) and self.t[self.i] in chars
@@ -290,12 +320,16 @@ class Walk:
 
     def denominator(self) -> None:
         if self.on(LEADING_ZEROS):
+            start = self.i
             while self.at("0"):
                 self.i += 1
                 if self.on("allow_separators") and self.at("_"):
                     self.i += 1
                     if not self.at(DIGITS):
                         raise Stop
+            if self.i > start and not self.at("123456789"):
+                # The run is whole, and holds no digit but zero.
+                self.zeros = start
         self.run_after_nonzero()
 
     def rational(self) -> None:
@@ -343,15 +377,32 @@ class Walk:
 DIGITS, HEXDIGITS = "0123456789", "0123456789abcdefABCDEF"
 
 
-def walk(switches: frozenset[str], rule: str, text: str) -> tuple[bool, int]:
-    """Whether the walk reads ``text`` whole as ``rule``, and where it stops."""
+def walked(switches: frozenset[str], rule: str, text: str) -> Walk:
     w = Walk(switches, text)
     try:
         {"number": w.number, "rational": w.rational, "complex": w.complex,
          "hex-float": w.hex_float}[rule]()  # fmt: skip
+        w.whole = w.i == len(text)
     except Stop:
-        return False, w.i
-    return w.i == len(text), w.i
+        w.whole = False
+    return w
+
+
+def walk(switches: frozenset[str], rule: str, text: str) -> tuple[bool, int]:
+    """Whether the walk reads ``text`` whole as ``rule``, and where it stops."""
+    w = walked(switches, rule, text)
+    return w.whole, w.i
+
+
+def walk_judge(switches: frozenset[str], rule: str, text: str) -> dict | None:
+    """The walk's refusal: a denominator of zeros alone at its first zero, and any other text
+    where the walk stops."""
+    w = walked(switches, rule, text)
+    if w.whole:
+        return None
+    if w.zeros is not None:
+        return {"reason": "CHARACTER", "index": w.zeros}
+    return {"reason": "END" if w.i == len(text) else "CHARACTER", "index": w.i}
 
 
 def most_of(options: dict) -> int:
@@ -2509,6 +2560,8 @@ ZERO_RATIONALS = [
     "1/0.5", "1/02.5", "1/00.", "1e5/2", "1/2e5", "1/02e1", "1/00e1", "01.5/2", "1/", "/02", "01/",
     "1/0\u0661", "1/0\u06612", "1/\u06602", "1/" + "0" * 40 + "7", "0" * 40 + "1/" + "0" * 40 + "1",
     "1/" + "0" * 40,
+    # A run the grammar does not finish is refused where it stops, before the zeros are judged.
+    "1/00_", "1/00_x", "-1/0_", "+01/0_0_", "1/0_0_0", "1/0_0_5", "1/0__",
 ]  # fmt: skip
 ZERO_COMPLEX = [
     "00i", "0i", "03+04i", "3+04i", "03+4i", "-00.5-00.25j", "0+0i", "00+00i", "+00i", "-00j",
@@ -2808,6 +2861,8 @@ def classes(family: lc.Family) -> set[tuple]:
                 after = m[3][:1]
                 kind = "end" if not after else "nonzero" if after in "123456789" else "other"
                 found.add(("denominator", setting, zeros, "_" in m[2], kind))
+            if m and m[2].startswith("0") and m[2].endswith("_") and not m[3][:1].isdigit():
+                found.add(("denominator-unfinished", setting, "allow_separators" in options))
             if m and text[:1] in "+-" and not m[3]:
                 found.add(("signed-zero-denominator", setting))
             if text[:1] == "0":
@@ -2855,6 +2910,7 @@ def needed() -> dict[str, set[tuple]]:
         for sep in (False, True)
         for kind in ("end", "nonzero", "other")
     }
+    zeros |= {("denominator-unfinished", s, sep) for s in SETTINGS for sep in (False, True)}
     zeros |= {("signed-zero-denominator", s) for s in SETTINGS} | {
         ("numerator", s) for s in SETTINGS
     }
@@ -2936,48 +2992,6 @@ def complete(families: list[lc.Family]) -> None:
             limited_here = case.get("refused", {}).get("constraint") == "max_length"
             if name == ZEROS_FAMILY and limited_here and ".length." not in case["id"]:
                 raise SystemExit(f"{case['id']}: refused for its length outside the group length")
-
-
-# The choice met within the families of the two switches: the reason and the index of a denominator
-# of zeros alone under allow_leading_zeros, which the owner has not ruled. The suite takes them from
-# the ABNF, so that 1/00 is END at 4; read the other way, such a denominator is refused where the
-# grammar of no switch refuses it, CHARACTER at its first zero.
-
-
-def zero_denominator(text: str, options: dict) -> dict | None:
-    """The refusal the other reading gives a rational under allow_leading_zeros, where it differs
-    from the ABNF's, or None."""
-    g = grammar(options)
-    if (
-        LEADING_ZEROS not in g.switches
-        or length_refusal(options, text)
-        or g.matches("rational", text)
-    ):
-        return None
-    k = g.viable("rational", text)
-    m = re.match(r"[+-]?[0-9_]*/", text)
-    if not m or k <= m.end():
-        return None
-    if set(text[m.end() : k]) <= {"0", "_"}:
-        return {"reason": "CHARACTER", "index": m.end()}
-    return None
-
-
-CHOICES = {"zero-denominator": None}
-
-
-def choices(suite: list[lc.Family]) -> dict[str, list[str]]:
-    """The ids of the cases resting on each choice the README lists, in the order of its rows: those
-    whose answer the other reading moves."""
-    found: dict[str, list[str]] = {name: [] for name in CHOICES}
-    for family in suite:
-        for case in family.cases:
-            if case["format"] != "rational" or "input" not in case:
-                continue
-            other = zero_denominator(lc.as_text(case["input"]), case.get("options", {}))
-            if other is not None and other != case["refused"]:
-                found["zero-denominator"].append(case["id"])
-    return found
 
 
 if __name__ == "__main__":

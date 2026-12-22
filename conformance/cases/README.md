@@ -460,14 +460,29 @@ The two switches of ltr8-io/ltr8-number#71 change the ABNF only as it shows.
 `decimal`, the numerator of a `rational`, and each `magnitude` of a `complex`. So `042`, `00` and
 `-007.50` are read, in decimal and never as octal: `042` is 42. The denominator of a `rational`
 takes leading zeros too, and stays above zero: `1/02` and `01/002` are 1 over 2, and with
-`allow_separators` so is `1/0_2`. A run of zeros alone is refused by the ABNF as any text it does
-not match whole: `1/0` is `END` at 3, `1/00` `END` at 4, and `1/00x` `CHARACTER` at 4 (The
-choices). A separator stands between two digits, as everywhere: `0_42` is 42 with
-`allow_separators`, and `_00` and `00_` are refused. The digits after a prefix, after a point, of
-an exponent and of a `hex-float` took leading zeros already, and the switch changes none of them. A
-prefix is `0x`, `0o` or `0b` alone at the start of a `number`, after its sign: so `00x1F` is
-refused `CHARACTER` at 2, as are `00b1` and `00o7`, and `-00x1F` at 3, with `allow_radix_prefixes`
-or without it. `00x1p0` is no `hex-float`, `CHARACTER` at 1.
+`allow_separators` so is `1/0_2`.
+
+A denominator of zeros alone is refused at its start, by the owner's ruling (`docs/surface.md`). The
+denominator's run is whole where the grammar reads it as `DIGIT *(sep DIGIT)` and the next character
+is no digit and, with `allow_separators`, no separator. A whole run that holds no digit but zero is
+refused `CHARACTER` at its first character, the index just after the `/`, whatever follows it:
+`1/0`, `1/00`, `1/00x` and `1/0e5` are each `CHARACTER` at 2, and with `allow_separators` so is
+`1/0_0`. A run the grammar does not finish is refused where the grammar stops, as any other text,
+and that is judged first: the zeros are judged only in a whole run. With `allow_separators`, `1/00_`
+is `END` at 5 and `1/0__` `CHARACTER` at 4, since a separator needs a digit after it. Without it a
+separator is no part of the run, so the run of `1/00_` is `00`, whole, and it is `CHARACTER` at 2.
+With the switch off `nonzero-digit` refuses a denominator's first zero, so a whole run of zeros has
+the same answer under either setting: `1/0`, `1/00` and `1/00x` are `CHARACTER` at 2 under every
+setting, and the five ports answered so at their 1.0.0. Only a run the grammar does not finish parts
+the two: with `allow_separators` and the switch off, `1/00_` is `CHARACTER` at 2. The cases
+`choice-leading-zeros.rational.*` pin each answer under each setting.
+
+A separator stands between two digits, as everywhere: `0_42` is 42 with `allow_separators`, and
+`_00` and `00_` are refused. The digits after a prefix, after a point, of an exponent and of a
+`hex-float` took leading zeros already, and the switch changes none of them. A prefix is `0x`, `0o`
+or `0b` alone at the start of a `number`, after its sign: so `00x1F` is refused `CHARACTER` at 2, as
+are `00b1` and `00o7`, and `-00x1F` at 3, with `allow_radix_prefixes` or without it. `00x1p0` is no
+`hex-float`, `CHARACTER` at 1.
 
 `refuse_exponent` reads no `exponent`, of `e` or `E`, in a `decimal` or a `magnitude`. A scan ends
 before the letter, and every other read refuses at it: `1e5` is `CHARACTER` at 1, and its scan
@@ -779,8 +794,8 @@ bound of 0 as one not set.
 |---|---:|---|
 | `octets` | 779 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
-| `allow_leading_zeros` | 4,572 | its grammar has no switch for leading zeros |
-| `refuse_exponent` | 4,572 | its grammar has no switch that refuses an exponent |
+| `allow_leading_zeros` | 4,616 | its grammar has no switch for leading zeros |
+| `refuse_exponent` | 4,616 | its grammar has no switch that refuses an exponent |
 
 A case whose `options` set `allow_leading_zeros` marks the capability of that name, and one whose
 `options` set `refuse_exponent` marks that one; a case that sets both marks both. A port whose
@@ -800,7 +815,7 @@ switch declares nothing, and its reader gives the switch to the grammar of every
 | [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound and past decimal128's, a decimal of 1,024 digits written out, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-decimal-exponent`](choice-decimal-exponent.json) | 97 | The exponent of an exact decimal, held to IEEE 754 decimal128's, subnormals included: each end and one past it, of either sign and of several digits; values of more digits written out than the default length, read at it; exponents past an int64; zeros of any exponent, clamped; the rule under the switches, the length and the bounds, and after the length and the form; and an integer, which keeps its limit on digits written out | IEEE 754 decimal128's exponent range; this README, Typed reads |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
-| [`choice-leading-zeros`](choice-leading-zeros.json) | 5,748 | Texts with leading zeros and without, under `allow_leading_zeros` and `refuse_exponent` each unset and set, alone and together, beside the five switches: before each kind of part, of each sign, with separators, before a prefix and a special value, beside a digit of another script; each rational's numerator and denominator, a denominator of zeros alone among them; each magnitude of a complex; a hexadecimal float; the edges of each typed read; a length and one past it, every zero counted | the library's grammar and its switch `allow_leading_zeros`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
+| [`choice-leading-zeros`](choice-leading-zeros.json) | 5,836 | Texts with leading zeros and without, under `allow_leading_zeros` and `refuse_exponent` each unset and set, alone and together, beside the five switches: before each kind of part, of each sign, with separators, before a prefix and a special value, beside a digit of another script; each rational's numerator and denominator, a denominator of zeros alone among them; each magnitude of a complex; a hexadecimal float; the edges of each typed read; a length and one past it, every zero counted | the library's grammar and its switch `allow_leading_zeros`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-hex-float32`](choice-hex-float32.json) | 86 | The same texts, and those at and beside the points a binary32 rounds at, read to the nearest binary32, rounded once | the library's grammar; IEEE 754 rounding |
 | [`choice-length-limit`](choice-length-limit.json) | 1,174 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, with characters of each leading octet of UTF-8, whose length is their code points, a lone surrogate one, and octets that are no UTF-8, each maximal subpart one; an integer whose exponent takes it past the limit, and decimals of as many digits written out, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
 | [`choice-overflow`](choice-overflow.json) | 498 | A finite text past the greatest float, to each read of a float: an infinity, or `refuse_overflow` under that option, at the point halfway to the next power of two, beside it and far past it, of each sign; the zeros and the special values, which the option does not refuse; the order of the form, the overflow and the bounds; a bound past the greatest float, at the point halfway and at that float | IEEE 754 rounding; the library's options, this README |
@@ -818,7 +833,7 @@ switch declares nothing, and its reader gives the switch to the grammar of every
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 17,146 | | |
+| Total | 17,234 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent` and
 `choice-leading-zeros`, each of which asks the default maximum length, that the default would refuse
@@ -838,18 +853,6 @@ integers; the binary64 of a decimal text is held to Python's `float`, and of a h
 `float.fromhex`, both of which round once, and a binary32 is held to its two neighbours, neither
 of which lies nearer the exact value. A disagreement stops the writer. The reason and the index
 are the writer's, by the rules above; RFC 8259 names neither.
-
-## The choices
-
-A choice the library makes that no ruling and no standard has settled, met within a family of the
-two switches, which are `choice-` families for the switches themselves. The row names every case of
-the suite whose answer rests on it: read the other way, the reason or the index would differ.
-`check.py` holds the row to the cases `write_cases.py` finds resting on it. It awaits the owner's
-ruling, and where it is ruled the other way the cases to change are those it names.
-
-| Choice | Made by | Cases |
-|---|---|---|
-| The reason and the index of a denominator of zeros alone under `allow_leading_zeros`: the ABNF's, so that `1/0` is `END` at 3, `1/00` `END` at 4 and `1/00x` `CHARACTER` at 4. The other reading refuses such a denominator where the grammar of no switch refuses it, `CHARACTER` at its first zero. The row names each case under the switch whose read stops within or just after a denominator's leading zeros, a nonzero digit not yet read | this README, Leading zeros, and a number with no exponent | `choice-leading-zeros.rational.zeros.json.8`, `choice-leading-zeros.rational.zeros.all-on.8`, `choice-leading-zeros.rational.zeros.json.9`, `choice-leading-zeros.rational.zeros.all-on.9`, `choice-leading-zeros.rational.zeros.json.10`, `choice-leading-zeros.rational.zeros.all-on.10`, `choice-leading-zeros.rational.zeros.json.11`, `choice-leading-zeros.rational.zeros.all-on.11`, `choice-leading-zeros.rational.zeros.json.26`, `choice-leading-zeros.rational.zeros.all-on.26`, `choice-leading-zeros.rational.zeros.json.27`, `choice-leading-zeros.rational.zeros.all-on.27`, `choice-leading-zeros.rational.zeros.json.28`, `choice-leading-zeros.rational.zeros.all-on.28`, `choice-leading-zeros.rational.zeros.json.29`, `choice-leading-zeros.rational.zeros.all-on.29`, `choice-leading-zeros.rational.zeros.all-on.30`, `choice-leading-zeros.rational.zeros.plus-sign.3`, `choice-leading-zeros.rational.zeros.json.31`, `choice-leading-zeros.rational.zeros.all-on.31`, `choice-leading-zeros.rational.zeros.json.32`, `choice-leading-zeros.rational.zeros.json.33`, `choice-leading-zeros.rational.zeros.all-on.33`, `choice-leading-zeros.rational.zeros.separators.2`, `choice-leading-zeros.rational.zeros.json.35`, `choice-leading-zeros.rational.zeros.all-on.35`, `choice-leading-zeros.rational.zeros.separators.4`, `choice-leading-zeros.rational.zeros.json.36`, `choice-leading-zeros.rational.zeros.all-on.36`, `choice-leading-zeros.rational.zeros.separators.5`, `choice-leading-zeros.rational.zeros.json.37`, `choice-leading-zeros.rational.zeros.json.38`, `choice-leading-zeros.rational.zeros.json.39`, `choice-leading-zeros.rational.zeros.all-on.39`, `choice-leading-zeros.rational.zeros.separators.8`, `choice-leading-zeros.rational.zeros.json.40`, `choice-leading-zeros.rational.zeros.all-on.40`, `choice-leading-zeros.rational.zeros.separators.9`, `choice-leading-zeros.rational.zeros.json.41`, `choice-leading-zeros.rational.zeros.all-on.41`, `choice-leading-zeros.rational.zeros.separators.10`, `choice-leading-zeros.rational.zeros.json.45`, `choice-leading-zeros.rational.zeros.all-on.45`, `choice-leading-zeros.rational.zeros.json.46`, `choice-leading-zeros.rational.zeros.all-on.46`, `choice-leading-zeros.rational.zeros.json.47`, `choice-leading-zeros.rational.zeros.all-on.47`, `choice-leading-zeros.rational.zeros.json.48`, `choice-leading-zeros.rational.zeros.all-on.48`, `choice-leading-zeros.rational.zeros.json.50`, `choice-leading-zeros.rational.zeros.all-on.50`, `choice-leading-zeros.rational.zeros.json.51`, `choice-leading-zeros.rational.zeros.all-on.51`, `choice-leading-zeros.rational.zeros.json.53`, `choice-leading-zeros.rational.zeros.all-on.53`, `choice-leading-zeros.rational.zeros.json.55`, `choice-leading-zeros.rational.zeros.all-on.55`, `choice-leading-zeros.rational.zeros.json.59`, `choice-leading-zeros.rational.zeros.all-on.59`, `choice-leading-zeros.rational.zeros.json.64`, `choice-leading-zeros.rational.zeros.all-on.64`, `choice-leading-zeros.rational.zeros.json.65`, `choice-leading-zeros.rational.zeros.all-on.65`, `choice-leading-zeros.rational.zeros.json.69`, `choice-leading-zeros.rational.zeros.all-on.69`, `choice-leading-zeros.rational.both.json.8`, `choice-leading-zeros.rational.both.all-on.8`, `choice-leading-zeros.rational.both.json.9`, `choice-leading-zeros.rational.both.all-on.9`, `choice-leading-zeros.rational.both.json.10`, `choice-leading-zeros.rational.both.all-on.10`, `choice-leading-zeros.rational.both.json.11`, `choice-leading-zeros.rational.both.all-on.11`, `choice-leading-zeros.rational.both.json.26`, `choice-leading-zeros.rational.both.all-on.26`, `choice-leading-zeros.rational.both.json.27`, `choice-leading-zeros.rational.both.all-on.27`, `choice-leading-zeros.rational.both.json.28`, `choice-leading-zeros.rational.both.all-on.28`, `choice-leading-zeros.rational.both.json.29`, `choice-leading-zeros.rational.both.all-on.29`, `choice-leading-zeros.rational.both.all-on.30`, `choice-leading-zeros.rational.both.plus-sign.3`, `choice-leading-zeros.rational.both.json.31`, `choice-leading-zeros.rational.both.all-on.31`, `choice-leading-zeros.rational.both.json.32`, `choice-leading-zeros.rational.both.json.33`, `choice-leading-zeros.rational.both.all-on.33`, `choice-leading-zeros.rational.both.separators.2`, `choice-leading-zeros.rational.both.json.35`, `choice-leading-zeros.rational.both.all-on.35`, `choice-leading-zeros.rational.both.separators.4`, `choice-leading-zeros.rational.both.json.36`, `choice-leading-zeros.rational.both.all-on.36`, `choice-leading-zeros.rational.both.separators.5`, `choice-leading-zeros.rational.both.json.37`, `choice-leading-zeros.rational.both.json.38`, `choice-leading-zeros.rational.both.json.39`, `choice-leading-zeros.rational.both.all-on.39`, `choice-leading-zeros.rational.both.separators.8`, `choice-leading-zeros.rational.both.json.40`, `choice-leading-zeros.rational.both.all-on.40`, `choice-leading-zeros.rational.both.separators.9`, `choice-leading-zeros.rational.both.json.41`, `choice-leading-zeros.rational.both.all-on.41`, `choice-leading-zeros.rational.both.separators.10`, `choice-leading-zeros.rational.both.json.45`, `choice-leading-zeros.rational.both.all-on.45`, `choice-leading-zeros.rational.both.json.46`, `choice-leading-zeros.rational.both.all-on.46`, `choice-leading-zeros.rational.both.json.47`, `choice-leading-zeros.rational.both.all-on.47`, `choice-leading-zeros.rational.both.json.48`, `choice-leading-zeros.rational.both.all-on.48`, `choice-leading-zeros.rational.both.json.50`, `choice-leading-zeros.rational.both.all-on.50`, `choice-leading-zeros.rational.both.json.51`, `choice-leading-zeros.rational.both.all-on.51`, `choice-leading-zeros.rational.both.json.53`, `choice-leading-zeros.rational.both.all-on.53`, `choice-leading-zeros.rational.both.json.55`, `choice-leading-zeros.rational.both.all-on.55`, `choice-leading-zeros.rational.both.json.59`, `choice-leading-zeros.rational.both.all-on.59`, `choice-leading-zeros.rational.both.json.64`, `choice-leading-zeros.rational.both.all-on.64`, `choice-leading-zeros.rational.both.json.65`, `choice-leading-zeros.rational.both.all-on.65`, `choice-leading-zeros.rational.both.json.69`, `choice-leading-zeros.rational.both.all-on.69` |
 
 ## Disputed cases
 
