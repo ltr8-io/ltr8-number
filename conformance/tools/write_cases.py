@@ -10,7 +10,10 @@ regular expressions built from its ABNF, and from Python's own exact arithmetic,
   a disagreement stops the writer.
 - A refusal's index is the end of the text's longest prefix that some text of the production
   begins with, found with the production's prefix closure; the reason is ``END`` where that is the
-  whole text and ``CHARACTER`` otherwise.
+  whole text and ``CHARACTER`` otherwise. A rational's denominator of zeros alone, a whole run, is
+  refused ``CHARACTER`` at its first character instead.
+- Before any family is made, ``ANCHORS``, texts with the answers stated for them by hand, stop the
+  writer where the grammar answers otherwise: a fault made in the expressions and the walk at once.
 - Under every setting of the seven switches, each verdict and each such prefix is held to a walk of
   the ABNF written by hand, ``Walk``, and a disagreement stops the writer.
 - The families of ltr8-io/ltr8-number#71's two switches stop the writer where a class of their
@@ -954,8 +957,8 @@ class Writer:
         case = {"id": self.next_id(family, group), "format": fmt, "options": options}
         cases.append({**case, "refused": {"options": True}})
 
-    def case(self, cases, family, group, fmt, text, options=None) -> dict:
-        options = {k: v for k, v in (options or {}).items() if v is not False}
+    def case(self, cases, family, group, fmt, text, options=None, keep_false=()) -> dict:
+        options = {k: v for k, v in (options or {}).items() if v is not False or k in keep_false}
         if not builds(options):
             raise SystemExit(f"{text[:40]!r}: a case read under options that build no parser")
         if family not in ASKS_LIMIT and limited(fmt, options, text):
@@ -1053,6 +1056,7 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     other_digits(w)
     at_a_bound(w)
     no_utf8(w)
+    anchors()
     choice_leading_zeros(w)
     choice_refuse_exponent(w)
     complete(w.families)
@@ -2561,7 +2565,7 @@ ZERO_RATIONALS = [
     "1/0\u0661", "1/0\u06612", "1/\u06602", "1/" + "0" * 40 + "7", "0" * 40 + "1/" + "0" * 40 + "1",
     "1/" + "0" * 40,
     # A run the grammar does not finish is refused where it stops, before the zeros are judged.
-    "1/00_", "1/00_x", "-1/0_", "+01/0_0_", "1/0_0_0", "1/0_0_5", "1/0__",
+    *(ZERO_ORDER := ["1/00_", "1/00_x", "-1/0_", "+01/0_0_", "1/0_0_0", "1/0_0_5", "1/0__"]),
 ]  # fmt: skip
 ZERO_COMPLEX = [
     "00i", "0i", "03+04i", "3+04i", "03+4i", "-00.5-00.25j", "0+0i", "00+00i", "+00i", "-00j",
@@ -2661,6 +2665,13 @@ def choice_leading_zeros(w: Writer) -> None:
         for text in ("00" + HALF32_TEXT, "00" + below(HALF32_TEXT)):
             add(group, "binary32", text, {**new, "refuse_overflow": True})
         add(group, "binary64", "00" + TOP64_TEXT, {**new, "max_length": UPPER})
+    issue_texts(w, cases, name)
+    # A switch given false is read as unset: alone, and with the other switch set.
+    for setting, given in FALSE_SETTINGS:
+        for fmt, text in FALSE_TEXTS:
+            for base, options in (("json", JSON), ("all-on", ALL_ON)):
+                w.case(cases, name, f"false.{setting}.{base}", fmt, text, {**options, **given},
+                       keep_false=(LEADING_ZEROS, NO_EXPONENT))  # fmt: skip
 
 
 # Exponents: in each place one stands, with e and E, each sign, with digits and without, at the end
@@ -2744,6 +2755,89 @@ def choice_refuse_exponent(w: Writer) -> None:
                     add(f"{fmt}.{setting}.{base}", fmt, text, {**options, **new})
         for fmt, text, options in NE_ORDER:
             add(f"order.{setting}", fmt, text, {**options, **new})
+    issue_texts(w, cases, name)
+
+
+# The two texts of the issue's table that no other list of the two families holds, in every format
+# that reads a text, under each setting.
+TABLE_TEXTS = ["-", "1."]
+
+
+def issue_texts(w: Writer, cases: list, name: str) -> None:
+    for setting, new in NEWS:
+        for fmt in FORMATS_READ:
+            for base, options in (("json", JSON), ("all-on", ALL_ON)):
+                for text in TABLE_TEXTS:
+                    w.case(cases, name, f"table.{setting}.{base}", fmt, text, {**options, **new})
+
+
+# A switch given false, alone and beside the other switch set.
+FALSE_SETTINGS = [
+    ("zeros-false", {LEADING_ZEROS: False}),
+    ("zeros-false-no-exponent", {LEADING_ZEROS: False, NO_EXPONENT: True}),
+    ("exponent-false", {NO_EXPONENT: False}),
+    ("exponent-false-zeros", {NO_EXPONENT: False, LEADING_ZEROS: True}),
+    ("both-false", {LEADING_ZEROS: False, NO_EXPONENT: False}),
+]
+FALSE_TEXTS = [("number", "042"), ("number", "1e5"), ("number", "-007.5E-1"), ("scan", "042"),
+               ("scan", "1e5"), ("rational", "1/02"), ("rational", "01/2"), ("complex", "1e5i"),
+               ("int64", "007"), ("decimal", "1.5e3")]  # fmt: skip
+
+
+# Anchors: texts and the answers this hub states for them, written by hand and held before any
+# family is made, so that a fault made in both of the writer's derivations at once still stops it.
+# Each ruled point of ltr8-io/ltr8-number#71 has a text whose answer would move were it read
+# otherwise. None is accepted, and (reason, index) a refusal; a scan's answer is ("end", k).
+SEP, RADIX = {"allow_separators": True}, {"allow_radix_prefixes": True}
+ANCHORS = [
+    ("number", "1e5", NE, ("CHARACTER", 1)), ("number", "1E5", NE, ("CHARACTER", 1)),
+    ("number", "1.5e3", NE, ("CHARACTER", 3)), ("number", "1.5E-3", NE, ("CHARACTER", 3)),
+    ("number", "1e5", JSON, None), ("number", "1E5", JSON, None), ("number", "1.5E-3", JSON, None),
+    ("scan", "1E5", NE, ("end", 1)), ("scan", "1.5e3", NE, ("end", 3)),
+    ("complex", "1e5i", NE, ("CHARACTER", 1)), ("complex", "1E5i", NE, ("CHARACTER", 1)),
+    ("complex", "3+4E2i", NE, ("CHARACTER", 3)), ("complex", "3e2+4i", NE, ("CHARACTER", 1)),
+    ("complex", "1.5E2i", NE, ("CHARACTER", 3)), ("complex", "3+4E2i", JSON, None),
+    ("hex-float", "0x1p3", NE, None), ("hex-float", "0x1P-3", NE, None),
+    ("hex-float", "0x1E3p0", NE, None), ("hex-float32", "0x1p3", NE, None),
+    ("rational", "1/00", LZ, ("CHARACTER", 2)), ("rational", "1/0", LZ, ("CHARACTER", 2)),
+    ("rational", "1/00x", LZ, ("CHARACTER", 2)), ("rational", "1/02", LZ, None),
+    ("rational", "01/002", LZ, None), ("rational", "1/0", JSON, ("CHARACTER", 2)),
+    ("rational", "1/02", JSON, ("CHARACTER", 2)), ("rational", "1/00_", {**LZ, **SEP}, ("END", 5)),
+    ("rational", "1/0__", {**LZ, **SEP}, ("CHARACTER", 4)), ("rational", "1/0_0", {**LZ, **SEP},
+    ("CHARACTER", 2)), ("rational", "1/0_2", {**LZ, **SEP}, None),
+    ("rational", "1/00_", LZ, ("CHARACTER", 2)),
+    ("number", "00x1F", {**LZ, **RADIX}, ("CHARACTER", 2)),
+    ("number", "00b1", {**LZ, **RADIX}, ("CHARACTER", 2)),
+    ("number", "00o7", {**LZ, **RADIX}, ("CHARACTER", 2)),
+    ("number", "-00x1F", {**LZ, **RADIX}, ("CHARACTER", 3)),
+    ("hex-float", "00x1p0", LZ, ("CHARACTER", 1)),
+    ("number", "042", LZ, None), ("number", "00", LZ, None), ("number", "-007.50", LZ, None),
+    ("number", "042", JSON, ("CHARACTER", 1)), ("number", "00", JSON, ("CHARACTER", 1)),
+    ("number", "-007.50", JSON, ("CHARACTER", 2)), ("number", "0_42", {**LZ, **SEP}, None),
+    ("number", "00_", {**LZ, **SEP}, ("END", 3)), ("number", "_00", {**LZ, **SEP}, ("CHARACTER", 0)),
+]  # fmt: skip
+# The values the issue gives, and the texts of the issue's table, held by issue_table() as well.
+ANCHOR_VALUES = [("042", "42"), ("00", "0"), ("0_42", "42")]
+
+
+def anchors() -> None:
+    """Stops the writer unless each anchor, and each cell of the issue's table, is what the hub
+    states; run before any family is made."""
+    for fmt, text, options, stated in ANCHORS:
+        g = grammar(options)
+        if fmt == "scan":
+            k = g.viable("number", text)
+            got = ("end", k) if g.matches("number", text[:k]) else ("refused", k)
+        else:
+            refused = g.judge("hex-float" if fmt in HEX_FLOATS else fmt, text)
+            got = refused and (refused["reason"], refused["index"])
+        if got != stated:
+            raise SystemExit(f"the anchor {fmt} {text!r} under {options}: {got}, not {stated}")
+    for text, value in ANCHOR_VALUES:
+        form = number_form(grammar({**LZ, **SEP}), text)
+        if form.get("value") != value:
+            raise SystemExit(f"the anchor {text!r}: {form}, not the value {value}")
+    issue_table()
 
 
 # The issue's table, cell by cell: the text, then the scan and the parse with neither switch, with
@@ -2863,6 +2957,8 @@ def classes(family: lc.Family) -> set[tuple]:
                 found.add(("denominator", setting, zeros, "_" in m[2], kind))
             if m and m[2].startswith("0") and m[2].endswith("_") and not m[3][:1].isdigit():
                 found.add(("denominator-unfinished", setting, "allow_separators" in options))
+            if m and m[2].startswith("0") and "_" in text.partition("/")[2]:
+                found.add(("order", setting, text, "allow_separators" in options))
             if m and text[:1] in "+-" and not m[3]:
                 found.add(("signed-zero-denominator", setting))
             if text[:1] == "0":
@@ -2878,6 +2974,11 @@ def classes(family: lc.Family) -> set[tuple]:
             found.add(("typed", fmt, setting, leading, verdict))
         if any(c.isdigit() and not c.isascii() for c in text) and "0" in text:
             found.add(("other-script", fmt, setting))
+        if ".table." in case["id"]:
+            found.add(("table", fmt, setting, text, bool(options.get("allow_plus_sign"))))
+        given = tuple(s for s in (LEADING_ZEROS, NO_EXPONENT) if options.get(s) is False)
+        if given:
+            found.add(("false", fmt, given, tuple(s for s in SWITCHES_71 if options.get(s))))
         lengths = [k for k in LENGTHS if k in options]
         if lengths:
             found.add(("length", fmt, setting, lengths[0], verdict))
@@ -2886,6 +2987,7 @@ def classes(family: lc.Family) -> set[tuple]:
 
 # The classes each family must hold: what is cheap to name, the rest by the formats and settings.
 SETTINGS = [s for s, _ in NEWS]
+SWITCHES_71 = (LEADING_ZEROS, NO_EXPONENT)
 FORMATS_READ = ("number", "scan", "rational", "complex", *HEX_FLOATS, "binary32", *TARGETS)
 
 
@@ -2911,6 +3013,26 @@ def needed() -> dict[str, set[tuple]]:
         for kind in ("end", "nonzero", "other")
     }
     zeros |= {("denominator-unfinished", s, sep) for s in SETTINGS for sep in (False, True)}
+    # Named here a second time, apart from the lists that make the cases, so that a text dropped
+    # from those lists stops the writer: the order of an unfinished run and of the zeros, and a
+    # switch given false.
+    zeros |= {
+        ("order", s, text, sep)
+        for s in SETTINGS
+        for text in ("1/00_", "1/00_x", "-1/0_", "+01/0_0_", "1/0_0_0", "1/0_0_5", "1/0__")
+        for sep in (False, True)
+    }
+    zeros |= {
+        ("false", f, given, also)
+        for f in ("number", "scan", "rational", "complex", "int64", "decimal")
+        for given, also in [
+            ((LEADING_ZEROS,), ()),
+            ((LEADING_ZEROS,), (NO_EXPONENT,)),
+            ((NO_EXPONENT,), ()),
+            ((NO_EXPONENT,), (LEADING_ZEROS,)),
+            ((LEADING_ZEROS, NO_EXPONENT), ()),
+        ]
+    }
     zeros |= {("signed-zero-denominator", s) for s in SETTINGS} | {
         ("numerator", s) for s in SETTINGS
     }
@@ -2970,7 +3092,14 @@ def needed() -> dict[str, set[tuple]]:
         for f in (*TARGETS, "binary32")
         for s in ("no-exponent", "both")
     }
-    return {ZEROS_FAMILY: zeros, NO_EXPONENT_FAMILY: exponent}  # fmt: skip
+    table = {
+        ("table", f, s, text, plus)
+        for f in FORMATS_READ
+        for s in SETTINGS
+        for text in ("-", "1.")
+        for plus in (False, True)
+    }
+    return {ZEROS_FAMILY: zeros | table, NO_EXPONENT_FAMILY: exponent | table}  # fmt: skip
 
 
 def complete(families: list[lc.Family]) -> None:

@@ -130,13 +130,13 @@ def typed(
 
 
 def marks(case: dict) -> list[str]:
-    """The hub's own capabilities: a case whose options set allow_leading_zeros, or
-    refuse_exponent, of ltr8-io/ltr8-number#71."""
+    """The hub's own capabilities: a case whose options give allow_leading_zeros, or
+    refuse_exponent, of ltr8-io/ltr8-number#71, true or false."""
     options = case.get("options")
     if not isinstance(options, dict):
         return []
     switches = (write_cases.LEADING_ZEROS, write_cases.NO_EXPONENT)
-    return [s for s in switches if options.get(s) is True]
+    return [s for s in switches if isinstance(options.get(s), bool)]
 
 
 SPEC = lc.Spec(
