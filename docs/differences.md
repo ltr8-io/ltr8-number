@@ -31,8 +31,9 @@ Five are listed, and three change an answer.
   `MaxIntegerDigits`, for the same reason, and so makes the grammar or the writer as if it were
   unset. The other ports refuse to make one, since each bound is 1 to 1,024. The writer's
   `MaxFractionDigits` of 0 is a setting, rounding to an integer, so it is a `*int` and the Go reads
-  it as every port does. These are ltr8-io/ltr8-number#72's, and no port's `main` holds them. The
-  rule is in the same section, over thirty-four cases.
+  it as every port does. These are ltr8-io/ltr8-number#72's, and the Go has none of them yet. The
+  Java has them on its `main`, not released, and refuses a bound of 0. The rule is in the same
+  section, over thirty-four cases.
 
 ## Ones that change no answer
 
@@ -89,14 +90,14 @@ marks: [`conformance/cases/README.md`](../conformance/cases/README.md) lists the
 | Python | `octets`: every read takes a `str`, and none takes `bytes` |
 
 The capabilities `allow_leading_zeros` and `refuse_exponent` mark the cases of the two switches of
-ltr8-io/ltr8-number#71. The commit of the suite that each port pins holds none of them, so no port
-declares either. A port whose grammar lacks a switch declares that capability when it reads a
-commit that holds its cases.
+ltr8-io/ltr8-number#71. The capabilities `digit_bounds` and `decimal_writer` mark the cases of the
+bounds on digits and of the writer of ltr8-io/ltr8-number#72. The capability `exponent_past_int32`
+marks the cases of `decimal-text` whose value's exponent is 2,147,483,648.
 
-The capabilities `digit_bounds` and `decimal_writer` mark the cases of the bounds on digits and of
-the writer of ltr8-io/ltr8-number#72, in the same way. No port declares either, for the same
-reason, and a port without the bounds or without the writer declares that capability when it reads
-a commit that holds their cases.
-
-The capability `exponent_past_int32` marks the cases of `decimal-text` whose value's exponent is
-2,147,483,648. The Go lacks it, as above, and declares it when it reads a commit that holds them.
+The Java has the switches, the bounds and the writer on its `main`, not released. It pins this
+hub's `205f6a3`, which holds the cases of all five, declares none of them, and asks every case
+they mark: a `BigDecimal` builds the exponent 2,147,483,648, with a scale of -2^31. The commit of
+the suite that each other port pins holds none of these cases, so none declares any of them. A
+port whose grammar lacks a switch, or without the bounds or the writer, declares that capability
+when it reads a commit that holds their cases. The Go lacks `exponent_past_int32`, as above, and
+declares it then too.
