@@ -40,7 +40,7 @@ each reads, and the suite's capabilities of the same names let a port without on
 The two are in no port's released surface. Their names are those each port gives them: the Java's
 is being written from ltr8-io/ltr8-number#71, and the other ports' follow.
 
-### What is ruled of the two switches, and what awaits a ruling
+### What is ruled of the two switches
 
 The owner, 2026-12-22: "ltr8-number should have an option for accepting leading zeros. and
 datetime should have a epoch seconds reader. So its also a question of providing lenient options to
@@ -66,9 +66,18 @@ The issue's comment of that day reads the answer so, and this hub holds that rea
 5. No bound on the digits of a part here. RFC 9651's Decimal, its bounds among it, is
    ltr8-io/ltr8-number#72.
 
-Awaiting a ruling: the reason and the index of a denominator of zeros alone under
-`allow_leading_zeros`, such as `1/00`. The suite takes them from the ABNF, `END` at 4, and names
-every case that rests on it in the cases README, The choices.
+The owner ruled the reason and the index of a denominator of zeros alone under
+`allow_leading_zeros` on 2026-12-22, saying of that detail, in their words:
+
+> "An all-zero denominator under the switch".. do parsers reject at start or end for things that
+> are rejected. I think the preference should be at the start where the exact position is not
+> specific.
+
+So a denominator whose run of digits is whole and holds no digit but zero is refused `CHARACTER`
+at its first character: `1/0`, `1/00` and `1/00x` are each `CHARACTER` at 2, as they are with the
+switch off. A run the grammar does not finish is refused where the grammar stops, and that is
+judged first: with `allow_separators`, `1/00_` is `END` at 5. The cases README states the rule,
+under Leading zeros, and a number with no exponent.
 
 ## The formats of a text
 
