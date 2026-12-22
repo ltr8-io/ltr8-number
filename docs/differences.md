@@ -62,9 +62,18 @@ Five are listed, and three change an answer.
   the Python's `Decimal(repr(x))` do. An exact conversion of the binary value, as the Java's
   `new BigDecimal(double)`, the Python's `Decimal(x)` and the TypeScript's `decimalFromNumber`
   make, rounds another number: `0.0025` is `0.003` by it. No case gives a float. Every figure of a
-  case is 1,024 at most, and every exponent of a value within decimal128's, so each host's type
-  holds every value and option the suite gives. The Python rounds under a context of its own, since
-  its default of 28 digits cannot round every value the suite gives.
+  case is 1,024 at most. A value's exponent runs from -2,147,483,647 to 2,147,483,648, and each
+  host's public type builds every one of them but the Go's (below). The Python rounds under a
+  context of its own, since its default of 28 digits cannot round every value the suite gives.
+- **The Go's public decimal takes an exponent of an `int32`.** Its `NewDecimal` and
+  `NewDecimalFromBigInt` take the exponent as an `int32`, -2,147,483,648 to 2,147,483,647, and its
+  `Exponent` answers one, though the decimal holds an `int64` within. So the Go cannot build a
+  value of an exponent of 2,147,483,648, which fourteen cases of `decimal-text` give. Those cases
+  mark the capability `exponent_past_int32`. The Java's `new BigDecimal(BigInteger, int)` builds
+  it, with a scale of -2^31, and the TypeScript's `Decimal`, the Rust's `BigDecimal::new` and the
+  Python's `Decimal` of a tuple take wider exponents still. This is the Go as it stands, and no
+  ruling: whether its surface gains a constructor of a wider exponent is open, on
+  ltr8-io/ltr8-number#72.
 
 ## Capability declarations
 
@@ -88,3 +97,6 @@ The capabilities `digit_bounds` and `decimal_writer` mark the cases of the bound
 the writer of ltr8-io/ltr8-number#72, in the same way. No port declares either, for the same
 reason, and a port without the bounds or without the writer declares that capability when it reads
 a commit that holds their cases.
+
+The capability `exponent_past_int32` marks the cases of `decimal-text` whose value's exponent is
+2,147,483,648. The Go lacks it, as above, and declares it when it reads a commit that holds them.
