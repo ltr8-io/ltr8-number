@@ -33,6 +33,7 @@ written to ``../disputed/`` with the port's answer and the clause.
 
 from __future__ import annotations
 
+import decimal
 import itertools
 import math
 import random
@@ -63,6 +64,16 @@ SWITCHES = (
 # natural to any run of digits, and one takes the decimal exponent out of the grammar.
 LEADING_ZEROS, NO_EXPONENT = "allow_leading_zeros", "refuse_exponent"
 GRAMMAR_SWITCHES = (*SWITCHES, LEADING_ZEROS, NO_EXPONENT)
+# The three bounds of ltr8-io/ltr8-number#72 on a number's digits as written, each unset unless
+# given, 1 to 1,024: the digits of an integer, those before the point of a decimal (unset, the
+# first), and those after the point. They hold number and scan, and so every typed read of a
+# number, and no other production.
+INTEGER_DIGITS, DECIMAL_DIGITS, FRACTION_DIGITS = (
+    "max_integer_digits",
+    "max_decimal_integer_digits",
+    "max_fraction_digits",
+)
+DIGIT_BOUNDS = (INTEGER_DIGITS, DECIMAL_DIGITS, FRACTION_DIGITS)
 BOUNDS = ("min", "exclusive_min", "max", "exclusive_max", "multiple_of")
 LENGTHS = ("min_length", "max_length")
 MAX_LENGTH = 128  # the default of max_length
@@ -119,21 +130,37 @@ def opt(x: R) -> R:
     return R("(?:" + x.full + ")?", x.pre)
 
 
+def upto(x: R, m: int) -> R:
+    """``x`` repeated from none to ``m`` times."""
+    if m == 0:
+        return R("(?:)", "(?:)")
+    return R(f"(?:{x.full}){{0,{m}}}", f"(?:{x.full}){{0,{m - 1}}}{x.pre}")
+
+
 DIGIT, HEXDIG, ODIGIT, BDIGIT = cls("[0-9]"), cls("[0-9A-Fa-f]"), cls("[0-7]"), cls("[01]")
 SIGN = cls("[+-]")
 
 
-class Grammar:
-    """The README's ABNF under one setting of the seven switches, each production compiled whole
-    and as its prefix closure."""
+Bounds = tuple[int | None, int | None, int | None]
+UNBOUNDED: Bounds = (None, None, None)
 
-    def __init__(self, switches: frozenset[str]):
-        self.switches = switches
+
+class Grammar:
+    """The README's ABNF under one setting of the seven switches and of the three bounds on a
+    number's digits, the integer's, the decimal's before its point and the fraction's, each
+    production compiled whole and as its prefix closure."""
+
+    def __init__(self, switches: frozenset[str], bounds: Bounds = UNBOUNDED):
+        self.switches, self.bounds = switches, bounds
         on = switches.__contains__
         sep = opt(lit("_")) if on("allow_separators") else None
 
         def run(d: R) -> R:
             return seq(d, star(seq(sep, d) if sep else d))
+
+        def bounded(d: R, n: int | None) -> R:
+            """A run of ``d`` of at most ``n`` digits, separators not counted."""
+            return run(d) if n is None else seq(d, upto(seq(sep, d) if sep else d, n - 1))
 
         def then(*xs: R) -> R:
             """The parts, where an exponent that refuse_exponent takes out is left out."""
@@ -148,18 +175,30 @@ class Grammar:
         lead = SIGN if on("allow_plus_sign") else lit("-")
         lead = opt(lead)
         exponent = None if on(NO_EXPONENT) else opt(seq(cls("[eE]"), opt(SIGN), digits))
-        decimal = [then(natural, lit("."), digits, exponent)]
+
+        def natural_of(n: int | None) -> R:
+            """``natural`` of at most ``n`` digits, as a number's integer or decimal holds it."""
+            if n is None:
+                return natural
+            if on(LEADING_ZEROS):
+                return bounded(DIGIT, n)
+            return alt(lit("0"), seq(cls("[1-9]"), upto(seq(sep, DIGIT) if sep else DIGIT, n - 1)))
+
+        whole, before, after = bounds
+        integral, part = natural_of(whole), natural_of(before)
+        fraction = bounded(DIGIT, after)
+        decimal = [then(part, lit("."), fraction, exponent)]
         if on("allow_leading_point"):
-            decimal.append(then(lit("."), digits, exponent))
+            decimal.append(then(lit("."), fraction, exponent))
         if exponent is not None:
-            decimal.append(seq(natural, seq(cls("[eE]"), opt(SIGN), digits)))
+            decimal.append(seq(part, seq(cls("[eE]"), opt(SIGN), digits)))
         number = []
         if on("allow_special_values"):
             number.append(alt(seq(lead, alt(lit(".inf"), lit(".infinity"))), lit(".nan")))
         if on("allow_radix_prefixes"):
             number.append(seq(lead, alt(seq(lit("0x"), run(HEXDIG)), seq(lit("0o"), run(ODIGIT)),
                                         seq(lit("0b"), run(BDIGIT)))))  # fmt: skip
-        number += [seq(lead, alt(*decimal)), seq(lead, natural)]
+        number += [seq(lead, alt(*decimal)), seq(lead, integral)]
         hexd = run(HEXDIG)
         hexp = seq(cls("[pP]"), opt(SIGN), digits)
         hexfloat = alt(seq(lead, lit("0x"), hexd, opt(seq(lit("."), hexd)), hexp),
@@ -182,7 +221,7 @@ class Grammar:
 
     def matches(self, rule: str, text: str) -> bool:
         whole = self.rules[rule][0].fullmatch(text) is not None
-        if whole != walk(self.switches, rule, text)[0]:
+        if whole != walk(self.switches, rule, text, self.bounds)[0]:
             raise SystemExit(f"{rule} {text[:40]!r}: the expression and the walk judge it apart")
         return whole
 
@@ -192,7 +231,7 @@ class Grammar:
         k = 0
         while k < len(text) and pre.fullmatch(text, 0, k + 1):
             k += 1
-        if k != walk(self.switches, rule, text)[1]:
+        if k != walk(self.switches, rule, text, self.bounds)[1]:
             raise SystemExit(f"{rule} {text[:40]!r}: the expression and the walk stop apart")
         return k
 
@@ -205,7 +244,7 @@ class Grammar:
         else:
             k = self.viable(rule, text)
             refused = {"reason": "END" if k == len(text) else "CHARACTER", "index": k}
-        if refused != walk_judge(self.switches, rule, text):
+        if refused != walk_judge(self.switches, rule, text, self.bounds):
             raise SystemExit(f"{rule} {text[:40]!r}: the expression and the walk refuse it apart")
         return refused
 
@@ -239,9 +278,13 @@ class Walk:
     first it cannot. The grammar is decided by one character at each step, so the walk's stop is
     the end of the longest prefix that some text of the production begins with."""
 
-    def __init__(self, switches: frozenset[str], text: str):
+    def __init__(self, switches: frozenset[str], text: str, bounds: Bounds = UNBOUNDED):
         self.on, self.t, self.i = switches.__contains__, text, 0
         self.zeros: int | None = None
+        self.whole_digits, self.before_point, self.after_point = bounds
+        # Where a bound is what stopped the walk: a digit, a separator, a point or an exponent's
+        # letter that the walk would take with no bound set.
+        self.at_bound = False
 
     def at(self, chars: str) -> bool:
         return self.i < len(self.t) and self.t[self.i] in chars
@@ -251,34 +294,41 @@ class Walk:
             raise Stop
         self.i += 1
 
-    def run(self, chars: str) -> None:
-        """A digit, then digits, each pair with a separator between them where that is allowed."""
+    def run(self, chars: str, most: int | None = None) -> int:
+        """A digit, then digits, each pair with a separator between them where that is allowed,
+        and at most ``most`` digits: the count of digits taken."""
         self.take(chars)
+        count = 1
         while True:
+            if most is not None and count == most:
+                if self.at(chars) or (self.on("allow_separators") and self.at("_")):
+                    self.at_bound = True
+                return count
             if self.on("allow_separators") and self.at("_"):
                 self.i += 1
                 self.take(chars)
             elif self.at(chars):
                 self.i += 1
             else:
-                return
+                return count
+            count += 1
 
     def lead(self) -> None:
         if self.at("-+" if self.on("allow_plus_sign") else "-"):
             self.i += 1
 
-    def natural(self) -> None:
+    def natural(self, most: int | None = None) -> int:
         if self.on(LEADING_ZEROS):
-            self.run(DIGITS)
-        elif self.at("0"):
+            return self.run(DIGITS, most)
+        if self.at("0"):
             self.i += 1
-        else:
-            self.run_after_nonzero()
+            return 1
+        return self.run_after_nonzero(most)
 
-    def run_after_nonzero(self) -> None:
+    def run_after_nonzero(self, most: int | None = None) -> int:
         self.take("123456789")
         self.i -= 1
-        self.run(DIGITS)
+        return self.run(DIGITS, most)
 
     def exponent(self) -> None:
         if not self.on(NO_EXPONENT) and self.at("eE"):
@@ -298,7 +348,7 @@ class Walk:
         if self.at(".") and (self.on("allow_leading_point") or self.on("allow_special_values")):
             self.i += 1
             if self.on("allow_leading_point") and self.at(DIGITS):
-                self.run(DIGITS)
+                self.run(DIGITS, self.after_point)
                 self.exponent()
             elif self.on("allow_special_values") and self.at("i"):
                 self.word("inf")
@@ -315,10 +365,17 @@ class Walk:
                 self.i += 2
                 self.run({"x": HEXDIGITS, "o": "01234567", "b": "01"}[prefix])
                 return
-        self.natural()
+        count = self.natural(self.whole_digits)
+        # A decimal's digits before its point are held to their own bound, which is the integer's
+        # where it is not set: a point or an exponent's letter after more is refused at it.
+        before = self.whole_digits if self.before_point is None else self.before_point
+        decimal = self.at(".") or (not self.on(NO_EXPONENT) and self.at("eE"))
+        if decimal and before is not None and count > before:
+            self.at_bound = True
+            raise Stop
         if self.at("."):
             self.i += 1
-            self.run(DIGITS)
+            self.run(DIGITS, self.after_point)
         self.exponent()
 
     def denominator(self) -> None:
@@ -380,27 +437,31 @@ class Walk:
 DIGITS, HEXDIGITS = "0123456789", "0123456789abcdefABCDEF"
 
 
-def walked(switches: frozenset[str], rule: str, text: str) -> Walk:
-    w = Walk(switches, text)
+def walked(switches: frozenset[str], rule: str, text: str, bounds: Bounds = UNBOUNDED) -> Walk:
+    w = Walk(switches, text, bounds)
     try:
         {"number": w.number, "rational": w.rational, "complex": w.complex,
          "hex-float": w.hex_float}[rule]()  # fmt: skip
-        w.whole = w.i == len(text)
+        w.whole, w.stopped = w.i == len(text), False
     except Stop:
-        w.whole = False
+        w.whole, w.stopped = False, True
     return w
 
 
-def walk(switches: frozenset[str], rule: str, text: str) -> tuple[bool, int]:
+def walk(
+    switches: frozenset[str], rule: str, text: str, bounds: Bounds = UNBOUNDED
+) -> tuple[bool, int]:
     """Whether the walk reads ``text`` whole as ``rule``, and where it stops."""
-    w = walked(switches, rule, text)
+    w = walked(switches, rule, text, bounds)
     return w.whole, w.i
 
 
-def walk_judge(switches: frozenset[str], rule: str, text: str) -> dict | None:
+def walk_judge(
+    switches: frozenset[str], rule: str, text: str, bounds: Bounds = UNBOUNDED
+) -> dict | None:
     """The walk's refusal: a denominator of zeros alone at its first zero, and any other text
     where the walk stops."""
-    w = walked(switches, rule, text)
+    w = walked(switches, rule, text, bounds)
     if w.whole:
         return None
     if w.zeros is not None:
@@ -432,14 +493,52 @@ def length_of(options: dict, code_points: int) -> dict | None:
     return TOO_LONG if code_points > most_of(options) else None
 
 
-GRAMMARS: dict[frozenset, Grammar] = {}
+GRAMMARS: dict[tuple, Grammar] = {}
+
+
+def bounds_of(options: dict | None) -> Bounds:
+    """The three bounds on a number's digits, a decimal's before its point the integer's where it
+    is not given."""
+    o = options or {}
+    whole = o.get(INTEGER_DIGITS)
+    return whole, o.get(DECIMAL_DIGITS, whole), o.get(FRACTION_DIGITS)
 
 
 def grammar(options: dict | None) -> Grammar:
-    key = frozenset(k for k in GRAMMAR_SWITCHES if (options or {}).get(k))
+    key = (frozenset(k for k in GRAMMAR_SWITCHES if (options or {}).get(k)), bounds_of(options))
     if key not in GRAMMARS:
-        GRAMMARS[key] = Grammar(key)
+        GRAMMARS[key] = Grammar(*key)
     return GRAMMARS[key]
+
+
+def unbounded(g: Grammar) -> Grammar:
+    """The grammar of the same switches with no bound on a number's digits."""
+    return grammar(dict.fromkeys(g.switches, True))
+
+
+def scan_of(g: Grammar, text: str) -> dict:
+    """A scan's answer, ``{"accepted": {"end": E}}`` or ``{"refused": ...}``: the longest prefix
+    that some number begins with, accepted where it is a number, unless a bound is what ends it.
+    Then the text is refused at the character the bound does not take, which the grammar of no
+    bound would take: a scan never ends between two digits a bound parts, nor before a point or
+    an exponent's letter that a decimal's bound refuses. The walk's flag says the same, a second
+    way, and a disagreement stops the writer."""
+    k = g.viable("number", text)
+    parted = k < len(text) and unbounded(g).viable("number", text[: k + 1]) == k + 1
+    if g.matches("number", text[:k]) and not parted:
+        answer = {"accepted": {"end": k}}
+    else:
+        answer = {"refused": {"reason": "END" if k == len(text) else "CHARACTER", "index": k}}
+    w = walked(g.switches, "number", text, g.bounds)
+    if w.at_bound:
+        theirs = {"refused": {"reason": "CHARACTER", "index": w.i}}
+    elif not w.stopped:
+        theirs = {"accepted": {"end": w.i}}
+    else:
+        theirs = {"refused": {"reason": "END" if w.i == len(text) else "CHARACTER", "index": w.i}}
+    if answer != theirs:
+        raise SystemExit(f"scan {text[:40]!r}: the expression and the walk scan it apart")
+    return answer
 
 
 JSON = {}
@@ -795,6 +894,10 @@ def builds(options: dict) -> bool:
         return False
     if not all(sized(options[b]) for b in BOUNDS if b in options):
         return False
+    if not all(1 <= options[b] <= UPPER for b in DIGIT_BOUNDS if b in options):
+        return False
+    if options.get(DECIMAL_DIGITS, 0) > options.get(INTEGER_DIGITS, UPPER):
+        return False
     if "min" in options and "exclusive_min" in options:
         return False
     if "max" in options and "exclusive_max" in options:
@@ -914,7 +1017,8 @@ EXPONENT_FAMILY = "choice-decimal-exponent"
 # The families of ltr8-io/ltr8-number#71's two switches. The first asks the default maximum length
 # too, its leading zeros counted.
 ZEROS_FAMILY, NO_EXPONENT_FAMILY = "choice-leading-zeros", "choice-refuse-exponent"
-ASKS_LIMIT = (LIMIT_FAMILY, EXPONENT_FAMILY, ZEROS_FAMILY)
+# The family of ltr8-io/ltr8-number#72's bounds asks the default too, a bound beside it.
+ASKS_LIMIT = (LIMIT_FAMILY, EXPONENT_FAMILY, ZEROS_FAMILY, "choice-digit-bounds")
 
 # The ids that are retired, by group: no case takes one.
 RETIRED = {
@@ -975,12 +1079,7 @@ class Writer:
         elif fmt != "scan" and length_refusal(options, text):
             case["refused"] = length_refusal(options, text)
         elif fmt == "scan":
-            refused = g.judge("number", text)
-            k = g.viable("number", text)
-            if g.matches("number", text[:k]):
-                case["accepted"] = {"end": k}
-            else:
-                case["refused"] = {"reason": "END" if k == len(text) else "CHARACTER", "index": k}
+            case.update(scan_of(g, text))
         else:
             refused = g.judge(fmt, text)
             if refused:
@@ -1023,9 +1122,9 @@ class Writer:
         refused = g.judge(rule, text)
         if refused is None:
             raise SystemExit(f"{octets!r}: the grammar reads it")
-        end = g.viable("number", text)
-        if fmt == "scan" and g.matches("number", text[:end]):
-            case["accepted"] = {"end": end}
+        scanned = scan_of(g, text)
+        if fmt == "scan" and "accepted" in scanned:
+            case["accepted"] = scanned["accepted"]
         else:
             case["refused"] = length or refused
         self.add(cases, family, case)
@@ -1057,9 +1156,14 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     at_a_bound(w)
     no_utf8(w)
     anchors()
+    anchors_72()
     choice_leading_zeros(w)
     choice_refuse_exponent(w)
     complete(w.families)
+    choice_digit_bounds(w)
+    rfc_9651(w)
+    choice_decimal_text(w)
+    complete_72(w.families)
     disputed = [lc.Family(name, f"The cases of {name} on which a port and the suite differ.", cases)
                 for name, cases in w.disputed.items()]  # fmt: skip
     return w.families, disputed
@@ -3121,6 +3225,1009 @@ def complete(families: list[lc.Family]) -> None:
             limited_here = case.get("refused", {}).get("constraint") == "max_length"
             if name == ZEROS_FAMILY and limited_here and ".length." not in case["id"]:
                 raise SystemExit(f"{case['id']}: refused for its length outside the group length")
+
+
+# The three bounds of ltr8-io/ltr8-number#72 on a number's digits as written, the RFC 9651 grammar
+# and writer, and the writer of an exact decimal to a number of places, decimal-text.
+
+BOUNDS_FAMILY, RFC_9651_FAMILY, WRITER_FAMILY = (
+    "choice-digit-bounds",
+    "rfc-9651",
+    "choice-decimal-text",
+)
+WRITER = "decimal-text"
+# The writer's options. Two share their names with the grammar's bounds, and hold the written text.
+MOST_PLACES, LEAST_PLACES, ROUNDING, MOST_WHOLE = (
+    "max_fraction_digits",
+    "min_fraction_digits",
+    "rounding",
+    "max_integer_digits",
+)
+ROUNDINGS = ("half_even", "half_away_from_zero")
+RFC_GRAMMAR = {**LZ, **NE, INTEGER_DIGITS: 15, DECIMAL_DIGITS: 12, FRACTION_DIGITS: 3}
+RFC_WRITER = {MOST_PLACES: 3, LEAST_PLACES: 1, ROUNDING: "half_even", MOST_WHOLE: 12}
+# The formats that read a text under a grammar, each of which takes the bounds as options.
+GRAMMAR_FORMATS = ("number", "scan", "rational", "complex", *HEX_FLOATS, "binary32", *TARGETS)
+
+
+# The writer, two ways.
+
+
+def writes(options: dict) -> bool:
+    """Whether a writer is made with the options."""
+    most = options.get(MOST_PLACES)
+    if most is not None and not 0 <= most <= UPPER:
+        return False
+    if not 0 <= options.get(LEAST_PLACES, 0) <= (UPPER if most is None else most):
+        return False
+    if options.get(ROUNDING, "half_even") not in ROUNDINGS:
+        return False
+    whole = options.get(MOST_WHOLE)
+    return whole is None or 1 <= whole <= UPPER
+
+
+def rounded(unscaled: int, exponent: int, options: dict) -> tuple[int, int]:
+    """The value rounded to ``max_fraction_digits`` places, as an integer and its places, in
+    integers alone."""
+    n, places = (unscaled * 10**exponent, 0) if exponent >= 0 else (unscaled, -exponent)
+    most = options.get(MOST_PLACES)
+    if most is None or places <= most:
+        return n, places
+    unit = 10 ** (places - most)
+    q, r = divmod(abs(n), unit)
+    away = options.get(ROUNDING, "half_even") == "half_away_from_zero"
+    if 2 * r > unit or (2 * r == unit and (away or q % 2 == 1)):
+        q += 1
+    return (-q if n < 0 else q), most
+
+
+def write_text(unscaled: int, exponent: int, options: dict) -> str | None:
+    """The text the writer writes, or None where ``max_integer_digits`` refuses the value."""
+    n, places = rounded(unscaled, exponent, options)
+    whole, part = divmod(abs(n), 10**places)
+    if MOST_WHOLE in options and whole >= 10 ** options[MOST_WHOLE]:
+        return None
+    fraction = (str(part).rjust(places, "0") if places else "").rstrip("0")
+    fraction = fraction.ljust(options.get(LEAST_PLACES, 0), "0")
+    return ("-" if n < 0 else "") + str(whole) + ("." + fraction if fraction else "")
+
+
+EXACT = decimal.Context(prec=20000, Emax=10**9, Emin=-(10**9))
+
+
+def write_by_decimal(unscaled: int, exponent: int, options: dict) -> str | None:
+    """The same text by Python's ``decimal``: ``quantize`` under a context wide enough for every
+    value, and ``format`` with ``f``."""
+    value = Decimal(unscaled).scaleb(exponent, EXACT)
+    most = options.get(MOST_PLACES)
+    if most is not None and value.as_tuple().exponent < -most:
+        mode = {"half_even": decimal.ROUND_HALF_EVEN, "half_away_from_zero": decimal.ROUND_HALF_UP}
+        value = value.quantize(
+            Decimal(1).scaleb(-most), mode[options.get(ROUNDING, "half_even")], EXACT
+        )
+    if MOST_WHOLE in options and value.copy_abs() >= 1 and value.adjusted() >= options[MOST_WHOLE]:
+        return None
+    text = format(value.copy_abs(), "f")
+    whole, _, fraction = text.partition(".")
+    fraction = fraction.rstrip("0")
+    fraction += "0" * (options.get(LEAST_PLACES, 0) - len(fraction))
+    sign = "-" if value < 0 else ""
+    return sign + whole + ("." + fraction if fraction else "")
+
+
+def read_back(text: str, unscaled: int, exponent: int, options: dict) -> None:
+    """Stops the writer unless a text written is a number of RFC 8259 that ``number`` reads, with
+    no switch, to the number written: the value rounded."""
+    if not RFC_8259.fullmatch(text) or grammar(JSON).judge("number", text) is not None:
+        raise SystemExit(f"{text[:40]!r}: written, and no number of RFC 8259")
+    n, places = rounded(unscaled, exponent, options)
+    back, scale = decimal_value(text)
+    if Fraction(back) / Fraction(10) ** scale != Fraction(n, 10**places):
+        raise SystemExit(f"{text[:40]!r}: reads back to another number than {n}e-{places}")
+
+
+def value_case(
+    w: Writer, cases: list, family: str, group: str, unscaled: int, exponent: int, options: dict
+) -> dict:
+    """A case of the writer: the value, and the text written or the refusal."""
+    if not writes(options):
+        raise SystemExit(f"{options}: options that make no writer")
+    case = {"id": w.next_id(family, group), "format": WRITER}
+    if options:
+        case["options"] = options
+    case["value"] = {"exponent": str(exponent), "unscaled": str(unscaled)}
+    text = write_text(unscaled, exponent, options)
+    if text != write_by_decimal(unscaled, exponent, options):
+        raise SystemExit(f"{unscaled}e{exponent} under {options}: the two writes differ")
+    if text is None:
+        case["refused"] = {"constraint": MOST_WHOLE}
+    else:
+        read_back(text, unscaled, exponent, options)
+        case["written"] = text
+    w.add(cases, family, case)
+    return case
+
+
+def no_writer(w: Writer, cases: list, family: str, group: str, options: dict) -> None:
+    if writes(options):
+        raise SystemExit(f"{options}: options that make a writer")
+    cases.append(
+        {
+            "id": w.next_id(family, group),
+            "format": WRITER,
+            "options": options,
+            "refused": {"options": True},
+        }
+    )
+
+
+# A third reading of a bound, by counting digits: of a text the grammar of the same switches reads
+# with no bound, where the first bound it breaks stops it.
+
+NUMERAL = re.compile(r"([+-]?)([0-9_]*)(?:(\.)([0-9_]*))?(?:([eE])[+-]?[0-9_]+)?")
+
+
+def counted(text: str, options: dict) -> dict | None:
+    """The refusal of a number by its bounds alone, or None: the index just after the last digit
+    a bound admits, or the point or the exponent's letter where a decimal's digits before it pass
+    their bound and the integer's do not. A based integer and a special value hold no bound."""
+    whole, before, after = bounds_of(options)
+    m = NUMERAL.fullmatch(text)
+    if m is None:
+        return None
+    sign, integer, point, fraction, letter = m.groups()
+    decimal_form = bool(point or letter)
+
+    def past(start: int, run: str, most: int | None) -> int | None:
+        """The index after the ``most``-th digit of a run that holds more, or None."""
+        if most is None or run.count("_") == len(run) or len(run.replace("_", "")) <= most:
+            return None
+        seen = 0
+        for k, c in enumerate(run):
+            seen += c != "_"
+            if seen == most:
+                return start + k + 1
+        return None
+
+    start = len(sign)
+    j = past(start, integer, whole)
+    if j is not None:
+        return {"reason": "CHARACTER", "index": j}
+    if decimal_form and before is not None and len(integer.replace("_", "")) > before:
+        return {"reason": "CHARACTER", "index": start + len(integer)}
+    if point:
+        j = past(start + len(integer) + 1, fraction, after)
+        if j is not None:
+            return {"reason": "CHARACTER", "index": j}
+    return None
+
+
+def held_to_count(fmt: str, text: str, options: dict, answer: dict) -> None:
+    """Stops the writer where a case of ``number``, ``scan`` or a typed read of a number under a
+    bound answers otherwise than ``counted`` says, of a text or a prefix that the grammar of no
+    bound reads: a typed read refuses for the bound where it does, and otherwise answers as with no
+    bound."""
+    free = unbounded(grammar(options))
+    if fmt in TYPED and fmt not in HEX_FLOATS:
+        if length_refusal(options, text) or free.judge("number", text) is not None:
+            return
+        wanted = counted(text, options)
+        unbound = {k: v for k, v in options.items() if k not in DIGIT_BOUNDS}
+        expected = {"refused": wanted} if wanted else dict([read(fmt, unbound, text)])
+        got = {k: answer[k] for k in ("accepted", "refused") if k in answer}
+        if got != expected:
+            raise SystemExit(f"{fmt} {text!r} under {options}: {got}, counted {expected}")
+        return
+    if fmt == "number" and not length_refusal(options, text) and free.judge("number", text) is None:
+        wanted = counted(text, options)
+        got = answer.get("refused")
+        if got != wanted:
+            raise SystemExit(f"number {text!r} under {options}: {got}, counted {wanted}")
+    if fmt == "scan":
+        free_scan = scan_of(free, text)
+        if "accepted" in free_scan:
+            end = free_scan["accepted"]["end"]
+            wanted = counted(text[:end], options)
+            expected = {"refused": wanted} if wanted else {"accepted": {"end": end}}
+            got = {k: answer[k] for k in ("accepted", "refused") if k in answer}
+            if got != expected:
+                raise SystemExit(f"scan {text!r} under {options}: {got}, counted {expected}")
+
+
+def held_unbound(fmt: str, text: str, options: dict, answer: dict) -> None:
+    """Stops the writer where a bound changes the answer of a production it does not hold."""
+    free = {k: v for k, v in options.items() if k not in DIGIT_BOUNDS}
+    if fmt in TYPED:
+        theirs = dict([read(fmt, free, text)])
+    else:
+        refused = grammar(free).judge(fmt, text)
+        theirs = {"refused": refused} if refused else {"accepted": None}
+    mine = {k: answer[k] for k in ("accepted", "refused") if k in answer}
+    if fmt not in TYPED and "accepted" in mine:
+        mine = {"accepted": None}
+    if mine != theirs:
+        raise SystemExit(f"{fmt} {text!r} under {options}: a bound changed {theirs} to {mine}")
+
+
+# The bounds, set alone and together.
+BOUND_SETS = [
+    ("integer-1", {INTEGER_DIGITS: 1}),
+    ("integer-3", {INTEGER_DIGITS: 3}),
+    ("decimal-2", {DECIMAL_DIGITS: 2}),
+    ("fraction-1", {FRACTION_DIGITS: 1}),
+    ("fraction-3", {FRACTION_DIGITS: 3}),
+    ("integer-3-decimal-2", {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 2}),
+    ("integer-3-decimal-3", {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 3}),
+    ("integer-3-fraction-2", {INTEGER_DIGITS: 3, FRACTION_DIGITS: 2}),
+    ("decimal-2-fraction-2", {DECIMAL_DIGITS: 2, FRACTION_DIGITS: 2}),
+    ("all", {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 2, FRACTION_DIGITS: 2}),
+]
+# The switches beside them: none, the two of #71 together, and those with the five on.
+GRID_SWITCHES = [("json", JSON), ("both", {**LZ, **NE}), ("all-on-both", {**ALL_ON, **LZ, **NE})]
+# Each of the two of #71 alone, over the texts it changes.
+ALONE_SWITCHES = [("zeros", LZ), ("no-exponent", NE), ("all-on", ALL_ON)]
+# Texts at, below and past each bound of BOUND_SETS: integers, decimals, and their parts with
+# leading and trailing zeros, separators, a sign, a prefix, an exponent, a leading point, a special
+# value, and what may follow a number.
+BOUND_TEXTS = [
+    "1", "12", "123", "1234", "12345", "-123", "-1234", "+123", "+1234", "0", "00", "000", "0000",
+    "0012", "00123", "-0123", "1_2", "1_23", "12_3", "1_2_3", "1_234", "123_4", "1_", "12_", "123_",
+    "1.5", "12.5", "123.5", "-12.5", "1.25", "1.255", "1.2555", "12.34", "123.456", "0.1", "0.10",
+    "0.100", "0.1000", "00.5", "000.5", "1.5_5", "1.55_5", "1_2.5", "12_3.5", ".5", ".55", ".555",
+    ".5555", "-.55", "1e5", "12e5", "123e5", "1234e5", "1e12345", "12.5e-3", "1.255e1", "1.2555e1",
+    "1E5", "123E+5", "12.", "123.", "1234.", "1.", "123,", "1234,", "12.5,", "1.255,", "1.2555,",
+    "123x", "1234x", "12.5.4", "123.x", "1.5.4", "0x1234", "-0x1234", "0b11111", "0o1234",
+    "0x1_234", ".inf", "-.inf", ".nan", ".infinity", "", "-", "1234567",
+]  # fmt: skip
+# The texts each of #71's switches changes, read under each alone.
+ALONE_TEXTS = ["0012", "00123", "0000", "00.5", "000.5", "0.100", "123e5", "1234e5", "12e5",
+               "1e5", "12.5e-3", "1.2555e1", "+123", "1_234", ".5555", "0x1234", "123",
+               "1234"]  # fmt: skip
+# The typed reads: values a bound holds and those it parts, with what the read makes of them.
+TYPED_BOUND_TEXTS = {
+    "int64": ["123", "1234", "-1234", "0012", "12.0", "123.0", "1e2", "123e1", "1.25e2", "0x1234",
+              "9223372036854775807", ".inf"],
+    "integer": ["123", "1234", "12.0", "123e1", "1e3", "1.255e3", "0012"],
+    "binary64": ["123", "1234", "1.25", "1.255", "12e300", "123e300", ".inf", "0012.5", "0x1234"],
+    "binary32": ["123", "1234", "1.25", "1.255", "12e30", "123e300", ".nan"],
+    "decimal": ["123", "1234", "1.25", "1.255", "1.250", "12e6144", "123e6144", "1e-6176",
+                "0.001", "0012.50", "0x1234"],
+    "hex-float": ["0x1234p0", "0x12345.6789p1", "0x1.2345p-3", "-0x1234p0"],
+    "hex-float32": ["0x1234p0", "0x12345.6789p1", "0x1.2345p-3"],
+}  # fmt: skip
+TYPED_BOUND_SETS = [BOUND_SETS[1], BOUND_SETS[3], BOUND_SETS[9]]
+# What no bound holds: a rational, a complex number and a hexadecimal float.
+UNHELD_TEXTS = {
+    "rational": ["1234/5678", "12345/1", "-123/4567", "0001/0002", "1_234/5_678", "1/23456"],
+    "complex": ["1234.5678i", "12345+67890i", "1.2345e5i", ".12345i", "123+.4567j", "0012.5i"],
+    "hex-float": ["0x1234.5678p1", "0x12345p0", "-0x.12345p-1"],
+    "hex-float32": ["0x1234.5678p1", "0x12345p0"],
+}  # fmt: skip
+# The order of a typed read's refusals: a bound is of the form, judged after the length and before
+# what the read makes of a number.
+BOUND_ORDER = [
+    ("int64", "1234", {INTEGER_DIGITS: 3, "max": "10"}),
+    ("int64", "99999999999999999999", {INTEGER_DIGITS: 19}),
+    ("int64", "12.5", {DECIMAL_DIGITS: 1, "allow_integral_decimals": True}),
+    ("int64", "12.5", {DECIMAL_DIGITS: 2}),
+    ("integer", "1234e200", {DECIMAL_DIGITS: 3, "allow_integral_decimals": True}),
+    ("integer", "1e200", {DECIMAL_DIGITS: 3, "allow_integral_decimals": True}),
+    ("decimal", "1234e6144", {DECIMAL_DIGITS: 3}),
+    ("decimal", "1e6145", {DECIMAL_DIGITS: 3}),
+    ("decimal", "1.2345", {FRACTION_DIGITS: 3, "min": "5"}),
+    ("binary64", "1234e400", {DECIMAL_DIGITS: 3, "refuse_overflow": True}),
+    ("binary64", "1e400", {DECIMAL_DIGITS: 3, "refuse_overflow": True}),
+    ("binary32", "1.2345", {FRACTION_DIGITS: 3, "multiple_of": "7"}),
+    ("number", "1234", {INTEGER_DIGITS: 3, "max_length": 3}),
+    ("number", "1234", {INTEGER_DIGITS: 3, "min_length": 5}),
+    ("int64", "1234", {INTEGER_DIGITS: 3, "max_length": 3}),
+    ("decimal", "1.2345", {FRACTION_DIGITS: 3, "min_length": 7}),
+]
+# Options on the bounds that build no grammar, in each format and in number and scan.
+BAD_BOUNDS = [{INTEGER_DIGITS: -1}, {INTEGER_DIGITS: 1025}, {DECIMAL_DIGITS: -1},
+              {DECIMAL_DIGITS: 1025}, {FRACTION_DIGITS: -1}, {FRACTION_DIGITS: 1025},
+              {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 4}, {INTEGER_DIGITS: 1, DECIMAL_DIGITS: 1024},
+              {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 4, FRACTION_DIGITS: 3}]  # fmt: skip
+
+
+def choice_digit_bounds(w: Writer) -> None:
+    name = BOUNDS_FAMILY
+    cases = w.family(
+        name,
+        "Texts at, below and past each of max_integer_digits, max_decimal_integer_digits and"
+        " max_fraction_digits, set alone and together, beside the switches of"
+        " ltr8-io/ltr8-number#71 and the five: digits counted as written, leading and trailing"
+        " zeros among them, and no separator, sign, prefix or exponent's digit; a scan, which a"
+        " bound refuses and does not end early; every typed read; what no bound holds; the order"
+        " of the refusals; a bound of 1,024; and the options that build no grammar.",
+    )
+
+    def add(group: str, fmt: str, text: str, options: dict) -> None:
+        case = w.case(cases, name, group, fmt, text, options)
+        if fmt in ("number", "scan"):
+            held_to_count(fmt, text, case.get("options", {}), case)
+
+    for switch, on in GRID_SWITCHES:
+        for bound, given in BOUND_SETS:
+            for text in BOUND_TEXTS:
+                for fmt in ("number", "scan"):
+                    add(f"{fmt}.{bound}.{switch}", fmt, text, {**on, **given})
+    for switch, on in ALONE_SWITCHES:
+        for bound, given in BOUND_SETS:
+            for text in ALONE_TEXTS:
+                for fmt in ("number", "scan"):
+                    add(f"{fmt}.{bound}.{switch}", fmt, text, {**on, **given})
+    for fmt, texts in TYPED_BOUND_TEXTS.items():
+        for bound, given in TYPED_BOUND_SETS:
+            for switch, on in (GRID_SWITCHES[0], GRID_SWITCHES[2]):
+                for text in texts:
+                    options = {**on, **given}
+                    case = w.case(cases, name, f"{fmt}.{bound}.{switch}", fmt, text, options)
+                    if fmt in HEX_FLOATS:
+                        held_unbound(fmt, text, case.get("options", {}), case)
+                    else:
+                        held_to_count(fmt, text, case.get("options", {}), case)
+    for fmt, texts in UNHELD_TEXTS.items():
+        for _bound, given in (BOUND_SETS[1], BOUND_SETS[9]):
+            for _switch, on in (GRID_SWITCHES[0], GRID_SWITCHES[2]):
+                for text in texts:
+                    case = w.case(cases, name, f"unheld.{fmt}", fmt, text, {**on, **given})
+                    held_unbound(fmt, text, case.get("options", {}), case)
+    for fmt, text, options in BOUND_ORDER:
+        case = w.case(cases, name, "order", fmt, text, options)
+        held_to_count(fmt, text, case.get("options", {}), case)
+    # A bound of 1,024 at its figure and one past it, where the length admits the text, and a scan,
+    # which no length holds.
+    long_text = "1" * UPPER
+    for fmt in ("number", "scan", "decimal", "integer"):
+        for text in (long_text, long_text + "1"):
+            add("length", fmt, text, {INTEGER_DIGITS: UPPER, "max_length": UPPER})
+    for text in ("0." + "1" * (UPPER - 2), "." + "1" * (UPPER - 1)):
+        for fmt in ("number", "scan"):
+            add("length", fmt, text, {**ALL_ON, FRACTION_DIGITS: UPPER - 2, "max_length": UPPER})
+    add("length", "scan", "1" * (UPPER + 5), {INTEGER_DIGITS: UPPER})
+    add("length", "number", "1" * 200, {INTEGER_DIGITS: 3})
+    # A bound of 0, one a format, each with no other option, and the others in number and scan.
+    for fmt in GRAMMAR_FORMATS:
+        for bound in DIGIT_BOUNDS:
+            w.refused(cases, name, "options.zero", fmt, {bound: 0})
+    for options in BAD_BOUNDS:
+        for fmt in ("number", "scan"):
+            w.refused(cases, name, "options", fmt, options)
+
+
+# The issue's table of RFC 9651's grammar, with the hub's scan and number for each text, written by
+# hand: ("end", E) a scan's end, None a number read, and (reason, index) a refusal.
+ISSUE_72_TABLE = [
+    ("123456789012345", ("end", 15), None),
+    ("1234567890123456", ("CHARACTER", 15), ("CHARACTER", 15)),
+    ("0000000000000001", ("CHARACTER", 15), ("CHARACTER", 15)),
+    ("-000000000000001", ("end", 16), None),
+    ("1234567890123456, 1", ("CHARACTER", 15), ("CHARACTER", 15)),
+    ("123456789012.123", ("end", 16), None),
+    ("1234567890123.0", ("CHARACTER", 13), ("CHARACTER", 13)),
+    ("1234567890123.", ("CHARACTER", 13), ("CHARACTER", 13)),
+    ("1.1234", ("CHARACTER", 5), ("CHARACTER", 5)),
+    ("-1.1234", ("CHARACTER", 6), ("CHARACTER", 6)),
+    ("1.230", ("end", 5), None),
+    ("1.", ("END", 2), ("END", 2)),
+    ("1..4", ("CHARACTER", 2), ("CHARACTER", 2)),
+    ("- 42", ("CHARACTER", 1), ("CHARACTER", 1)),
+    ("1.5.4", ("end", 3), ("CHARACTER", 3)),
+]
+# The issue's table of the writer, under RFC 9651's setting unless a row gives its own options:
+# the value's unscaled integer and exponent, and the text, or None where it is refused.
+ISSUE_72_WRITES = [
+    (1, 3, RFC_WRITER, "1000.0"),
+    (1, -6, RFC_WRITER, "0.0"),
+    (150, -2, RFC_WRITER, "1.5"),
+    (0, -1, RFC_WRITER, "0.0"),
+    (15, -4, RFC_WRITER, "0.002"),
+    (25, -4, RFC_WRITER, "0.002"),
+    (25, -4, {**RFC_WRITER, ROUNDING: "half_away_from_zero"}, "0.003"),
+    (-15, -4, RFC_WRITER, "-0.002"),
+    (-5, -4, RFC_WRITER, "0.0"),
+    (-5, -4, {**RFC_WRITER, ROUNDING: "half_away_from_zero"}, "-0.001"),
+    (99995, -4, RFC_WRITER, "10.0"),
+    (20005, -4, RFC_WRITER, "2.0"),
+    (999999999999999, -3, RFC_WRITER, "999999999999.999"),
+    (9999999999999996, -4, RFC_WRITER, None),
+    (10000000000001, -1, RFC_WRITER, None),
+    (1, 6144, RFC_WRITER, None),
+    (1, 3, {}, "1000"),
+    (1, -7, {}, "0.0000001"),
+]
+# The working group's number.json, httpwg/structured-field-tests at d2631437: each test's raw text,
+# its name, its header type, and the verdict the file states for it, copied by hand: the exact
+# value expected, of the item or of a list's first member, or None where it must fail.
+WORKING_GROUP_NUMBERS = [
+    ("42", "basic integer", "item", "42"),
+    ("0", "zero integer", "item", "0"),
+    ("-0", "negative zero", "item", "0"),
+    ("--0", "double negative zero", "item", None),
+    ("-42", "negative integer", "item", "-42"),
+    ("042", "leading 0 integer", "item", "42"),
+    ("-042", "leading 0 negative integer", "item", "-42"),
+    ("00", "leading 0 zero", "item", "0"),
+    ("2,3", "comma", "item", None),
+    ("-a23", "negative non-DIGIT first character", "item", None),
+    ("4-2", "sign out of place", "item", None),
+    ("- 42", "whitespace after sign", "item", None),
+    ("123456789012345", "long integer", "item", "123456789012345"),
+    ("123456789012345, 1", "long integer followed by comma", "list", "123456789012345"),
+    ("-123456789012345", "long negative integer", "item", "-123456789012345"),
+    ("1234567890123456", "too long integer", "item", None),
+    ("1234567890123456, 1", "too long integer followed by comma", "list", None),
+    ("-1234567890123456", "negative too long integer", "item", None),
+    ("0000000000000001", "too long integer with leading zeros", "item", None),
+    ("-0000000000000001", "negative too long integer with leading zeros", "item", None),
+    ("0777777777777775, 1", "too long integer with leading zeros followed by comma", "list", None),
+    ("000000000000001", "15 digit integer with leading zeros", "item", "1"),
+    ("-000000000000001", "15 digit negative integer with leading zeros", "item", "-1"),
+    ("1.23", "simple decimal", "item", "1.23"),
+    ("-1.23", "negative decimal", "item", "-1.23"),
+    ("1. 23", "decimal, whitespace after decimal", "item", None),
+    ("1 .23", "decimal, whitespace before decimal", "item", None),
+    ("- 1.23", "negative decimal, whitespace after sign", "item", None),
+    ("123456789012.123, 1.1", "decimal, followed by comma", "list", "123456789012.123"),
+    ("123456789012.1", "tricky precision decimal", "item", "123456789012.1"),
+    ("1.5.4", "double decimal decimal", "item", None),
+    ("1..4", "adjacent double decimal decimal", "item", None),
+    ("1.123", "decimal with three fractional digits", "item", "1.123"),
+    ("-1.123", "negative decimal with three fractional digits", "item", "-1.123"),
+    ("1.", "decimal with zero fractional digits", "item", None),
+    ("1.1234", "decimal with four fractional digits", "item", None),
+    ("-1.1234", "negative decimal with four fractional digits", "item", None),
+    ("1234567890123.0", "decimal with thirteen integer digits", "item", None),
+    ("-1234567890123.0", "negative decimal with thirteen integer digits", "item", None),
+    ("1234567890123.", "decimal with thirteen integer digits and no fractional digits", "item",
+     None),
+    ("-1234567890123.", "negative decimal with thirteen integer digits and no fractional digits",
+     "item", None),
+    ("1.20", "decimal with 1 significant digit and 1 insignificant digit", "item", "1.2"),
+    ("1.200", "decimal with 1 significant digit and 2 insignificant digits", "item", "1.2"),
+    ("1.230", "decimal with 2 significant digits and 1 insignificant digit", "item", "1.23"),
+]  # fmt: skip
+# The working group's serialisation-tests/number.json at the same commit, its decimals: the value
+# as the file writes it, the test's name, and the text it states, or None where it must fail. Its
+# two integers, past RFC 9651's range of an Integer, are no decimal and are not carried.
+WORKING_GROUP_WRITES = [
+    ("1000000000000.1", "too big positive decimal - serialize", None),
+    ("-1000000000000.1", "too big negative decimal - serialize", None),
+    ("999999999999.9996", "decimal rounds up to too many integer digits - serialize", None),
+    ("999999999999.999", "decimal with 12 integer digits and no rounding - serialize",
+     "999999999999.999"),
+    ("0.0015", "round positive odd decimal - serialize", "0.002"),
+    ("0.0025", "round positive even decimal - serialize", "0.002"),
+    ("-0.0015", "round negative odd decimal - serialize", "-0.002"),
+    ("-0.0025", "round negative even decimal - serialize", "-0.002"),
+    ("9.9995", "decimal round up to integer part - serialize", "10.0"),
+    ("0.5015", "round tie to even, below the midpoint as a float - serialize", "0.502"),
+    ("-0.5015", "round negative tie to even, below the midpoint as a float - serialize", "-0.502"),
+    ("0.5035", "round tie to even, second below-midpoint witness - serialize", "0.504"),
+    ("2.0005", "round tie to even, above the midpoint as a float - serialize", "2.0"),
+    ("-0.0001", "negative decimal rounds to zero - serialize", "0.0"),
+    ("-0.0005", "negative midpoint decimal rounds tie to even zero - serialize", "0.0"),
+]  # fmt: skip
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def value_of(text: str) -> tuple[int, int]:
+    """The unscaled integer and the exponent of a decimal as written."""
+    unscaled, scale = decimal_value(text)
+    return unscaled, -scale
+
+
+def held_to_working_group(name: str, kind: str, verdict, number: dict, scan: dict) -> None:
+    """Stops the writer where a case made from one of the working group's tests answers otherwise
+    than the file's verdict: an item expected read whole, by ``number``, to that value; a list's
+    first member scanned, and read to it; a test that must fail refused, by ``number`` of an item
+    and by ``scan`` of a list."""
+    if verdict is None:
+        fine = "refused" in (number if kind == "item" else scan)
+    elif kind == "item":
+        form = number.get("accepted", {})
+        fine = "accepted" in scan and scan["accepted"]["end"] == len(lc.as_text(number["input"]))
+        fine = fine and form_value(form) == Decimal(verdict)
+    else:
+        fine = "accepted" in scan
+        if fine:
+            end = scan["accepted"]["end"]
+            text = lc.as_text(scan["input"])[:end]
+            fine = form_value(number_form(grammar(RFC_GRAMMAR), text)) == Decimal(verdict)
+    if not fine:
+        raise SystemExit(f"the working group's {name!r} is {verdict}: {number}, {scan}")
+
+
+def form_value(form: dict) -> Decimal | None:
+    if form.get("kind") == "integer":
+        return Decimal(form["value"])
+    if form.get("kind") == "float":
+        return Decimal(form["unscaled"]).scaleb(-form["scale"])
+    return None
+
+
+def rfc_9651(w: Writer) -> None:
+    name = RFC_9651_FAMILY
+    cases = w.family(
+        name,
+        "RFC 9651's grammar of an Integer and a Decimal, allow_leading_zeros, refuse_exponent and"
+        " the bounds 15, 12 and 3, over the working group's number.json and the table of"
+        " ltr8-io/ltr8-number#72, and the writer of RFC 9651's setting over the working group's"
+        " decimals of serialisation-tests/number.json and the issue's table of writes.",
+    )
+    for i, (text, scanned, parsed) in enumerate(ISSUE_72_TABLE, 1):
+        for fmt, stated in (("scan", scanned), ("number", parsed)):
+            case = w.case(cases, name, f"issue.{i}", fmt, text, RFC_GRAMMAR)
+            held_to_count(fmt, text, RFC_GRAMMAR, case)
+            refused = case.get("refused")
+            got = (
+                (refused["reason"], refused["index"])
+                if refused
+                else ("end", case["accepted"]["end"])
+                if fmt == "scan"
+                else None
+            )
+            if got != stated:
+                raise SystemExit(f"#72's table, {fmt} {text!r}: {got}, not {stated}")
+    for text, test, kind, verdict in WORKING_GROUP_NUMBERS:
+        group = f"number-json.{slug(test)}"
+        number = w.case(cases, name, group, "number", text, RFC_GRAMMAR)
+        scan = w.case(cases, name, group, "scan", text, RFC_GRAMMAR)
+        held_to_count("number", text, RFC_GRAMMAR, number)
+        held_to_count("scan", text, RFC_GRAMMAR, scan)
+        held_to_working_group(test, kind, verdict, number, scan)
+        if verdict is not None and kind == "item":
+            fmt = "decimal" if "." in verdict else "int64"
+            typed = w.case(cases, name, group, fmt, text, RFC_GRAMMAR)
+            held_to_count(fmt, text, RFC_GRAMMAR, typed)
+            got = typed["accepted"]
+            value = (
+                Decimal(got)
+                if fmt == "int64"
+                else Decimal(got["unscaled"]).scaleb(int(got["exponent"]))
+            )
+            if value != Decimal(verdict):
+                raise SystemExit(f"the working group's {test!r}: read as {value}, not {verdict}")
+    for i, (unscaled, exponent, options, text) in enumerate(ISSUE_72_WRITES, 1):
+        case = value_case(w, cases, name, f"issue-writes.{i}", unscaled, exponent, options)
+        if case.get("written") != text:
+            raise SystemExit(f"#72's table of writes, {unscaled}e{exponent}: {case}")
+    for value, test, verdict in WORKING_GROUP_WRITES:
+        unscaled, exponent = value_of(value)
+        case = value_case(w, cases, name, f"serialisation.{slug(test)}", unscaled, exponent,
+                          RFC_WRITER)  # fmt: skip
+        if case.get("written") != verdict:
+            raise SystemExit(f"the working group's {test!r} is {verdict}: {case}")
+
+
+# The writer's values: ties and their neighbours, of either sign and each parity, to 0, 1 and 3
+# places; zeros; values a minimum of places pads; the digits before the point at their bound and
+# past it; many places; trailing zeros; and large values.
+def tie_values(places: int) -> list[tuple[int, int]]:
+    """Values at a tie of ``places`` places, just below it and just above it, of an even and an
+    odd last digit kept, and of either sign: each as an unscaled integer and an exponent. The
+    digits kept are 12 or 13, at ``places`` places."""
+    out = []
+    for kept in (12, 13):
+        for digits, extra in ((kept * 10 + 5, 1), (kept * 100 + 49, 2), (kept * 100 + 51, 2)):
+            for sign in (1, -1):
+                out.append((sign * digits, -(places + extra)))
+    return out
+
+
+WRITER_SETTINGS = [
+    ("rfc", RFC_WRITER),
+    ("rfc-away", {**RFC_WRITER, ROUNDING: "half_away_from_zero"}),
+]
+ZERO_VALUES = [(0, 0), (0, -1), (0, -5), (0, 3), (-4, -4), (-5, -4), (-6, -4), (4, -4), (5, -4),
+               (6, -4), (-1, -10), (-49, -2), (-5, -1)]  # fmt: skip
+PAD_VALUES = [(1, 0), (15, -1), (12345, -4), (0, 0), (100, -2), (1, -1), (1, 3)]
+WHOLE_VALUES = [(999999999999999, -3), (9999999999999994, -4), (9999999999999995, -4),
+                (9999999999999996, -4), (999999999999, 0), (1000000000000, 0),
+                (-999999999999999, -3), (-9999999999999996, -4), (10000000000001, -1),
+                (1, 12), (1, 11), (1, 6144), (-1, 6144), (1, 13), (1, -6176),
+                (123456789, -6000)]  # fmt: skip
+PLACES_VALUES = [(1, -100), (123456789, -60), (-1, -300), (10**40 + 1, -40), (7, -1030)]
+TRAILING_VALUES = [(150, -2), (1500, -3), (1000, -3), (100, 0), (10, 1), (-2500, -3), (120, -1)]
+LARGE_VALUES = [(1, 3), (12345, 20), (-12345, 20), (1, 300), (-99, 200)]
+WRITER_REFUSED_OPTIONS = [
+    {MOST_PLACES: -1}, {MOST_PLACES: 1025}, {LEAST_PLACES: -1}, {LEAST_PLACES: 1025},
+    {MOST_PLACES: 1, LEAST_PLACES: 2}, {MOST_PLACES: 0, LEAST_PLACES: 1}, {MOST_WHOLE: 0},
+    {MOST_WHOLE: -1}, {MOST_WHOLE: 1025}, {**RFC_WRITER, LEAST_PLACES: 4},
+]  # fmt: skip
+
+
+def choice_decimal_text(w: Writer) -> None:
+    name = WRITER_FAMILY
+    cases = w.family(
+        name,
+        "An exact decimal written as plain text to a number of places: each rounding at a tie and"
+        " beside it, of either sign and each parity, to 0, 1 and 3 places; zeros, signed and"
+        " rounded to; min_fraction_digits 0, 1 and 3; max_integer_digits at its figure, one past"
+        " it after rounding and far past it; many places and large values under no option;"
+        " trailing zeros dropped; options given at their defaults; and the options that make no"
+        " writer.",
+    )
+
+    def add(group: str, unscaled: int, exponent: int, options: dict) -> None:
+        value_case(w, cases, name, group, unscaled, exponent, options)
+
+    for places in (0, 1, 3):
+        for mode in ROUNDINGS:
+            options = {MOST_PLACES: places, ROUNDING: mode}
+            for unscaled, exponent in tie_values(places):
+                add(f"ties.{mode.replace('_', '-')}.{places}", unscaled, exponent, options)
+    for setting, options in WRITER_SETTINGS:
+        for unscaled, exponent in ZERO_VALUES:
+            add(f"zeros.{setting}", unscaled, exponent, options)
+    for least in (0, 1, 3):
+        for options in ({LEAST_PLACES: least}, {MOST_PLACES: 3, LEAST_PLACES: least}):
+            group = f"least.{least}" + (".most-3" if MOST_PLACES in options else "")
+            for unscaled, exponent in PAD_VALUES:
+                add(group, unscaled, exponent, options)
+    for setting, options in WRITER_SETTINGS:
+        for unscaled, exponent in WHOLE_VALUES:
+            add(f"whole.{setting}", unscaled, exponent, options)
+    for unscaled, exponent in [(1, 1023), (1, 1024), (-1, 1023), (-1, 1024)]:
+        add("whole.upper", unscaled, exponent, {MOST_WHOLE: UPPER})
+    for unscaled, exponent in [(1, 0), (12, 0), (123, -1), (9, 0), (95, -1), (-95, -1)]:
+        add("whole.one", unscaled, exponent, {MOST_WHOLE: 1, MOST_PLACES: 0})
+    for unscaled, exponent in PLACES_VALUES:
+        add("places", unscaled, exponent, {})
+    add("places", 7, -1030, {MOST_PLACES: UPPER})
+    add("places", 7, -1024, {MOST_PLACES: UPPER, LEAST_PLACES: UPPER})
+    add("places", 7, -1, {LEAST_PLACES: UPPER})
+    for unscaled, exponent in TRAILING_VALUES:
+        add("trailing", unscaled, exponent, {})
+        add("trailing", unscaled, exponent, RFC_WRITER)
+    for unscaled, exponent in LARGE_VALUES:
+        add("large", unscaled, exponent, {})
+    # Options given at their defaults, which answer as unset.
+    for unscaled, exponent in [(25, -4), (15, -4), (150, -2), (1, 3)]:
+        add("defaults", unscaled, exponent, {MOST_PLACES: 3, ROUNDING: "half_even"})
+        add("defaults", unscaled, exponent, {LEAST_PLACES: 0})
+        add("defaults", unscaled, exponent, {ROUNDING: "half_away_from_zero"})
+    for options in WRITER_REFUSED_OPTIONS:
+        no_writer(w, cases, name, "options", options)
+
+
+# Anchors of #72, written by hand: the issue's two tables, and a text for each other ruled point
+# that would move were it read otherwise.
+BOUND_ANCHORS = [
+    # (text, options, the scan's answer, the number's answer)
+    *((text, RFC_GRAMMAR, scanned, parsed) for text, scanned, parsed in ISSUE_72_TABLE),
+    ("1234", {INTEGER_DIGITS: 3}, ("CHARACTER", 3), ("CHARACTER", 3)),
+    ("123", {INTEGER_DIGITS: 3}, ("end", 3), None),
+    ("0012", {**LZ, INTEGER_DIGITS: 3}, ("CHARACTER", 3), ("CHARACTER", 3)),
+    ("1.250", {FRACTION_DIGITS: 2}, ("CHARACTER", 4), ("CHARACTER", 4)),
+    ("1_234", {**SEP, INTEGER_DIGITS: 3}, ("CHARACTER", 4), ("CHARACTER", 4)),
+    ("1_23", {**SEP, INTEGER_DIGITS: 3}, ("end", 4), None),
+    ("123_4", {**SEP, INTEGER_DIGITS: 3}, ("CHARACTER", 3), ("CHARACTER", 3)),
+    ("-123", {INTEGER_DIGITS: 3}, ("end", 4), None),
+    ("0x1234", {**RADIX, INTEGER_DIGITS: 3}, ("end", 6), None),
+    ("1e12345", {DECIMAL_DIGITS: 1}, ("end", 7), None),
+    ("123e5", {DECIMAL_DIGITS: 2}, ("CHARACTER", 3), ("CHARACTER", 3)),
+    ("123e5", {**NE, DECIMAL_DIGITS: 2}, ("end", 3), ("CHARACTER", 3)),
+    ("123.5", {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 2}, ("CHARACTER", 3), ("CHARACTER", 3)),
+    ("123", {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 2}, ("end", 3), None),
+    ("1234.5", {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 2}, ("CHARACTER", 3), ("CHARACTER", 3)),
+    ("123.5", {DECIMAL_DIGITS: 2}, ("CHARACTER", 3), ("CHARACTER", 3)),
+    ("1234", {DECIMAL_DIGITS: 2}, ("end", 4), None),
+    (".5555", {"allow_leading_point": True, INTEGER_DIGITS: 1, FRACTION_DIGITS: 3},
+     ("CHARACTER", 4), ("CHARACTER", 4)),
+    ("1234,", {INTEGER_DIGITS: 3}, ("CHARACTER", 3), ("CHARACTER", 3)),
+    ("123,", {INTEGER_DIGITS: 3}, ("end", 3), ("CHARACTER", 3)),
+    ("1234", {}, ("end", 4), None),
+]  # fmt: skip
+UNHELD_ANCHORS = [
+    ("rational", "1234/5678", {INTEGER_DIGITS: 1}),
+    ("complex", "1234.5678i", {INTEGER_DIGITS: 1, FRACTION_DIGITS: 1}),
+    ("hex-float", "0x1234.5678p1", {INTEGER_DIGITS: 1, FRACTION_DIGITS: 1}),
+]
+
+
+def anchors_72() -> None:
+    """Stops the writer unless each anchor of #72 is what the hub states; run before any family is
+    made."""
+    for text, options, scanned, parsed in BOUND_ANCHORS:
+        g = grammar(options)
+        got = scan_of(g, text)
+        got = ("end", got["accepted"]["end"]) if "accepted" in got else (
+            got["refused"]["reason"], got["refused"]["index"])  # fmt: skip
+        refused = g.judge("number", text)
+        number = refused and (refused["reason"], refused["index"])
+        if (got, number) != (scanned, parsed):
+            raise SystemExit(f"the anchor {text!r} under {options}: {got}, {number}")
+    for fmt, text, options in UNHELD_ANCHORS:
+        if grammar(options).judge(fmt, text) is not None:
+            raise SystemExit(f"the anchor {fmt} {text!r} under {options}: a bound holds it")
+    for unscaled, exponent, options, text in ISSUE_72_WRITES:
+        got = write_text(unscaled, exponent, options)
+        if got != text:
+            raise SystemExit(f"the anchor {unscaled}e{exponent} under {options}: {got}")
+    for value, test, verdict in WORKING_GROUP_WRITES:
+        if write_text(*value_of(value), RFC_WRITER) != verdict:
+            raise SystemExit(f"the anchor of the working group's {test!r}")
+
+
+# What the families of #72 must hold, so that a class dropped from them stops the writer.
+
+SWITCH_NAMES = {
+    (False, False, False): "json",
+    (True, False, False): "zeros",
+    (False, True, False): "no-exponent",
+    (True, True, False): "both",
+    (False, False, True): "all-on",
+    (True, True, True): "all-on-both",
+}
+BOUND_KEYS = [
+    (INTEGER_DIGITS,), (DECIMAL_DIGITS,), (FRACTION_DIGITS,), (INTEGER_DIGITS, DECIMAL_DIGITS),
+    (INTEGER_DIGITS, FRACTION_DIGITS), (DECIMAL_DIGITS, FRACTION_DIGITS), DIGIT_BOUNDS,
+]  # fmt: skip
+
+
+def relation(count: int, most: int) -> str:
+    return ("within" if count < most else "at" if count == most else
+            "past" if count == most + 1 else "far")  # fmt: skip
+
+
+def bound_classes(family: lc.Family) -> set[tuple]:
+    """The classes of the family of the bounds: each set of bounds and each setting of the switches
+    in number and scan; each bound at, within, one past and far past its figure; what is counted
+    and what is not; where a scan is parted; the typed reads, the order, the length and the
+    options."""
+    found: set[tuple] = set()
+    for case in family.cases:
+        options, fmt = case.get("options", {}), case["format"]
+        verdict = ("accepted" if "accepted" in case else
+                   case["refused"].get("reason") or case["refused"].get("constraint")
+                   or "options")  # fmt: skip
+        group = case["id"].split(".")[1]
+        if "input" not in case:
+            given = [b for b in DIGIT_BOUNDS if b in options]
+            if group == "options" and case["id"].split(".")[2] == "zero":
+                found.add(("zero", fmt, given[0]))
+            else:
+                found.add(("bad", fmt, tuple(sorted(options.items()))))
+            continue
+        text = lc.as_text(case["input"])
+        keys = tuple(b for b in DIGIT_BOUNDS if b in options)
+        five = all(options.get(s) for s in SWITCHES)
+        switches = SWITCH_NAMES.get(
+            (bool(options.get(LEADING_ZEROS)), bool(options.get(NO_EXPONENT)), five)
+        )
+        found.add(("verdict", fmt, group, verdict))
+        if fmt not in ("number", "scan") or group not in ("number", "scan"):
+            if group in ("unheld",) or fmt in TYPED:
+                found.add(("read", group, fmt, verdict))
+            continue
+        found.add(("set", fmt, keys))
+        found.add(("switches", fmt, switches))
+        body = text.lstrip("+-")[:2]
+        if body in ("0x", "0o", "0b", ".i", ".n"):
+            if verdict == "accepted" and len(text) > 4:
+                found.add(("counted", fmt, "prefix" if body[0] == "0" else "special"))
+            continue
+        m = NUMERAL.match(text)
+        if not m[0]:
+            continue
+        sign, integer, point, fraction, letter = m.groups()
+        whole, before, after = bounds_of(options)
+        decimal_form = bool(point or letter)
+        digits = len(integer.replace("_", ""))
+        if decimal_form and before is not None and integer:
+            label = "decimal" if DECIMAL_DIGITS in options else "decimal-by-integer"
+            found.add(("relation", fmt, label, relation(digits, before), verdict))
+        elif not decimal_form and whole is not None and integer:
+            found.add(("relation", fmt, "integer", relation(digits, whole), verdict))
+        if point and after is not None and fraction:
+            places = len(fraction.replace("_", ""))
+            found.add(("relation", fmt, "fraction", relation(places, after), verdict))
+        if integer.startswith("0") and digits > 1 and verdict == "CHARACTER":
+            found.add(("counted", fmt, "leading-zeros"))
+        if fraction and fraction.endswith("0") and verdict == "CHARACTER" and after:
+            found.add(("counted", fmt, "trailing-zeros"))
+        if "_" in integer and whole and digits <= whole < len(integer) and verdict == "accepted":
+            found.add(("counted", fmt, "separators"))
+        if sign and whole and digits == whole and verdict == "accepted":
+            found.add(("counted", fmt, "sign"))
+        if letter and verdict == "accepted" and len(text) - text.lower().index("e") > 3:
+            found.add(("counted", fmt, "exponent-digits"))
+        if not integer and point and verdict == "accepted":
+            found.add(("counted", fmt, "leading-point"))
+        refused = case.get("refused", {})
+        if fmt == "scan" and refused.get("reason") == "CHARACTER":
+            free = scan_of(unbounded(grammar(options)), text)
+            if "accepted" in free or free["refused"]["index"] > refused["index"]:
+                c = text[refused["index"]]
+                kind = ("digit" if c.isdigit() else "separator" if c == "_" else
+                        "point" if c == "." else "letter" if c in "eE" else "other")  # fmt: skip
+                found.add(("parted", kind))
+        if fmt == "scan" and verdict == "accepted" and case["accepted"]["end"] < len(text):
+            found.add(("ends-before", text[case["accepted"]["end"]] in ",x."))
+    return found
+
+
+def writer_classes(family: lc.Family) -> set[tuple]:
+    """The classes of the writer's family: each tie and its neighbours by rounding, places,
+    parity and sign; zeros; padding; the digits before the point against their bound; many places;
+    trailing zeros; large values; options at their defaults and options that make no writer."""
+    found: set[tuple] = set()
+    for case in family.cases:
+        options = case.get("options", {})
+        group = case["id"].split(".")[1]
+        if "value" not in case:
+            found.add(("options", tuple(sorted(options))))
+            continue
+        unscaled, exponent = int(case["value"]["unscaled"]), int(case["value"]["exponent"])
+        written = case.get("written")
+        found.add(("verdict", group, "written" if written is not None else "refused"))
+        if group == "ties":
+            most = options[MOST_PLACES]
+            unit = 10 ** (-exponent - most)
+            q, r = divmod(abs(unscaled), unit)
+            where = "at" if 2 * r == unit else "below" if 2 * r < unit else "above"
+            found.add(("tie", options[ROUNDING], most, where, q % 2, unscaled < 0))
+        if group == "zeros":
+            kind = ("zero" if unscaled == 0 else "to-zero" if written in ("0", "0.0") else
+                    "negative" if written.startswith("-") else "positive")  # fmt: skip
+            found.add(("zero", options.get(ROUNDING), kind, unscaled < 0))
+        if group == "least":
+            least = options[LEAST_PLACES]
+            places = len(written.partition(".")[2])
+            unpadded = {k: v for k, v in options.items() if k != LEAST_PLACES}
+            natural = len(write_text(unscaled, exponent, unpadded).partition(".")[2])
+            found.add(("least", least, MOST_PLACES in options, places > natural))
+        if group == "whole":
+            most = options[MOST_WHOLE]
+            digits = max(len(str(abs(unscaled))) + exponent, 0) if unscaled else 0
+            plain = relation(digits, most)
+            found.add(("whole", plain, written is None, unscaled < 0))
+        if group == "places":
+            found.add(("places", MOST_PLACES in options, len(written) > 100))
+        if group == "trailing":
+            found.add(("trailing", bool(options), written.endswith("0")))
+        if group == "large":
+            found.add(("large", len(written) > 100, written.startswith("-")))
+        if group == "defaults":
+            found.add(("defaults", tuple(sorted(options.items()))))
+    return found
+
+
+def needed_72() -> dict[str, set[tuple]]:
+    """The classes the families of #72 must hold, named here apart from the lists that make the
+    cases."""
+    bounds: set[tuple] = set()
+    for fmt in ("number", "scan"):
+        bounds |= {("set", fmt, keys) for keys in BOUND_KEYS}
+        bounds |= {("switches", fmt, s) for s in SWITCH_NAMES.values()}
+        for label in ("integer", "decimal", "decimal-by-integer", "fraction"):
+            bounds |= {("relation", fmt, label, "within", "accepted")}
+            bounds |= {("relation", fmt, label, "at", "accepted")}
+            bounds |= {("relation", fmt, label, "past", "CHARACTER")}
+        bounds |= {("relation", fmt, "integer", "far", "CHARACTER")}
+        for what in ("leading-zeros", "trailing-zeros", "separators", "sign", "exponent-digits",
+                     "leading-point", "prefix", "special"):  # fmt: skip
+            bounds.add(("counted", fmt, what))
+    bounds |= {("parted", kind) for kind in ("digit", "separator", "point", "letter")}
+    bounds |= {("ends-before", True)}
+    for fmt in ("int64", "integer", "binary64", "binary32", "decimal"):
+        bounds |= {("read", fmt, fmt, "CHARACTER"), ("read", fmt, fmt, "accepted")}
+    bounds |= {("read", fmt, fmt, "accepted") for fmt in HEX_FLOATS}
+    bounds |= {("read", "unheld", fmt, "accepted") for fmt in ("rational", "complex", *HEX_FLOATS)}
+    bounds |= {
+        ("read", "order", fmt, v)
+        for fmt, v in [("int64", "CHARACTER"), ("int64", "max_length"), ("integer", "CHARACTER"),
+                       ("integer", "max_length"), ("decimal", "CHARACTER"),
+                       ("decimal", "exponent"), ("decimal", "min_length"),
+                       ("binary64", "CHARACTER"), ("binary64", "refuse_overflow"),
+                       ("binary32", "CHARACTER")]
+    }  # fmt: skip
+    bounds |= {("verdict", "number", "order", v) for v in ("max_length", "min_length")}
+    bounds |= {("verdict", f, "length", v) for f in ("number", "scan") for v in ("accepted",)}
+    bounds |= {("verdict", "number", "length", "max_length"), ("verdict", "scan", "length",
+                                                                "CHARACTER")}  # fmt: skip
+    bounds |= {("zero", fmt, b) for fmt in GRAMMAR_FORMATS for b in DIGIT_BOUNDS}
+    for options in (
+        {INTEGER_DIGITS: -1}, {INTEGER_DIGITS: 1025}, {DECIMAL_DIGITS: -1}, {DECIMAL_DIGITS: 1025},
+        {FRACTION_DIGITS: -1}, {FRACTION_DIGITS: 1025}, {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 4},
+    ):  # fmt: skip
+        bounds |= {("bad", fmt, tuple(sorted(options.items()))) for fmt in ("number", "scan")}
+    writer: set[tuple] = set()
+    writer |= {
+        ("tie", mode, places, where, parity, negative)
+        for mode in ROUNDINGS
+        for places in (0, 1, 3)
+        for where in ("at", "below", "above")
+        for parity in (0, 1)
+        for negative in (False, True)
+    }
+    writer |= {
+        ("zero", mode, kind, negative)
+        for mode in ROUNDINGS
+        for kind, negative in [("zero", False), ("to-zero", True), ("to-zero", False),
+                               ("negative", True), ("positive", False)]
+    }  # fmt: skip
+    writer |= {("least", n, most, True) for n in (1, 3) for most in (False, True)}
+    writer |= {("least", n, most, False) for n in (0, 1) for most in (False, True)}
+    writer |= {("whole", rel, refused, False) for rel, refused in
+               [("within", False), ("at", False), ("past", True), ("far", True)]}  # fmt: skip
+    writer |= {("whole", "at", True, False), ("whole", "at", True, True)}  # past after rounding
+    writer |= {("places", False, True), ("places", True, False), ("places", True, True)}
+    writer |= {("trailing", False, False), ("trailing", True, False), ("trailing", False, True)}
+    writer |= {("large", True, False), ("large", False, True)}
+    writer |= {("defaults", tuple(sorted({MOST_PLACES: 3, ROUNDING: "half_even"}.items()))),
+               ("defaults", ((LEAST_PLACES, 0),))}  # fmt: skip
+    writer |= {
+        ("options", tuple(sorted(o)))
+        for o in ({MOST_PLACES: 0}, {LEAST_PLACES: 0}, {MOST_WHOLE: 0},
+                  {MOST_PLACES: 0, LEAST_PLACES: 0})
+    }  # fmt: skip
+    return {BOUNDS_FAMILY: bounds, WRITER_FAMILY: writer}
+
+
+def complete_72(families: list[lc.Family]) -> None:
+    """Stops the writer where a family of #72 is missing, or a class it must hold, or where the
+    working group's tests or the issue's tables are not all carried."""
+    by_name = {f.name: f for f in families}
+    for name in (BOUNDS_FAMILY, RFC_9651_FAMILY, WRITER_FAMILY):
+        if name not in by_name:
+            raise SystemExit(f"the family {name} is missing")
+    have = {
+        BOUNDS_FAMILY: bound_classes(by_name[BOUNDS_FAMILY]),
+        WRITER_FAMILY: writer_classes(by_name[WRITER_FAMILY]),
+    }
+    for name, wanted in needed_72().items():
+        missing = wanted - have[name]
+        if missing:
+            raise SystemExit(
+                f"{name}: {len(missing)} classes missing, {sorted(missing, key=str)[:5]}"
+            )
+    groups = {case["id"].rsplit(".", 1)[0] for case in by_name[RFC_9651_FAMILY].cases}
+    for prefix, count in (("number-json", 44), ("serialisation", 15), ("issue", 15),
+                          ("issue-writes", 18)):  # fmt: skip
+        found = sum(g.split(".")[1] == prefix for g in groups)
+        if found != count:
+            raise SystemExit(f"{RFC_9651_FAMILY}: {found} groups of {prefix}, not {count}")
+
+
+# The choices of #72 that the issue leaves open, each met within a family: the cases resting on it.
+
+
+def whole_range(case: dict) -> bool:
+    """A writer's max_integer_digits of 0, 1,024 or 1,025: the range of 1 to 1,024 that the issue
+    gives the grammar's bounds and not the writer's."""
+    return case["format"] == WRITER and case.get("options", {}).get(MOST_WHOLE) in (
+        0,
+        UPPER,
+        UPPER + 1,
+    )
+
+
+def least_range(case: dict) -> bool:
+    """A writer's min_fraction_digits of 1,024 or 1,025 with no max_fraction_digits, which the issue
+    bounds by max_fraction_digits alone."""
+    options = case.get("options", {})
+    return (
+        case["format"] == WRITER
+        and MOST_PLACES not in options
+        and options.get(LEAST_PLACES) in (UPPER, UPPER + 1)
+    )
+
+
+CHOICES = {"writer-integer-digits": whole_range, "writer-least-places": least_range}
+
+
+def choices(suite: list[lc.Family]) -> dict[str, list[str]]:
+    """The ids of the cases that rest on each choice, in the suite's order."""
+    return {
+        name: [c["id"] for f in suite for c in f.cases if rests(c)]
+        for name, rests in CHOICES.items()
+    }
 
 
 if __name__ == "__main__":

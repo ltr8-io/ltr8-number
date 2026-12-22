@@ -341,8 +341,9 @@ suite held no fault.
 
 ## The formats
 
-Every format but `binary64-text` reads a text under a grammar, and `binary64-text` writes a
-binary64. No accepted case holds `written`. A format is named by what its value holds.
+Every format but `binary64-text` and `decimal-text` reads a text under a grammar. `binary64-text`
+writes a binary64, and `decimal-text` an exact decimal to a number of places (Writing). No accepted
+case holds `written`. A format is named by what its value holds.
 
 | Format | Asks | Value |
 |---|---|---|
@@ -358,6 +359,7 @@ binary64. No accepted case holds `written`. A format is named by what its value 
 | `binary64` | the `number` read to the nearest IEEE 754 binary64 | its bits |
 | `decimal` | the `number` read to a decimal, its digits as written | `{"exponent", "unscaled"}` |
 | `binary64-text` | a binary64 written as a token the grammar reads | `value` is its bits |
+| `decimal-text` | an exact decimal written as plain text to a number of places | `value` is `{"exponent", "unscaled"}` |
 
 ### The length of a text
 
@@ -407,10 +409,12 @@ digits too, and `decimal` holds its exponent to decimal128's (Typed reads).
 ### The grammar
 
 With every switch off it is RFC 8259 section 6's `number` and nothing more. Six switches widen
-it, and `refuse_exponent` narrows it:
+it, and `refuse_exponent` and the bounds on digits narrow it:
 
 ```abnf
 number       = special / based / [lead] decimal / [lead] natural
+                                             ; its natural and fraction digits bounded by
+                                             ; the bounds on digits, if set
 lead         = "-" / "+"                    ; "+" only with allow_plus_sign
 natural      = "0" / nonzero-digit *(sep DIGIT)
              / digits                        ; only with allow_leading_zeros
@@ -510,6 +514,56 @@ derives and checks. Where the issue gives the read alone, the scan beside it is 
 | `1.5e` | `END` 4; `END` 4 | `END` 4; `END` 4 | ends 3; `CHARACTER` 3 | ends 3; `CHARACTER` 3 |
 | `-`, `1.` | `END` 1, `END` 2 | the same | the same | the same |
 
+### The bounds on digits
+
+The three bounds of ltr8-io/ltr8-number#72 change no production of the ABNF. Each is a count of the
+`DIGIT`s of one run as written, and each is unset unless given:
+
+| Bound | Holds | RFC 9651's setting |
+|---|---|---|
+| `max_integer_digits` | the digits of `natural` in `[lead] natural`, a number with no point and no exponent, and in `decimal` where `max_decimal_integer_digits` is unset | 15 |
+| `max_decimal_integer_digits` | the digits of `natural` in `decimal`, a number with a point or an exponent | 12 |
+| `max_fraction_digits` | the digits of `digits` after the point of a `decimal` | 3 |
+
+Every digit written is counted. Leading zeros are counted, so `0000000000000001` is 16, and so are
+trailing zeros, so `1.2340` has four after the point. No separator, sign, prefix or digit of an
+exponent is counted. A leading point, `.5` under `allow_leading_point`, has no integer digits, and
+`max_fraction_digits` alone holds it. The bounds hold `number`, so every typed read of a number,
+and `scan`. They hold no `rational`, `complex`, `hex-float`, based integer or special value, each
+of which reads under a bound as with none: `0x1234` is a based integer under a `max_integer_digits`
+of 3.
+
+A bound changes which characters the grammar reads, and a text past one is refused by Refusals of
+the grammar, with no new reason. Under 3 no number begins with four digits, so `1234` is
+`CHARACTER` at 3. A separator after the last digit a bound admits is the character refused, since
+it needs a digit after it: with `allow_separators` and 3, `123_4` is `CHARACTER` at 3, and `1_234`
+is `CHARACTER` at 4. A point or an exponent's letter after more digits than
+`max_decimal_integer_digits` is the character refused: under 2, `123.5` and `123e5` are each
+`CHARACTER` at 3, and `1234` is read.
+
+The table of the issue, under RFC 9651's grammar: `allow_leading_zeros`, `refuse_exponent`,
+`max_integer_digits` 15, `max_decimal_integer_digits` 12 and `max_fraction_digits` 3, and no other
+switch. The writer derives each cell and checks it, and the family `rfc-9651` states each, in the
+groups `rfc-9651.issue.*`.
+
+| Text | `scan` | `number` |
+|---|---|---|
+| `123456789012345` | ends 15 | read |
+| `1234567890123456` | `CHARACTER` 15 | `CHARACTER` 15 |
+| `0000000000000001` | `CHARACTER` 15 | `CHARACTER` 15 |
+| `-000000000000001` | ends 16 | read |
+| `1234567890123456, 1` | `CHARACTER` 15 | `CHARACTER` 15 |
+| `123456789012.123` | ends 16 | read |
+| `1234567890123.0` | `CHARACTER` 13 | `CHARACTER` 13 |
+| `1234567890123.` | `CHARACTER` 13 | `CHARACTER` 13 |
+| `1.1234` | `CHARACTER` 5 | `CHARACTER` 5 |
+| `-1.1234` | `CHARACTER` 6 | `CHARACTER` 6 |
+| `1.230` | ends 5 | read |
+| `1.` | `END` 2 | `END` 2 |
+| `1..4` | `CHARACTER` 2 | `CHARACTER` 2 |
+| `- 42` | `CHARACTER` 1 | `CHARACTER` 1 |
+| `1.5.4` | ends 3 | `CHARACTER` 3 |
+
 ### Refusals of the grammar
 
 A text of a length the options admit that a format's production does not match whole is refused at
@@ -529,6 +583,9 @@ the rule above gives the same index, since `nonzero-digit` refuses the first zer
 `CHARACTER` at 2. A run the grammar does not finish is refused by the rule above. Leading zeros, and
 a number with no exponent, states it in full.
 
+A bound on digits refuses by the rule above, as The bounds on digits states: a text past a bound
+has no longer prefix that some number of the bounded grammar begins with.
+
 ### `scan`
 
 `scan` reads the longest prefix of the text that some `number` begins with, as a `number` refusal
@@ -538,6 +595,18 @@ goes on, `END` where it is the whole text. So `12,` ends at 2 and `01` at 1, whi
 `CHARACTER` at 2, not read as `1`: a scan never gives back a point or an exponent it took. Read
 from a range of a larger text, both its end and a refusal's index count from the larger text's
 start.
+
+A bound on digits makes the one exception to the longest prefix. Where the prefix ends because a
+bound refuses the next character, and the grammar of the same switches with no bound reads that
+character into the number, the scan does not end there: it is refused `CHARACTER` at that index.
+So a scan never ends between two digits that a bound parts, nor before a point or an exponent's
+letter that a decimal's bound refuses. Under RFC 9651's grammar `1234567890123456` is `CHARACTER`
+at 15, and not the number of its first 15 digits, and `1234567890123.5` is `CHARACTER` at 13, and
+not the integer of 13 digits before the point. A character that ends a number with no bound ends
+it under one: under a `max_integer_digits` of 3, `123,` ends at 3. Under `refuse_exponent` an `e`
+is in no number, so a scan ends before it, bound or not: under `refuse_exponent` and a
+`max_decimal_integer_digits` of 2, `123e5` ends at 3, and to `number` it is `CHARACTER` at 3. The
+next character is that of the range read: a range that ends where a bound does is a number.
 
 ### Values
 
@@ -726,6 +795,17 @@ every switch on, or all on, it means the five: the two are on only where a case 
 format also takes `min_length` and `max_length`, each an integer (The length of a text); `scan`
 takes them as options of its grammar, and is not held to them.
 
+Every format that reads a text takes the three bounds on digits of ltr8-io/ltr8-number#72,
+`max_integer_digits`, `max_decimal_integer_digits` and `max_fraction_digits`, each an integer,
+unset unless given (The bounds on digits). They hold `number` and `scan`, and every typed read of
+a number. `rational`, `complex`, `hex-float` and `hex-float32` take them and read as with none.
+Each is 1 to 1,024. A grammar is not built, and the case is `{"options": true}`, where one is
+outside that, or where `max_decimal_integer_digits` is above `max_integer_digits`: for `scan` as for
+the rest, and in each format. In a typed read a bound is of the form. It is judged after
+`min_length` and `max_length`, and before `SPECIAL_VALUE`, `DECIMAL`, `RANGE`, `integer`'s
+`max_length` on its value's digits, the limit `exponent`, `refuse_overflow`, and the bounds and the
+step on the value. The groups `choice-digit-bounds.order.*` state the order.
+
 `int64` and `integer` take `allow_integral_decimals`, a boolean: a decimal whose value is an
 integer, `1.0`, `1e3`, `100e-2`, is read as that integer.
 
@@ -776,11 +856,43 @@ text.
 read back by the grammar with every switch on. A finite binary64 is written in the port's own
 spelling, which must read back to the same bits, and is stated by no case.
 
-A port may write an exact decimal as text. No format asks it, and the spelling is the port's own, or
-its host's where the type is the host's: 1 and 3 may be `1e3`, `1E+3` or `1000`. The text is a
-`number` of RFC 8259 and reads back to the same number, under a `max_length` that admits it. Whether
-it reads back to the same `unscaled` and `exponent` is the port's to say. Each port tests this for
-itself.
+`decimal-text` writes an exact decimal as plain text to a number of places, by the writer of
+ltr8-io/ltr8-number#72. Its `value` is `unscaled` and `exponent`, as a `decimal` is (Values), and
+its writer takes four options:
+
+| Option | Unset | Does | RFC 9651's setting |
+|---|---|---|---|
+| `max_fraction_digits` | no rounding | rounds to at most this many places, 0 to 1,024 | 3 |
+| `min_fraction_digits` | 0 | writes at least this many places, with zeros, 0 to `max_fraction_digits` | 1 |
+| `rounding` | `half_even` | the rule at a tie: `half_even`, or `half_away_from_zero` | `half_even` |
+| `max_integer_digits` | none | refuses a value of more digits before the point, once rounded, 1 to 1,024 | 12 |
+
+- **The text** is an optional `-`, the integer digits with no leading zero (`0` for none), and
+  then, where there is a fraction digit to write, a `.` and the fraction. It is never written with
+  an exponent. Trailing zeros are dropped down to `min_fraction_digits`, so the number is written
+  and not its scale: 150 and -2 is `1.5`. A zero, and any value that rounds to one, has no sign:
+  -5 and -4 is `0.0` under RFC 9651's setting. `min_fraction_digits` 1 gives `1.0` and `0.0`, and 0
+  gives `1` and `1000`.
+- **The text reads back.** It is a `number` of RFC 8259, with no switch, and `number` reads it to
+  the number written, once rounded. The writer asserts it of every case.
+- **A refusal.** A value whose integer digits, once rounded, are more than `max_integer_digits` is
+  refused for the constraint of that name: 9999999999999996 and -4 rounds to 13 digits, and is
+  refused under 12. A port's refusal carries the figure as data and no index. The case states the
+  constraint's name alone, as the contract has a constraint, and the figure is the case's own
+  option: a reader may hold the port's figure to it. A value is judged from its exponent before its
+  digits are written out, so 1 and 6144 is refused under 12 without its 6,145 digits.
+- **Options that make no writer.** The case is `{"options": true}` where `max_fraction_digits` is
+  outside 0 to 1,024, where `min_fraction_digits` is below 0 or above `max_fraction_digits`, or
+  above 1,024 where that is unset, or where `max_integer_digits` is outside 1 to 1,024. A
+  `rounding` of another name makes none either, which no case states.
+- **No float.** The writer takes an exact decimal and never a binary float. A caller with a float
+  converts it through its shortest text first. No case gives a float.
+
+Beside the writer, a port's exact decimal may write itself as text. No format asks it, and the
+spelling is the port's own, or its host's where the type is the host's: 1 and 3 may be `1e3`,
+`1E+3` or `1000`. The text is a `number` of RFC 8259 and reads back to the same number, under a
+`max_length` that admits it. Whether it reads back to the same `unscaled` and `exponent` is the
+port's to say. Each port tests this for itself.
 
 ## Allowed differences
 
@@ -798,7 +910,15 @@ from it. Eleven cases refuse that option, one a format that takes it and each wi
 On each, such a port is held to this in place of the refusal: the grammar is made, and the format's
 read refuses a text of 129 code points for `max_length` and not one of 128. Of `scan`, which no
 length holds, the grammar is made and no more. The eleven are run and not skipped. No port reads a
-bound of 0 as one not set.
+bound or a step on the value of 0 as one not set.
+
+A port whose entry there says that a bound on digits of 0 is one not set makes the grammar, or the
+writer, as if it were unset. Thirty-four cases refuse such an option, each with no other: a bound
+of 0 in each of the eleven formats that read a text, for each of the three bounds, in the groups
+`choice-digit-bounds.options.zero.*`, and the writer's `max_integer_digits` of 0. On each, such a
+port is held to this in place of the refusal: the grammar or the writer is made, and no more. The
+thirty-four are run and not skipped. The writer's `max_fraction_digits` of 0 is a setting, and no
+port reads it as unset.
 
 ## The capabilities
 
@@ -806,8 +926,10 @@ bound of 0 as one not set.
 |---|---:|---|
 | `octets` | 779 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
-| `allow_leading_zeros` | 4,872 | its grammar has no switch for leading zeros |
-| `refuse_exponent` | 4,872 | its grammar has no switch that refuses an exponent |
+| `allow_leading_zeros` | 8,962 | its grammar has no switch for leading zeros |
+| `refuse_exponent` | 8,962 | its grammar has no switch that refuses an exponent |
+| `digit_bounds` | 6,784 | its grammar has no bound on digits |
+| `decimal_writer` | 264 | it has no writer of an exact decimal to places |
 
 A case whose `options` give `allow_leading_zeros`, `true` or `false`, marks the capability of that
 name, and one whose `options` give `refuse_exponent` marks that one; a case that gives both marks
@@ -819,6 +941,22 @@ port that lacks the switch has no option of that name to give, so it cannot ask 
 A port that has the switch declares nothing, and its reader gives the switch to the grammar of every
 case that gives it, as the case gives it.
 
+A case of a format that reads a text, whose `options` give any of the three bounds on digits, marks
+`digit_bounds`, whatever the figure: a bound that builds no grammar is still an option that a port
+without the bounds cannot give. Every case of `decimal-text` marks `decimal_writer`. A bound has no
+value that says it is unset, so no case gives one unset. A port has the three bounds or none, and
+the writer or none, and declares the one capability it lacks.
+
+## The choices
+
+The readings that the issue, ltr8-io/ltr8-number#72, leaves unstated, and that this hub has chosen.
+Each row names every case that rests on it, and `check.py` holds the list to the writer's.
+
+| Choice | Reading | Cases |
+|---|---|---|
+| The range of the writer's `max_integer_digits` | 1 to 1,024, the range the issue gives the grammar's bounds and the upper bound of every figure of this library. 0 makes no writer, as a figure that admits no integer digit but those of a zero | `choice-decimal-text.whole.upper.1`, `choice-decimal-text.whole.upper.2`, `choice-decimal-text.whole.upper.3`, `choice-decimal-text.whole.upper.4`, `choice-decimal-text.options.7`, `choice-decimal-text.options.9` |
+| `min_fraction_digits` with `max_fraction_digits` unset | 0 to 1,024, the issue bounding it by `max_fraction_digits` alone | `choice-decimal-text.places.8`, `choice-decimal-text.options.4` |
+
 ## The families
 
 | Family | Cases | What it aims at | Answers from |
@@ -828,7 +966,9 @@ case that gives it, as the case gives it.
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound and past decimal128's, a decimal of 1,024 digits written out, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
+| [`choice-decimal-text`](choice-decimal-text.json) | 231 | An exact decimal written as plain text to a number of places: each rounding at a tie and beside it, of either sign and each parity, to 0, 1 and 3 places; zeros, signed and rounded to; `min_fraction_digits` 0, 1 and 3; `max_integer_digits` at its figure, one past it after rounding and far past it; many places and large values under no option; trailing zeros dropped; options given at their defaults; and the options that make no writer | the library's writer, ltr8-io/ltr8-number#72, this README, Writing |
 | [`choice-decimal-exponent`](choice-decimal-exponent.json) | 97 | The exponent of an exact decimal, held to IEEE 754 decimal128's, subnormals included: each end and one past it, of either sign and of several digits; values of more digits written out than the default length, read at it; exponents past an int64; zeros of any exponent, clamped; the rule under the switches, the length and the bounds, and after the length and the form; and an integer, which keeps its limit on digits written out | IEEE 754 decimal128's exponent range; this README, Typed reads |
+| [`choice-digit-bounds`](choice-digit-bounds.json) | 6,647 | Texts at, below and past each of `max_integer_digits`, `max_decimal_integer_digits` and `max_fraction_digits`, set alone and together, beside the switches of ltr8-io/ltr8-number#71 and the five: digits counted as written, leading and trailing zeros among them, and no separator, sign, prefix or digit of an exponent; a scan, which a bound refuses and does not end early; every typed read; what no bound holds; the order of the refusals; a bound of 1,024; and the options that build no grammar | the library's grammar and its bounds, ltr8-io/ltr8-number#72, this README, The bounds on digits |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
 | [`choice-leading-zeros`](choice-leading-zeros.json) | 6,112 | Texts with leading zeros and without, under `allow_leading_zeros` and `refuse_exponent` each unset and set, alone and together, beside the five switches: before each kind of part, of each sign, with separators, before a prefix and a special value, beside a digit of another script; each rational's numerator and denominator, a denominator of zeros alone among them; each magnitude of a complex; a hexadecimal float; the edges of each typed read; a length and one past it, every zero counted; the texts `-` and `1.` of the issue's table in every format; each switch given `false`, alone and beside the other set | the library's grammar and its switch `allow_leading_zeros`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-hex-float32`](choice-hex-float32.json) | 86 | The same texts, and those at and beside the points a binary32 rounds at, read to the nearest binary32, rounded once | the library's grammar; IEEE 754 rounding |
@@ -845,14 +985,26 @@ case that gives it, as the case gives it.
 | [`other-digits`](other-digits.json) | 632 | A digit of another script in each place that a digit may stand, in every form and every read of a text: Arabic-Indic, Devanagari and fullwidth digits, and one beyond the BMP; a superscript and a fullwidth letter in some; and where a scan ends at one | RFC 5234 appendix B.1's `DIGIT` and `HEXDIG`; this README's index |
 | [`refusals`](refusals.json) | 139 | Numbers cut at each place, and broken there by a character | RFC 8259 section 6; this README's index |
 | [`rfc-8259`](rfc-8259.json) | 84 | RFC 8259 section 6's number, section 13's examples, and texts it refuses | RFC 8259 sections 6 and 13 |
+| [`rfc-9651`](rfc-9651.json) | 170 | RFC 9651's grammar of an Integer and a Decimal over the 44 tests of the working group's `number.json`, each read by `number` and `scan`, and an accepted item by `int64` or `decimal`; the table of ltr8-io/ltr8-number#72; and the writer of RFC 9651's setting over the 15 decimals of the working group's `serialisation-tests/number.json` and the issue's table of writes | RFC 9651 sections 3.3.1, 3.3.2, 4.1.5 and 4.2.4; `httpwg/structured-field-tests` at `d2631437`; this README |
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 17,686 | | |
+| Total | 24,734 | | |
 
-A case of a family other than `choice-length-limit`, `choice-decimal-exponent` and
-`choice-leading-zeros`, each of which asks the default maximum length, that the default would refuse
-states a `max_length` of 1,024, unless that would refuse it too.
+A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
+`choice-leading-zeros` and `choice-digit-bounds`, each of which asks the default maximum length,
+that the default would refuse states a `max_length` of 1,024, unless that would refuse it too.
+
+The family `rfc-9651` reads under RFC 9651's grammar, as The bounds on digits gives it, and writes
+under RFC 9651's setting: `max_fraction_digits` 3, `min_fraction_digits` 1, `half_even` and
+`max_integer_digits` 12. Each test of the working group's is a group, `rfc-9651.number-json.*` or
+`rfc-9651.serialisation.*`, named for the test: its name in lower case, each run of other
+characters a hyphen. A test of an item that must fail is refused by `number`, and one of a list by
+`scan`; a test of an item read is read whole by `number` to the value the file states, and one of a
+list is scanned and its first member read to it. The working group's names, raw texts and verdicts
+are this library's reading of them, and its reasons and indexes are this library's. The two tests of
+an Integer in `serialisation-tests/number.json`, `1000000000000000` and its negative, are of
+RFC 9651's range of an Integer, which is the caller's, and are not carried.
 
 Every verdict is computed by `../tools/write_cases.py` from regular expressions it builds from the
 ABNF above, and every one under no switch is held to an expression written from RFC 8259 section 6's
@@ -865,7 +1017,24 @@ an accepted value is not the one Python's `decimal.Decimal`, or `int` of a based
 the text. Before any family is made, the writer holds a table of anchors written by hand, texts with
 the answers this README states for them, a text for each ruled point of the two switches that would
 move were the point read otherwise, so that a fault made in both the expressions and the walk at
-once still stops it. Values are Python's `int` and `fractions.Fraction`. A binary64 and a binary32
+once still stops it.
+
+The bounds on digits are held the same way: the expressions and the walk each count a run's digits,
+and the writer stops where they part. The `scan` exception is derived in both, by the expressions
+from the grammar of the same switches with no bound, and by the walk from where a bound stopped it.
+A case of `number`, `scan` or a typed read of a number under a bound, of a text that the grammar of
+no bound reads, is held to a third reading that counts each run's digits by hand, and a case of a
+form no bound holds to the same read with the bounds removed. `decimal-text` is written twice, in
+integers and by Python's `decimal` under a context of its own, and a text the two write apart stops
+the writer; every text written is read back as Writing says. The working group's tests are held to
+a table written by hand, of each test's name, raw text and verdict, and a case that answers
+otherwise stops the writer. The families of ltr8-io/ltr8-number#72 stop it where a class of text, a
+setting, a figure against its bound, a rounding, a sign or a parity is missing from them, where a
+test of the working group's is not carried, or where a cell of the issue's two tables is not what
+the writer derives. The anchors hold each cell of the two tables, the working group's writes, and a
+text for each ruled point of the bounds.
+
+Values are Python's `int` and `fractions.Fraction`. A binary64 and a binary32
 are rounded by the writer from the exact value, in integers; the binary64 of a decimal text is held
 to Python's `float`, and of a hexadecimal one to `float.fromhex`, both of which round once, and a
 binary32 is held to its two neighbours, neither of which lies nearer the exact value. A disagreement
