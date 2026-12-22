@@ -31,8 +31,8 @@ Five are listed, and three change an answer.
   `MaxIntegerDigits`, for the same reason, and so makes the grammar or the writer as if it were
   unset. The other ports refuse to make one, since each bound is 1 to 1,024. The writer's
   `MaxFractionDigits` of 0 is a setting, rounding to an integer, so it is a `*int` and the Go reads
-  it as every port does. These are ltr8-io/ltr8-number#72's, and no port holds them yet. The rule
-  is in the same section, over thirty-four cases.
+  it as every port does. These are ltr8-io/ltr8-number#72's, and no port's `main` holds them. The
+  rule is in the same section, over thirty-four cases.
 
 ## Ones that change no answer
 

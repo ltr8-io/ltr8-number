@@ -3523,6 +3523,11 @@ BOUND_ORDER = [
     ("int64", "1234", {INTEGER_DIGITS: 3, "max_length": 3}),
     ("decimal", "1.2345", {FRACTION_DIGITS: 3, "min_length": 7}),
 ]
+# A separator after the last digit a bound admits, under that bound and allow_separators alone.
+SEPARATOR_TEXTS = [
+    ({**SEP, INTEGER_DIGITS: 3}, ["123_", "123_x", "123_4", "123_,"]),
+    ({**SEP, FRACTION_DIGITS: 2}, ["1.55_", "1.55_x", "1.55_5"]),
+]
 # Options on the bounds that build no grammar, in each format and in number and scan.
 BAD_BOUNDS = [{INTEGER_DIGITS: -1}, {INTEGER_DIGITS: 1025}, {DECIMAL_DIGITS: -1},
               {DECIMAL_DIGITS: 1025}, {FRACTION_DIGITS: -1}, {FRACTION_DIGITS: 1025},
@@ -3539,7 +3544,8 @@ def choice_digit_bounds(w: Writer) -> None:
         " ltr8-io/ltr8-number#71 and the five: digits counted as written, leading and trailing"
         " zeros among them, and no separator, sign, prefix or exponent's digit; a scan, which a"
         " bound refuses and does not end early; every typed read; what no bound holds; the order"
-        " of the refusals; a bound of 1,024; and the options that build no grammar.",
+        " of the refusals; a bound of 1,024; the options that build no grammar; and a separator"
+        " after the last digit a bound admits.",
     )
 
     def add(group: str, fmt: str, text: str, options: dict) -> None:
@@ -3594,6 +3600,12 @@ def choice_digit_bounds(w: Writer) -> None:
     for options in BAD_BOUNDS:
         for fmt in ("number", "scan"):
             w.refused(cases, name, "options", fmt, options)
+    # A separator after the last digit a bound admits, with a digit after it, with another
+    # character, and at the end: a scan refuses at the separator in each (The choices).
+    for options, texts in SEPARATOR_TEXTS:
+        for text in texts:
+            for fmt in ("number", "scan"):
+                add("separator", fmt, text, options)
 
 
 # The issue's table of RFC 9651's grammar, with the hub's scan and number for each text, written by
@@ -4195,31 +4207,53 @@ def complete_72(families: list[lc.Family]) -> None:
             raise SystemExit(f"{RFC_9651_FAMILY}: {found} groups of {prefix}, not {count}")
 
 
-# The choices of #72 that the issue leaves open, each met within a family: the cases resting on it.
+# The choices of #72 that the issue leaves open, each met within a family: the cases that another
+# reading, named in each function, would answer otherwise.
 
 
 def whole_range(case: dict) -> bool:
-    """A writer's max_integer_digits of 0, 1,024 or 1,025: the range of 1 to 1,024 that the issue
-    gives the grammar's bounds and not the writer's."""
-    return case["format"] == WRITER and case.get("options", {}).get(MOST_WHOLE) in (
-        0,
-        UPPER,
-        UPPER + 1,
-    )
+    """The options of a writer refused only for a max_integer_digits of 0 or past 1,024: the cases
+    that a reading admitting 0, or one with no upper bound, would answer otherwise."""
+    options = case.get("options", {})
+    if case["format"] != WRITER or "value" in case or MOST_WHOLE not in options:
+        return False
+    rest = {k: v for k, v in options.items() if k != MOST_WHOLE}
+    return writes(rest) and (options[MOST_WHOLE] == 0 or options[MOST_WHOLE] > UPPER)
 
 
 def least_range(case: dict) -> bool:
-    """A writer's min_fraction_digits of 1,024 or 1,025 with no max_fraction_digits, which the issue
-    bounds by max_fraction_digits alone."""
+    """A writer's min_fraction_digits with no max_fraction_digits: written where it is above 0,
+    which a reading of "0 to max_fraction_digits" as 0 where that is unset refuses; and refused
+    only for being past 1,024, which a reading with no upper bound admits."""
     options = case.get("options", {})
-    return (
-        case["format"] == WRITER
-        and MOST_PLACES not in options
-        and options.get(LEAST_PLACES) in (UPPER, UPPER + 1)
-    )
+    if case["format"] != WRITER or MOST_PLACES in options or LEAST_PLACES not in options:
+        return False
+    if "value" in case:
+        return options[LEAST_PLACES] > 0
+    rest = {k: v for k, v in options.items() if k != LEAST_PLACES}
+    return writes(rest) and options[LEAST_PLACES] > UPPER
 
 
-CHOICES = {"writer-integer-digits": whole_range, "writer-least-places": least_range}
+def scan_at_trailing_separator(case: dict) -> bool:
+    """A scan refused at a separator after the last digit a bound admits, with no digit after the
+    separator: a reading that applies the exception only between two digits, and before a point or
+    an exponent's letter, ends the scan before the separator."""
+    refused, options = case.get("refused", {}), case.get("options", {})
+    if case["format"] != "scan" or refused.get("reason") != "CHARACTER":
+        return False
+    if not any(b in options for b in DIGIT_BOUNDS):
+        return False
+    text, k = lc.as_text(case["input"]), refused["index"]
+    if text[k] != "_" or (k + 1 < len(text) and text[k + 1] in DIGITS):
+        return False
+    return grammar(options).matches("number", text[:k])
+
+
+CHOICES = {
+    "writer-integer-digits": whole_range,
+    "writer-least-places": least_range,
+    "scan-trailing-separator": scan_at_trailing_separator,
+}
 
 
 def choices(suite: list[lc.Family]) -> dict[str, list[str]]:

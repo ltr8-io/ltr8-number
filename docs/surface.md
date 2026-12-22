@@ -87,8 +87,8 @@ with no exponent.
 
 ltr8-io/ltr8-number#72 proposes three bounds of the grammar on a number's digits as written, and a
 writer of an exact decimal to a number of places (A write, below). The names in the tables are the
-issue's, those each port is to give them. No port's `main` holds a bound or the writer. The Java's
-two switches of #71 are on its pull request ltr8-io/ltr8-number-java#29, open, and on no `main`.
+issue's, those each port is to give them. No port's `main` holds a bound, the writer, or either
+switch of #71.
 [`conformance/cases/README.md`](../conformance/cases/README.md), The bounds on digits and Writing,
 states what each reads and writes, and the capabilities `digit_bounds` and `decimal_writer` let a
 port without them decline their cases.
@@ -105,7 +105,8 @@ Of point 4, the owner then said, of the reply that a scan refuses at a bound:
 The words in quotation marks are the manager's reply to that question, and not the owner's.
 
 Of point 11, the version: "the next version will include all fixes with the version number to be
-determined when ready." So the next version holds #71 and #72, and no number is set for it here.
+determined when ready." This hub reads those words, on point 11 as the issue's comment names it,
+so: the next version holds #71 and #72, and no number is set for it here.
 
 Point 12 is ltr8-io/ltr8-number#74, value bounds, and no part of this.
 
@@ -129,8 +130,8 @@ This hub reads the ten points so, as the issue proposed them:
     shortest text.
 
 What the issue leaves unstated, this hub has chosen, and the cases README lists it under The
-choices: the range of the writer's `max_integer_digits`, and that of `min_fraction_digits` with
-`max_fraction_digits` unset.
+choices: the range of the writer's `max_integer_digits`, that of `min_fraction_digits` with
+`max_fraction_digits` unset, and a scan at a separator after the last digit a bound admits.
 
 ## The formats of a text
 
