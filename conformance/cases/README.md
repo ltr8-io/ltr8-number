@@ -908,14 +908,21 @@ its writer takes four options:
   is refused from the digits' count, under `max_integer_digits`; and a zero is written `0`, with
   the places `min_fraction_digits` asks, whatever its exponent. The case format's `value` states
   an exponent of -2,147,483,647 to 2,147,483,648, the least and the greatest that the Java's
-  `BigDecimal` holds, whose scale is an `int`. Every other host holds more: the TypeScript's
-  `Decimal` an exponent that is a safe integer, the Go's an `int64`, the Rust's `BigDecimal` a
-  scale of `i64`, and the Python's `decimal` an exponent to its `MAX_EMAX` and `MIN_EMIN`, about
-  10^18, under a context of its own. So every case is stated to every port, behind no capability.
-  The groups `choice-decimal-text.vast-*` and `choice-decimal-text.zero-positive` hold it, at the
-  scales 10^4, 10^6, 10^9 and 2,147,483,647 and the exponents to 2,147,483,648. They are large on
+  `new BigDecimal(BigInteger, int)` builds, whose scale is an `int`. The other hosts' public
+  surfaces build these exponents: the TypeScript's `Decimal` a safe integer; the Rust's
+  `BigDecimal::new` a scale of `i64`; the Python's `Decimal` of a tuple -1,999,999,999,999,999,997
+  to 999,999,999,999,999,999; and the Go's `NewDecimal` and `NewDecimalFromBigInt` an `int32`,
+  -2,147,483,648 to 2,147,483,647. So the cases of an exponent of 2,147,483,648, which the Go
+  cannot build, mark the capability `exponent_past_int32`, and every class of theirs is asked at
+  2,147,483,647 as well, behind no capability. The groups `choice-decimal-text.vast-*` and
+  `choice-decimal-text.zero-positive` hold it, at the scales 10^4, 10^6, 10^9 and 2,147,483,647,
+  and the exponents to 2,147,483,648. A tie, one digit either side of it, and the scale where the
+  places dropped equal the precision are asked at 0, 3 and 1,024 places, at precisions to 3,001
+  digits; at a scale of 2,147,483,647 that last needs as many digits, which no case can state. Nor
+  can a case state a negative zero, since an unscaled value is an integer. The cases are large on
   purpose: a writer that builds a power of ten of the scale, or writes out the digits of a value it
-  rounds or refuses, does not finish them in any time a build allows.
+  rounds or refuses, fails or does not finish them. The JDK's `setScale`, which builds that power,
+  takes about a second on JDK 25 at a scale of 10^7 and throws an `ArithmeticException` at 10^9.
 
 Beside the writer, a port's exact decimal may write itself as text. No format asks it, and the
 spelling is the port's own, or its host's where the type is the host's: 1 and 3 may be `1e3`,
@@ -958,7 +965,8 @@ port reads it as unset.
 | `allow_leading_zeros` | 8,968 | its grammar has no switch for leading zeros |
 | `refuse_exponent` | 8,962 | its grammar has no switch that refuses an exponent |
 | `digit_bounds` | 6,848 | its grammar has no bound on digits |
-| `decimal_writer` | 582 | it has no writer of an exact decimal to places |
+| `decimal_writer` | 884 | it has no writer of an exact decimal to places |
+| `exponent_past_int32` | 14 | it cannot build a decimal of an exponent past an `int32` |
 
 A case whose `options` give `allow_leading_zeros`, `true` or `false`, marks the capability of that
 name, and one whose `options` give `refuse_exponent` marks that one; a case that gives both marks
@@ -974,7 +982,9 @@ A case of a format that reads a text, whose `options` give any of the three boun
 `digit_bounds`, whatever the figure: a bound that builds no grammar is still an option that a port
 without the bounds cannot give. Every case of `decimal-text` marks `decimal_writer`. A bound has no
 value that says it is unset, so no case gives one unset. A port has the three bounds or none, and
-the writer or none, and declares the one capability it lacks.
+the writer or none, and declares the one capability it lacks. A case of `decimal-text` whose value's
+exponent is 2,147,483,648, one past an `int32`, marks `exponent_past_int32` as well: a port whose
+public decimal takes an exponent of an `int32` cannot build its value.
 
 ## The choices
 
@@ -1009,7 +1019,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound and past decimal128's, a decimal of 1,024 digits written out, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
-| [`choice-decimal-text`](choice-decimal-text.json) | 549 | An exact decimal written as plain text to a number of places: each rounding at a tie and beside it, of either sign and each parity, to 0, 1 and 3 places; zeros, signed and rounded to; `min_fraction_digits` 0, 1 and 3; `max_integer_digits` at its figure, one past it after rounding and far past it; many places and large values under no option; trailing zeros dropped; options given at their defaults; the options that make no writer; and values of a vast scale, to the largest the value states, far below half a unit, at a tie and one digit either side far down, and of a vast positive exponent; trailing zeros of a vast precision; and a zero of a positive exponent | the library's writer, ltr8-io/ltr8-number#72, this README, Writing |
+| [`choice-decimal-text`](choice-decimal-text.json) | 851 | An exact decimal written as plain text to a number of places: each rounding at a tie and beside it, of either sign and each parity, to 0, 1 and 3 places; zeros, signed and rounded to; `min_fraction_digits` 0, 1 and 3; `max_integer_digits` at its figure, one past it after rounding and far past it; many places and large values under no option; trailing zeros dropped; options given at their defaults; the options that make no writer; and values of a vast scale, to the largest the value states, far below half a unit; at a tie, one digit either side of it far down, and where the places dropped equal the precision, at 0, 3 and 1,024 places; of a vast positive exponent; trailing zeros of a vast precision; and a zero of a positive exponent | the library's writer, ltr8-io/ltr8-number#72, this README, Writing |
 | [`choice-decimal-exponent`](choice-decimal-exponent.json) | 97 | The exponent of an exact decimal, held to IEEE 754 decimal128's, subnormals included: each end and one past it, of either sign and of several digits; values of more digits written out than the default length, read at it; exponents past an int64; zeros of any exponent, clamped; the rule under the switches, the length and the bounds, and after the length and the form; and an integer, which keeps its limit on digits written out | IEEE 754 decimal128's exponent range; this README, Typed reads |
 | [`choice-digit-bounds`](choice-digit-bounds.json) | 6,711 | Texts at, below and past each of `max_integer_digits`, `max_decimal_integer_digits` and `max_fraction_digits`, set alone and together, beside the switches of ltr8-io/ltr8-number#71 and the five: digits counted as written, leading and trailing zeros among them, and no separator, sign, prefix or digit of an exponent; a scan, which a bound refuses and does not end early; every typed read; what no bound holds; the order of the refusals; a bound of 1,024; the options that build no grammar; a separator after the last digit a bound admits; and separators within each run a bound holds, at the bound and one past it | the library's grammar and its bounds, ltr8-io/ltr8-number#72, this README, The bounds on digits |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
@@ -1032,7 +1042,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 25,116 | | |
+| Total | 25,418 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros` and `choice-digit-bounds`, each of which asks the default maximum length,

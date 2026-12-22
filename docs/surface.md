@@ -257,4 +257,6 @@ the last place kept rounds to zero, and one of a vast positive exponent is refus
 `max_integer_digits`, without a power of ten of the scale built or the digits written out. The
 cases `choice-decimal-text.vast-*` and `choice-decimal-text.zero-positive` hold it, to the exponents
 -2,147,483,647 and 2,147,483,648 that the case format's value states
-([`conformance/cases/README.md`](../conformance/cases/README.md), Writing).
+([`conformance/cases/README.md`](../conformance/cases/README.md), Writing). The Go's public decimal
+takes an exponent of an `int32`, and cannot build the greatest; the cases of it mark the capability
+`exponent_past_int32` ([`differences.md`](differences.md)).

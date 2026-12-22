@@ -3913,7 +3913,15 @@ VAST_SCALES = [10**4, 10**6, 10**9, LARGEST_SCALE]
 # Far below half a unit of the last place kept, at each vast scale: a digit, many digits, zero.
 BELOW_VALUES = [1, -1, 0, 4, -4, 123456789, -987654321, int("9" * 300), -int("9" * 300)]
 # The positive exponents, to 2^31, the greatest the value states, the Java's least scale negated.
-POSITIVE_SCALES = [13, 10**4, 10**9, 2**31]
+# 2^31 is past an int32, and marks the capability exponent_past_int32; 2^31 - 1 is the greatest
+# exponent every port's public surface builds, and marks none.
+POSITIVE_SCALES = [13, 10**4, 10**9, 2**31, 2**31 - 1]
+# The places beside RFC 9651's three that a tie, a near tie and a boundary are asked at.
+PLACE_SETTINGS = [
+    (f"places-{places}{suffix}", {MOST_PLACES: places, ROUNDING: mode})
+    for places in (0, UPPER)
+    for suffix, mode in (("", "half_even"), ("-away", "half_away_from_zero"))
+]
 # Trailing zeros of a vast precision: 1 and 1.5 written with 3,000 zeros, and 10^2000.
 TRAILING_VAST = [(10**3000, -3000), (15 * 10**3000, -3001), (10**3000, -1000),
                  (10**3000, -3003), (10**3000, -3004), (-(10**3000), -3004)]  # fmt: skip
@@ -3922,36 +3930,38 @@ ZERO_POSITIVE_OPTIONS = [{MOST_WHOLE: 1}, {MOST_WHOLE: 1, MOST_PLACES: 3, LEAST_
                          {MOST_PLACES: 3, LEAST_PLACES: 3}]  # fmt: skip
 
 
-def tie_values_vast() -> list[tuple[int, int]]:
-    """Exact ties of three places at a precision of 2,001 and 3,001 digits: the digits kept are
-    0, 1, 2 or 12, of each parity, and then a 5 and zeros alone; of either sign."""
+def tie_values_vast(places: int = 3) -> list[tuple[int, int]]:
+    """Exact ties of a number of places, three unless given, at a precision of 2,001 and 3,001
+    digits: the digits kept are 0, 1, 2 or 12, of each parity, and then a 5 and zeros alone; of
+    either sign."""
     out = []
     for zeros in (2000, 3000):
         for kept in ("", "1", "2", "12"):
             digits = int(kept + "5" + "0" * zeros)
             for sign in (1, -1):
-                out.append((sign * digits, -(zeros + 1 + 3)))
+                out.append((sign * digits, -(zeros + 1 + places)))
     return out
 
 
-def near_tie_values() -> list[tuple[int, int]]:
+def near_tie_values(places: int = 3) -> list[tuple[int, int]]:
     """One unit of the last digit above and below a tie, 2,001 digits down, of either sign."""
     out = []
     for kept in ("", "1"):
         for tail in ("5" + "0" * 1999 + "1", "4" + "9" * 2000):
             for sign in (1, -1):
-                out.append((sign * int(kept + tail), -(len(tail) + 3)))
+                out.append((sign * int(kept + tail), -(len(tail) + places)))
     return out
 
 
-def boundary_values() -> list[tuple[int, int]]:
-    """Values whose scale less three places is their precision and one either side, so that the
-    rounding looks at the first digit, a digit beyond it, or none: short and of 2,001 digits."""
+def boundary_values(places: int = 3) -> list[tuple[int, int]]:
+    """Values whose scale less the places, three unless given, is their precision and one either
+    side, so that the rounding looks at the first digit, a digit beyond it, or none: short and of
+    2,001 digits."""
     out = []
     for digits in ("5", "4", "6", "49", "51", "5" + "0" * 2000, "4" + "9" * 2000, "9" * 2001):
         for delta in (-1, 0, 1):
             for sign in (1, -1):
-                out.append((sign * int(digits), -(len(digits) + 3 + delta)))
+                out.append((sign * int(digits), -(len(digits) + places + delta)))
     return out
 
 
@@ -3965,7 +3975,8 @@ def choice_decimal_text(w: Writer) -> None:
         " it after rounding and far past it; many places and large values under no option;"
         " trailing zeros dropped; options given at their defaults; the options that make no"
         " writer; and values of a vast scale, to the largest the value states, far below half a"
-        " unit, at a tie and one digit either side far down, and of a vast positive exponent;"
+        " unit; at a tie, one digit either side of it far down, and where the places dropped equal"
+        " the precision, at 0, 3 and 1,024 places; of a vast positive exponent;"
         " trailing zeros of a vast precision; and a zero of a positive exponent.",
     )
 
@@ -4035,6 +4046,16 @@ def choice_decimal_text(w: Writer) -> None:
     for options in ZERO_POSITIVE_OPTIONS:
         for exponent in (1, 5, 1000, 10**9, 2**31):
             add("zero-positive", 0, exponent, options)
+    for options in ZERO_POSITIVE_OPTIONS:
+        add("zero-positive", 0, 2**31 - 1, options)
+    for setting, options in PLACE_SETTINGS:
+        places = options[MOST_PLACES]
+        for unscaled, exponent in tie_values_vast(places):
+            add(f"vast-tie.{setting}", unscaled, exponent, options)
+        for unscaled, exponent in near_tie_values(places):
+            add(f"vast-near.{setting}", unscaled, exponent, options)
+        for unscaled, exponent in boundary_values(places):
+            add(f"vast-boundary.{setting}", unscaled, exponent, options)
 
 
 # Anchors of #72, written by hand: the issue's two tables, and a text for each other ruled point
@@ -4151,7 +4172,7 @@ def separator_run_classes(fmt: str, text: str, options: dict, verdict: str) -> s
     runs = [("decimal" if decimal_form else "integer", integer, before if decimal_form else whole)]
     if point:
         runs.append(("fraction", fraction, after))
-    found = set()
+    found = {("separator-run-text", fmt, tuple(sorted(options)), text)}
     for part, run, most in runs:
         if most is not None and "_" in run:
             found.add(
@@ -4287,7 +4308,11 @@ def writer_classes(family: lc.Family) -> set[tuple]:
         if group == "vast-below":
             found.add(("vast-below", -exponent, sign, mode or "places", written))
         if group in ("vast-tie", "vast-near", "vast-boundary"):
-            found.add((group, mode, sign, *place_of(unscaled, exponent, options)))
+            where = place_of(unscaled, exponent, options)
+            if options[MOST_PLACES] == 3:
+                found.add((group, mode, sign, *where))
+            else:
+                found.add((group, options[MOST_PLACES], mode, sign, *where))
         if group == "vast-positive":
             found.add(("vast-positive", exponent, sign, mode, written is None))
         if group == "vast-trailing":
@@ -4382,6 +4407,27 @@ def needed_72() -> dict[str, set[tuple]]:
                   {MOST_PLACES: 0, LEAST_PLACES: 0})
     }  # fmt: skip
     writer |= needed_vast()
+    separated = {
+        (
+            "allow_separators",
+            DECIMAL_DIGITS,
+            FRACTION_DIGITS,
+        ): "1_2.3_4 1_2.3_4_5 1_2_3.4 12.3_4 1_2.34 1_2e5 1_2_3e5 1_2 1_2.3_4_",
+        ("allow_separators", INTEGER_DIGITS): "1_2_3 1_2_3_4 12_3 1_23_4 1_2_3.4 1_2_3_4.5",
+        (
+            "allow_separators",
+            INTEGER_DIGITS,
+            DECIMAL_DIGITS,
+            FRACTION_DIGITS,
+        ): "1_2_3 1_2_3_4 1_2.3_4 1_2_3.4 1_2.3_4_5 0.1_2 0.1_2_3",
+        ("allow_separators", LEADING_ZEROS, INTEGER_DIGITS): "0_0_1 0_0_0_1 0_01",
+    }
+    bounds |= {
+        ("separator-run-text", fmt, tuple(sorted(keys)), text)
+        for keys, texts in separated.items()
+        for text in texts.split()
+        for fmt in ("number", "scan")
+    }
     bounds |= {
         ("separator-run", fmt, part, rel, verdict)
         for fmt in ("number", "scan")
@@ -4417,10 +4463,16 @@ def needed_vast() -> set[tuple]:
             for tail in ("above", "below"):
                 out.add(("vast-near", mode, sign, 0, tail, 0, True))
                 out.add(("vast-near", mode, sign, -1, tail, 1, True))
-            for vast, where in places.items():
-                for delta, tail, parity in where:
-                    out.add(("vast-boundary", mode, sign, delta, tail, parity, vast))
-            for exponent in (10**9, 2**31):
+            for most in (3, 0, 1024):
+                given = (mode, sign) if most == 3 else (most, mode, sign)
+                out.add(("vast-tie", *given, 0, "at", 0, True))
+                out.add(("vast-tie", *given, -1, "at", 1, True))
+                for tail in ("above", "below"):
+                    out.add(("vast-near", *given, 0, tail, 0, True))
+                for vast, where in places.items():
+                    for delta, tail, parity in where:
+                        out.add(("vast-boundary", *given, delta, tail, parity, vast))
+            for exponent in (10**9, 2**31, 2**31 - 1):
                 out.add(("vast-positive", exponent, sign, mode, True))
                 out.add(("vast-positive", exponent, 0, mode, False))
     for options in ((), (MOST_PLACES, LEAST_PLACES), (MOST_PLACES,)):
@@ -4430,7 +4482,7 @@ def needed_vast() -> set[tuple]:
     for options, written in [({MOST_WHOLE: 1}, "0"),
                              ({MOST_WHOLE: 1, MOST_PLACES: 3, LEAST_PLACES: 2}, "0.00"),
                              ({MOST_WHOLE: 1, MOST_PLACES: 0}, "0"), ({}, "0")]:  # fmt: skip
-        for exponent in (5, 10**9, 2**31):
+        for exponent in (5, 10**9, 2**31, 2**31 - 1):
             out.add(("zero-positive", tuple(sorted(options.items())), exponent, written))
     return out
 

@@ -142,9 +142,13 @@ def marks(case: dict) -> list[str]:
     """The hub's own capabilities: a case whose options give allow_leading_zeros, or
     refuse_exponent, of ltr8-io/ltr8-number#71, true or false; a case of a format a grammar reads
     whose options give a bound of ltr8-io/ltr8-number#72, digit_bounds; and every case of the
-    writer of #72, decimal_writer."""
+    writer of #72, decimal_writer, and of those each whose value's exponent is past an int32,
+    exponent_past_int32."""
     if case.get("format") == write_cases.WRITER:
-        return ["decimal_writer"]
+        value = case.get("value")
+        exponent = value.get("exponent") if isinstance(value, dict) else None
+        past = an_exponent(exponent) is None and int(exponent) > 2**31 - 1
+        return ["decimal_writer", "exponent_past_int32"] if past else ["decimal_writer"]
     options = case.get("options")
     if not isinstance(options, dict):
         return []
