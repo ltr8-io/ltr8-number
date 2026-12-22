@@ -25,12 +25,62 @@ it is read.
 
 | Question | Java | TypeScript | Rust | Go | Python |
 |---|---|---|---|---|---|
-| A grammar made from the five switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` | `NumberGrammar::builder()` ... `.build()` | `NewGrammar(GrammarOptions{...})`, and an `error` | `NumberGrammar(...)`, every option by keyword |
+| A grammar made from the switches | `NumberGrammar.builder()` ... `.build()` | `numberGrammar(options)` | `NumberGrammar::builder()` ... `.build()` | `NewGrammar(GrammarOptions{...})`, and an `error` | `NumberGrammar(...)`, every option by keyword |
 | The five switches | `allowPlusSign`, `allowLeadingPoint`, `allowSeparators`, `allowRadixPrefixes`, `allowSpecialValues` | the same five names, fields of `NumberGrammarOptions` | `allow_plus_sign`, `allow_leading_point`, `allow_separators`, `allow_radix_prefixes`, `allow_special_values` | `AllowPlusSign`, `AllowLeadingPoint`, `AllowSeparators`, `AllowRadixPrefixes`, `AllowSpecialValues`, fields of `GrammarOptions` | `allow_plus_sign`, `allow_leading_point`, `allow_separators`, `allow_radix_prefixes`, `allow_special_values` |
+| The two switches of ltr8-io/ltr8-number#71, `allow_leading_zeros` and `refuse_exponent` (below) | `allowLeadingZeros`, `refuseExponent`, on the builder | `allowLeadingZeros`, `refuseExponent`, fields of `NumberGrammarOptions` | `allow_leading_zeros`, `refuse_exponent` | `AllowLeadingZeros`, `RefuseExponent`, fields of `GrammarOptions` | `allow_leading_zeros`, `refuse_exponent` |
 | The grammar of every switch off | `NumberGrammar.JSON` | `JSON_NUMBER_GRAMMAR` | `NumberGrammar::JSON` | `Grammar{}`, the zero value | `NumberGrammar()` |
 | The greatest length of a text, in code points, 128 unless it is set and 1,024 at most, which `integer` holds on its value's digits too | `maxLength` | `maxLength`, a field of `NumberGrammarOptions` | `max_length` | `MaxLength`, a field of `GrammarOptions`, whose 0 is one not set | `max_length` |
 | The least length of a text, in the same code points | `minLength` | `minLength`, a field of `NumberGrammarOptions` | `min_length` | `MinLength`, a field of `GrammarOptions` | `min_length` |
 | The default and the greatest maximum length, as constants | | | | `DefaultMaxLength`, 128, and `MaxLengthLimit`, 1,024 | |
+
+Every switch is off unless it is set, and off is RFC 8259's reading. `allow_leading_zeros` admits
+leading zeros, which RFC 8259 refuses, and `refuse_exponent` refuses an exponent, which RFC 8259
+admits. [`conformance/cases/README.md`](../conformance/cases/README.md), The grammar, states what
+each reads, and the suite's capabilities of the same names let a port without one decline its cases.
+The names in the table are those each port is to give them. No port's `main` holds either switch
+yet.
+
+### What is ruled of the two switches
+
+The owner, 2026-12-22: "ltr8-number should have an option for accepting leading zeros. and
+datetime should have a epoch seconds reader. So its also a question of providing lenient options to
+parsers."
+
+The owner, 2026-12-22, of every option of the family: "I accept the allow_ vs refuse_ naming. I
+also agree they become syntax refusals."
+
+The owner, 2026-12-22, on the five points that ltr8-io/ltr8-number#71 proposed: "on ltr8-number
+recommendations. 1 allow_leading_zeros accept and allow denominator too.  2. refuse_exponent.
+agree. 3. agree.  4. agree. 5. accept."
+
+The issue's comment of that day reads the answer so, and this hub holds that reading:
+
+1. `allow_leading_zeros` is accepted, and reaches the denominator of a rational too, a denominator
+   of zero still refused.
+2. `refuse_exponent` is agreed, and removes the decimal `exponent`, of `e` and `E`, alone: a
+   hex-float's `binary-exp` is not reached.
+3. No new reason: a text refused only because a switch is off, or because `refuse_exponent` is on,
+   is refused with the grammar's own reason and index.
+4. `00x1F` is refused, `CHARACTER` at 2, under `allow_leading_zeros` with `allow_radix_prefixes`;
+   `00b1`, `00o7` and the signed forms alike.
+5. No bound on the digits of a part here. RFC 9651's Decimal, its bounds among it, is
+   ltr8-io/ltr8-number#72.
+
+The owner ruled the reason and the index of a denominator of zeros alone under
+`allow_leading_zeros` on 2026-12-22, saying of that detail:
+
+> do parsers reject at start or end for things that are rejected. I think the preference should be
+> at the start where the exact position is not specific.
+
+By the ruling, a denominator whose run of digits is whole and holds no digit but zero is refused
+`CHARACTER` at its first character: `1/0`, `1/00` and `1/00x` are each `CHARACTER` at 2, as they
+are with the switch off.
+
+The ruling leaves a run the grammar does not finish, a separator with no digit after it, where the
+exact position is specific. This hub reads it so: such a run is refused where the grammar stops,
+as any other text, and that is judged before the zeros, so that with `allow_separators` `1/00_` is
+`END` at 5. The cases README states the rule and this reading, under Leading zeros, and a number
+with no exponent.
 
 ## The formats of a text
 

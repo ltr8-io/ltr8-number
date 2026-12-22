@@ -33,7 +33,7 @@ BITS32 = r"[0-9a-f]{8}"
 LENGTHS = frozenset(write_cases.LENGTHS)
 LIMIT = frozenset({"max_length"})
 GRAMMAR = {
-    **dict.fromkeys(write_cases.SWITCHES, lc.a_bool),
+    **dict.fromkeys(write_cases.GRAMMAR_SWITCHES, lc.a_bool),
     **dict.fromkeys(LENGTHS, lc.an_int(-lc.LARGEST)),
 }
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
@@ -129,6 +129,16 @@ def typed(
     )
 
 
+def marks(case: dict) -> list[str]:
+    """The hub's own capabilities: a case whose options give allow_leading_zeros, or
+    refuse_exponent, of ltr8-io/ltr8-number#71, true or false."""
+    options = case.get("options")
+    if not isinstance(options, dict):
+        return []
+    switches = (write_cases.LEADING_ZEROS, write_cases.NO_EXPONENT)
+    return [s for s in switches if isinstance(options.get(s), bool)]
+
+
 SPEC = lc.Spec(
     {
         "number": formed("number", a_number_form),
@@ -156,7 +166,8 @@ SPEC = lc.Spec(
         "binary64-text": lc.Format(
             "binary64-text", reads=False, writes=True, value=lc.a_string(BITS)
         ),
-    }
+    },
+    marks=marks,
 )
 assert all(re.fullmatch(DECIMAL, v) for c in write_cases.CONSTRAINT_OPTIONS for v in c.values())
 

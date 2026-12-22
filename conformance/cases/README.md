@@ -406,24 +406,30 @@ digits too, and `decimal` holds its exponent to decimal128's (Typed reads).
 
 ### The grammar
 
-With every switch off it is RFC 8259 section 6's `number` and nothing more. Each switch widens it:
+With every switch off it is RFC 8259 section 6's `number` and nothing more. Six switches widen
+it, and `refuse_exponent` narrows it:
 
 ```abnf
 number       = special / based / [lead] decimal / [lead] natural
 lead         = "-" / "+"                    ; "+" only with allow_plus_sign
 natural      = "0" / nonzero-digit *(sep DIGIT)
+             / digits                        ; only with allow_leading_zeros
 digits       = DIGIT *(sep DIGIT)
 sep          = [ "_" ]                       ; "_" only with allow_separators
 decimal      = natural "." digits [exponent]
              / "." digits [exponent]         ; only with allow_leading_point
              / natural exponent
 exponent     = ("e" / "E") ["-" / "+"] digits
+                                             ; no text with refuse_exponent
 based        = [lead] ("0x" hexdigits / "0o" octdigits / "0b" bindigits)
                                              ; only with allow_radix_prefixes
 special      = [lead] (".inf" / ".infinity") / ".nan"
                                              ; only with allow_special_values
 hexdigits    = HEXDIG *(sep HEXDIG)          ; octdigits, bindigits alike, over 0-7 and 0-1
-rational     = [lead] natural "/" nonzero-digit *(sep DIGIT)
+rational     = [lead] natural "/" denominator
+denominator  = nonzero-digit *(sep DIGIT)
+             / *("0" sep) nonzero-digit *(sep DIGIT)
+                                             ; only with allow_leading_zeros
 complex      = [lead] magnitude ("-" / "+") magnitude ("i" / "j")
              / [lead] magnitude ("i" / "j")
 magnitude    = natural ["." digits] [exponent]
@@ -446,6 +452,64 @@ point, a prefix or an exponent's letter. A special value is lower case, and `.na
 a `hex-float` under no switch, and no `rational` has a point. `hex-float` needs no
 `allow_radix_prefixes`. A hexadecimal float has no suffix: `0x1p0f` and `0x1p0d` are refused.
 
+### Leading zeros, and a number with no exponent
+
+The two switches of ltr8-io/ltr8-number#71 change the ABNF only as it shows.
+
+`allow_leading_zeros` makes `natural` any run of digits, wherever it stands: a `number`, a
+`decimal`, the numerator of a `rational`, and each `magnitude` of a `complex`. So `042`, `00` and
+`-007.50` are read, in decimal and never as octal: `042` is 42. The denominator of a `rational`
+takes leading zeros too, and stays above zero: `1/02` and `01/002` are 1 over 2, and with
+`allow_separators` so is `1/0_2`.
+
+A denominator of zeros alone is refused at its start, by the owner's ruling (`docs/surface.md`). The
+denominator's run is whole where the grammar reads it as `DIGIT *(sep DIGIT)` and the next character
+of the range read is no digit and, with `allow_separators`, no separator. A whole run that holds no
+digit but zero is refused `CHARACTER` at its first character, the index just after the `/`, whatever
+follows it: `1/0`, `1/00`, `1/00x` and `1/0e5` are each `CHARACTER` at 2, and with
+`allow_separators` so is `1/0_0`. The ruling leaves a run the grammar does not finish, and this hub
+reads it so: such a run is refused where the grammar stops, as any other text, and that is judged
+first: the zeros are judged only in a whole run. With `allow_separators`, `1/00_` is `END` at 5 and
+`1/0__` `CHARACTER` at 4, since a separator needs a digit after it. Without it a separator is no
+part of the run, so the run of `1/00_` is `00`, whole, and it is `CHARACTER` at 2. With the switch
+off `nonzero-digit` refuses a denominator's first zero, so a whole run of zeros has the same answer
+under either setting: with no switch set, `1/0`, `1/00` and `1/00x` are `CHARACTER` at 2. Only a run
+the grammar does not finish parts the two: with `allow_separators` and the switch off, `1/00_` is
+`CHARACTER` at 2. The cases `choice-leading-zeros.rational.*` pin each answer under each setting.
+
+A separator stands between two digits, as everywhere: `0_42` is 42 with `allow_separators`, and
+`_00` and `00_` are refused. The digits after a prefix, after a point, of an exponent and of a
+`hex-float` took leading zeros already, and the switch changes none of them. A prefix is `0x`, `0o`
+or `0b` alone at the start of a `number`, after its sign: so `00x1F` is refused `CHARACTER` at 2, as
+are `00b1` and `00o7`, and `-00x1F` at 3, with `allow_radix_prefixes` or without it. `00x1p0` is no
+`hex-float`, `CHARACTER` at 1.
+
+`refuse_exponent` reads no `exponent`, of `e` or `E`, in a `decimal` or a `magnitude`. A scan ends
+before the letter, and every other read refuses at it: `1e5` is `CHARACTER` at 1, and its scan
+ends at 1; `1.5e` is `CHARACTER` at 3, and its scan ends at 3. A `hex-float`'s `binary-exp` is not
+`exponent`, and is read under the switch as without it: `0x1p3` is 8. A hexadecimal digit `e` is
+no exponent: `0x1e3p0` is 483, and with `allow_radix_prefixes` `0x1e5` is a based integer. A text
+the switch refuses is refused before what a typed read makes of a number, so `1e999` is
+`CHARACTER` at 1 under `refuse_overflow` too.
+
+Neither switch adds a reason. A text refused only because `allow_leading_zeros` is off, or because
+`refuse_exponent` is on, is refused as every other text the grammar does not match, by Refusals of
+the grammar: `042` is `CHARACTER` at 1, as `+1` is `CHARACTER` at 0 without `allow_plus_sign`. No
+switch bounds the digits of a part, and every leading zero is counted in a text's length.
+
+The table of the issue, of a `scan` and then a read of `number`, each cell of which the writer
+derives and checks. Where the issue gives the read alone, the scan beside it is this README's.
+
+| Text | Neither | `allow_leading_zeros` | `refuse_exponent` | Both |
+|---|---|---|---|---|
+| `042` | ends 1; `CHARACTER` 1 | ends 3; 42 | ends 1; `CHARACTER` 1 | ends 3; 42 |
+| `00` | ends 1; `CHARACTER` 1 | ends 2; 0 | ends 1; `CHARACTER` 1 | ends 2; 0 |
+| `-007.50` | ends 2; `CHARACTER` 2 | ends 7; -7.50 | ends 2; `CHARACTER` 2 | ends 7; -7.50 |
+| `1e5` | ends 3; a float | ends 3; a float | ends 1; `CHARACTER` 1 | ends 1; `CHARACTER` 1 |
+| `0e0` | ends 3; a float | ends 3; a float | ends 1; `CHARACTER` 1 | ends 1; `CHARACTER` 1 |
+| `1.5e` | `END` 4; `END` 4 | `END` 4; `END` 4 | ends 3; `CHARACTER` 3 | ends 3; `CHARACTER` 3 |
+| `-`, `1.` | `END` 1, `END` 2 | the same | the same | the same |
+
 ### Refusals of the grammar
 
 A text of a length the options admit that a format's production does not match whole is refused at
@@ -454,6 +518,16 @@ where that prefix is the whole text, and otherwise `CHARACTER`, the index naming
 text of the production continues with. So `1.` is refused `END` at 2, `1.x` `CHARACTER` at 2, `01`
 `CHARACTER` at 1, and the empty text `END` at 0. `hex-float` and `hex-float32` are refused so, each
 by the production `hex-float`.
+
+One text is refused otherwise: a `rational` whose denominator is zero. A denominator whose run of
+digits is whole and holds no digit but zero is refused `CHARACTER` at the denominator's first
+character, the index just after the `/`, and not at the end of the longest prefix: `1/00` is
+`CHARACTER` at 2 under `allow_leading_zeros`, not `END` at 4. Its fault is of the whole run, and of
+no one character in it, so the refusal points at the run's start, as ltr8-io-standards'
+`docs/project-model.md`, Where a refusal points, records the owner's preference. With no switch set
+the rule above gives the same index, since `nonzero-digit` refuses the first zero: `1/0` is
+`CHARACTER` at 2. A run the grammar does not finish is refused by the rule above. Leading zeros, and
+a number with no exponent, states it in full.
 
 ### `scan`
 
@@ -641,11 +715,16 @@ A hexadecimal float has no form of its own, and is read to those two floats alon
 
 ## The options
 
-Every format but `binary64-text` reads under five switches, each a boolean, off until given `true`:
-`allow_plus_sign`, `allow_leading_point`, `allow_separators`, `allow_radix_prefixes` and
-`allow_special_values`. A case states a switch only to turn it on. Each also takes `min_length` and
-`max_length`, each an integer (The length of a text); `scan` takes them as options of its grammar,
-and is not held to them.
+Every format but `binary64-text` reads under seven switches, each a boolean, off until given `true`:
+the five `allow_plus_sign`, `allow_leading_point`, `allow_separators`, `allow_radix_prefixes` and
+`allow_special_values`, and the two of ltr8-io/ltr8-number#71, `allow_leading_zeros` and
+`refuse_exponent`. Off is RFC 8259's reading. A switch given `false` is the same as one not given. A
+case states one of the five only to turn it on; the cases of the groups
+`choice-leading-zeros.false.*` give `allow_leading_zeros` or `refuse_exponent` `false`, alone and
+beside the other set, and answer as the switch unset. Where this README or a family's `about` says
+every switch on, or all on, it means the five: the two are on only where a case names them. Each
+format also takes `min_length` and `max_length`, each an integer (The length of a text); `scan`
+takes them as options of its grammar, and is not held to them.
 
 `int64` and `integer` take `allow_integral_decimals`, a boolean: a decimal whose value is an
 integer, `1.0`, `1e3`, `100e-2`, is read as that integer.
@@ -727,6 +806,18 @@ bound of 0 as one not set.
 |---|---:|---|
 | `octets` | 779 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
+| `allow_leading_zeros` | 4,872 | its grammar has no switch for leading zeros |
+| `refuse_exponent` | 4,872 | its grammar has no switch that refuses an exponent |
+
+A case whose `options` give `allow_leading_zeros`, `true` or `false`, marks the capability of that
+name, and one whose `options` give `refuse_exponent` marks that one; a case that gives both marks
+both. A port whose grammar lacks the switch declares the capability, and its reader skips the cases
+it marks. A reader never asks such a case of a grammar made without the switch: the answer would be
+the grammar's with the switch off, and a case that passed so would say nothing of the port. A case
+that gives the switch `false` is marked too, though its answer is the one with the switch off: a
+port that lacks the switch has no option of that name to give, so it cannot ask the case as stated.
+A port that has the switch declares nothing, and its reader gives the switch to the grammar of every
+case that gives it, as the case gives it.
 
 ## The families
 
@@ -739,10 +830,12 @@ bound of 0 as one not set.
 | [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound and past decimal128's, a decimal of 1,024 digits written out, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-decimal-exponent`](choice-decimal-exponent.json) | 97 | The exponent of an exact decimal, held to IEEE 754 decimal128's, subnormals included: each end and one past it, of either sign and of several digits; values of more digits written out than the default length, read at it; exponents past an int64; zeros of any exponent, clamped; the rule under the switches, the length and the bounds, and after the length and the form; and an integer, which keeps its limit on digits written out | IEEE 754 decimal128's exponent range; this README, Typed reads |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
+| [`choice-leading-zeros`](choice-leading-zeros.json) | 6,112 | Texts with leading zeros and without, under `allow_leading_zeros` and `refuse_exponent` each unset and set, alone and together, beside the five switches: before each kind of part, of each sign, with separators, before a prefix and a special value, beside a digit of another script; each rational's numerator and denominator, a denominator of zeros alone among them; each magnitude of a complex; a hexadecimal float; the edges of each typed read; a length and one past it, every zero counted; the texts `-` and `1.` of the issue's table in every format; each switch given `false`, alone and beside the other set | the library's grammar and its switch `allow_leading_zeros`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-hex-float32`](choice-hex-float32.json) | 86 | The same texts, and those at and beside the points a binary32 rounds at, read to the nearest binary32, rounded once | the library's grammar; IEEE 754 rounding |
 | [`choice-length-limit`](choice-length-limit.json) | 1,174 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, with characters of each leading octet of UTF-8, whose length is their code points, a lone surrogate one, and octets that are no UTF-8, each maximal subpart one; an integer whose exponent takes it past the limit, and decimals of as many digits written out, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
 | [`choice-overflow`](choice-overflow.json) | 498 | A finite text past the greatest float, to each read of a float: an infinity, or `refuse_overflow` under that option, at the point halfway to the next power of two, beside it and far past it, of each sign; the zeros and the special values, which the option does not refuse; the order of the form, the overflow and the bounds; a bound past the greatest float, at the point halfway and at that float | IEEE 754 rounding; the library's options, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
+| [`choice-refuse-exponent`](choice-refuse-exponent.json) | 3,572 | Texts with an exponent and without, under `refuse_exponent` and `allow_leading_zeros` each unset and set, alone and together, beside the five switches: an exponent after an integer, a fraction and a leading point, of `e` and `E`, of each sign, with digits and without, at the end and before another character; in each magnitude of a complex; a hexadecimal float's binary exponent and its digit `e`; each typed read, and the order of its refusals; the texts `-` and `1.` of the issue's table in every format | the library's grammar and its switch `refuse_exponent`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-reads`](choice-reads.json) | 587 | Each typed read but those of a binary32 and of a hexadecimal float: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
 | [`choice-special-values`](choice-special-values.json) | 29 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity` |
 | [`choice-switches`](choice-switches.json) | 280 | The texts each switch admits, under no switch, each alone and all | the library's grammar, wider than RFC 8259 |
@@ -755,20 +848,29 @@ bound of 0 as one not set.
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 8,002 | | |
+| Total | 17,686 | | |
 
-A case of a family other than `choice-length-limit` and `choice-decimal-exponent`, each of which
-asks the default maximum length, that the default would refuse states a `max_length` of 1,024,
-unless that would refuse it too.
+A case of a family other than `choice-length-limit`, `choice-decimal-exponent` and
+`choice-leading-zeros`, each of which asks the default maximum length, that the default would refuse
+states a `max_length` of 1,024, unless that would refuse it too.
 
 Every verdict is computed by `../tools/write_cases.py` from regular expressions it builds from the
-ABNF above, and every one under no switch is held to an expression written from RFC 8259 section
-6's ABNF alone; a text the two judge apart stops the writer. Values are Python's `int` and
-`fractions.Fraction`. A binary64 and a binary32 are rounded by the writer from the exact value, in
-integers; the binary64 of a decimal text is held to Python's `float`, and of a hexadecimal one to
-`float.fromhex`, both of which round once, and a binary32 is held to its two neighbours, neither
-of which lies nearer the exact value. A disagreement stops the writer. The reason and the index
-are the writer's, by the rules above; RFC 8259 names neither.
+ABNF above, and every one under no switch is held to an expression written from RFC 8259 section 6's
+ABNF alone; a text the two judge apart stops the writer. Every verdict, reason and index of the
+grammar, under every setting of the seven switches, is held as well to a walk of the ABNF written by
+hand, which shares nothing with the expressions, and a disagreement stops the writer. The families
+of the two switches stop it too where a class of text, a format or a setting of the two is missing
+from them, where a cell of ltr8-io/ltr8-number#71's table is not what the writer derives, and where
+an accepted value is not the one Python's `decimal.Decimal`, or `int` of a based integer, reads from
+the text. Before any family is made, the writer holds a table of anchors written by hand, texts with
+the answers this README states for them, a text for each ruled point of the two switches that would
+move were the point read otherwise, so that a fault made in both the expressions and the walk at
+once still stops it. Values are Python's `int` and `fractions.Fraction`. A binary64 and a binary32
+are rounded by the writer from the exact value, in integers; the binary64 of a decimal text is held
+to Python's `float`, and of a hexadecimal one to `float.fromhex`, both of which round once, and a
+binary32 is held to its two neighbours, neither of which lies nearer the exact value. A disagreement
+stops the writer. The reason and the index are the writer's, by the rules above; RFC 8259 names
+neither.
 
 ## Disputed cases
 

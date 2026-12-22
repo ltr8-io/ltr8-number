@@ -59,3 +59,8 @@ marks: [`conformance/cases/README.md`](../conformance/cases/README.md) lists the
 | Rust | `lone_surrogates`: its text is UTF-8 or bytes, and neither holds one |
 | Go | `lone_surrogates`: its text is bytes, and the three that UTF-8 would give a surrogate are no UTF-8 |
 | Python | `octets`: every read takes a `str`, and none takes `bytes` |
+
+The capabilities `allow_leading_zeros` and `refuse_exponent` mark the cases of the two switches of
+ltr8-io/ltr8-number#71. The commit of the suite that each port pins holds none of them, so no port
+declares either. A port whose grammar lacks a switch declares that capability when it reads a
+commit that holds its cases.
