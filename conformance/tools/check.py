@@ -1,8 +1,9 @@
 """Checks the suite without any port: every file and case against the contract in
-``../cases/README.md`` and the formats below, the README's table of families against the files, and
-that the suite and the disputed cases are as ``write_cases.py`` writes them. It works out each read
-of a float a second way, with none of the writer's arithmetic: the overflow, the bounds and the
-nearest float. Exits 1 on any fault, naming each.
+``../cases/README.md`` and the formats below, the README's table of families against the files,
+that the suite and the disputed cases are as ``write_cases.py`` writes them, and that the README's
+table of choices names, row by row, exactly the cases ``write_cases.choices`` finds resting on each.
+It works out each read of a float a second way, with none of the writer's arithmetic: the overflow,
+the bounds and the nearest float. Exits 1 on any fault, naming each.
 
 usage: check.py [--cases DIR]
 
@@ -33,7 +34,7 @@ BITS32 = r"[0-9a-f]{8}"
 LENGTHS = frozenset(write_cases.LENGTHS)
 LIMIT = frozenset({"max_length"})
 GRAMMAR = {
-    **dict.fromkeys(write_cases.SWITCHES, lc.a_bool),
+    **dict.fromkeys(write_cases.GRAMMAR_SWITCHES, lc.a_bool),
     **dict.fromkeys(LENGTHS, lc.an_int(-lc.LARGEST)),
 }
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
@@ -129,6 +130,16 @@ def typed(
     )
 
 
+def marks(case: dict) -> list[str]:
+    """The hub's own capabilities: a case whose options set allow_leading_zeros, or
+    refuse_exponent, of ltr8-io/ltr8-number#71."""
+    options = case.get("options")
+    if not isinstance(options, dict):
+        return []
+    switches = (write_cases.LEADING_ZEROS, write_cases.NO_EXPONENT)
+    return [s for s in switches if options.get(s) is True]
+
+
 SPEC = lc.Spec(
     {
         "number": formed("number", a_number_form),
@@ -156,7 +167,8 @@ SPEC = lc.Spec(
         "binary64-text": lc.Format(
             "binary64-text", reads=False, writes=True, value=lc.a_string(BITS)
         ),
-    }
+    },
+    marks=marks,
 )
 assert all(re.fullmatch(DECIMAL, v) for c in write_cases.CONSTRAINT_OPTIONS for v in c.values())
 
@@ -282,11 +294,38 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
     return count, faults
 
 
+def choice_faults(readme: Path) -> list[str]:
+    """The README's table of choices against the ids each choice decides, row by row in the order
+    of ``write_cases.CHOICES``."""
+    rows: list[list[str]] = []
+    within = False
+    for line in readme.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            within = line == lc.CHOICES
+        if within and line.startswith("| ") and not set(line) <= set("|- "):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if cells[-1] != "Cases":
+                rows.append(re.findall(r"`([^`]+)`", cells[-1]))
+    found = write_cases.choices(write_cases.families()[0])
+    if len(rows) != len(found):
+        return [f"README.md: {len(rows)} choices listed, not {len(found)}"]
+    return [
+        f"README.md: the choice {name} names {sorted(set(listed) ^ set(ids))[:10]} wrongly"
+        for listed, (name, ids) in zip(rows, found.items(), strict=True)
+        if listed != ids
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--cases", type=Path)
     args = parser.parse_args()
     cases = args.cases or HERE.parent / "cases"
+    if not args.cases:
+        faults = choice_faults(cases / "README.md")
+        print(*faults, sep="\n")
+        if faults:
+            sys.exit(1)
     try:
         lc.main_check(SPEC, cases, None if args.cases else write_cases.families)
     except SystemExit as end:
