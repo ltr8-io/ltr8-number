@@ -37,8 +37,8 @@ Every switch is off unless it is set, and off is RFC 8259's reading. `allow_lead
 leading zeros, which RFC 8259 refuses, and `refuse_exponent` refuses an exponent, which RFC 8259
 admits. [`conformance/cases/README.md`](../conformance/cases/README.md), The grammar, states what
 each reads, and the suite's capabilities of the same names let a port without one decline its cases.
-The two are in no port's released surface. Their names are those each port gives them: the Java's
-is being written from ltr8-io/ltr8-number#71, and the other ports' follow.
+The names in the table are those each port is to give them. No port's `main` holds either switch
+yet.
 
 ### What is ruled of the two switches
 
@@ -67,17 +67,20 @@ The issue's comment of that day reads the answer so, and this hub holds that rea
    ltr8-io/ltr8-number#72.
 
 The owner ruled the reason and the index of a denominator of zeros alone under
-`allow_leading_zeros` on 2026-12-22, saying of that detail, in their words:
+`allow_leading_zeros` on 2026-12-22, saying of that detail:
 
-> "An all-zero denominator under the switch".. do parsers reject at start or end for things that
-> are rejected. I think the preference should be at the start where the exact position is not
-> specific.
+> do parsers reject at start or end for things that are rejected. I think the preference should be
+> at the start where the exact position is not specific.
 
-So a denominator whose run of digits is whole and holds no digit but zero is refused `CHARACTER`
-at its first character: `1/0`, `1/00` and `1/00x` are each `CHARACTER` at 2, as they are with the
-switch off. A run the grammar does not finish is refused where the grammar stops, and that is
-judged first: with `allow_separators`, `1/00_` is `END` at 5. The cases README states the rule,
-under Leading zeros, and a number with no exponent.
+By the ruling, a denominator whose run of digits is whole and holds no digit but zero is refused
+`CHARACTER` at its first character: `1/0`, `1/00` and `1/00x` are each `CHARACTER` at 2, as they
+are with the switch off.
+
+The ruling leaves a run the grammar does not finish, a separator with no digit after it, where the
+exact position is specific. This hub reads it so: such a run is refused where the grammar stops,
+as any other text, and that is judged before the zeros, so that with `allow_separators` `1/00_` is
+`END` at 5. The cases README states the rule and this reading, under Leading zeros, and a number
+with no exponent.
 
 ## The formats of a text
 
