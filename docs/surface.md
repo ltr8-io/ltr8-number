@@ -143,6 +143,9 @@ Nothing here is decided by the Java's merge, and each of these is the owner's:
   has that many digits; and whether the Go's surface gains a constructor of a wider exponent than
   an `int32` (A write, below).
 - ltr8-io/ltr8-number#74, the two constraints on the digits of a number's value.
+- ltr8-io/ltr8-number#78, what the writer does with a value of more places than it writes: rounds
+  it, refuses it, or leaves it to the caller. The owner gave leave to raise it, and nothing in it
+  is ruled. It is proposed to be settled before any port releases the writer.
 - The version. The owner, on #72: "the next version will include all fixes with the version number
   to be determined when ready." No number is set for it here, and the Java sets none.
 
