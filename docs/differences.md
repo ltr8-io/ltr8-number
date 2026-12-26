@@ -89,6 +89,10 @@ marks: [`conformance/cases/README.md`](../conformance/cases/README.md) lists the
 | Go | `lone_surrogates`: its text is bytes, and the three that UTF-8 would give a surrogate are no UTF-8 |
 | Python | `octets`: every read takes a `str`, and none takes `bytes` |
 
+The reasons `NAN` and `INFINITY` of a special value the switches leave out mark no capability.
+Their cases ask a grammar every port has, of a text every port refuses today, so a port gives them
+once it reads a commit that holds them, and declares nothing.
+
 The capabilities `allow_leading_zeros` and `refuse_exponent` mark the cases of the two switches of
 ltr8-io/ltr8-number#71. The capabilities `digit_bounds` and `decimal_writer` mark the cases of the
 bounds on digits and of the writer of ltr8-io/ltr8-number#72. The capability `exponent_past_int32`

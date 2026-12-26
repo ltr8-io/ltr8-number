@@ -20,6 +20,8 @@ Every port has released 1.0.0, on 2026-12-17. The conformance suite's stated cas
 The switches of #71 and the bounds and the writer of #72 are in the suite; the Java has them on its
 `main`, not released, at `23a81ee`, and no other port has them. Both issues stay open until they
 are released, and the version is to be determined when ready (`docs/surface.md`, What stays open).
+The reasons `NAN` and `INFINITY`, of a special value the switches leave out, are in the suite, and
+no port gives them yet (`docs/surface.md`, A special value the switches leave out).
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.

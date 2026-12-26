@@ -40,7 +40,10 @@ GRAMMAR = {
 }
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
 SYNTAX = {"CHARACTER": True, "END": True}
-TYPED = {**SYNTAX, "DECIMAL": True, "SPECIAL_VALUE": True, "RANGE": True}
+# A special value that the grammar of number would read with allow_special_values, which is off.
+SPECIAL = {"NAN": True, "INFINITY": True}
+NUMBER = {**SYNTAX, **SPECIAL}
+TYPED = {**NUMBER, "DECIMAL": True, "SPECIAL_VALUE": True, "RANGE": True}
 UNRANGED = {reason: at for reason, at in TYPED.items() if reason != "RANGE"}
 FLOAT_RULES = frozenset({"refuse_overflow"})
 SIGN = lc.a_string(r"[+-]")
@@ -105,13 +108,13 @@ WRITER_OPTIONS = {
 }
 
 
-def formed(name: str, value) -> lc.Format:
+def formed(name: str, value, reasons=SYNTAX) -> lc.Format:
     """A format a grammar reads, refused for its form or its length."""
     return lc.Format(
         name,
         octets=True,
         options=GRAMMAR,
-        reasons=SYNTAX,
+        reasons=reasons,
         constraints=LENGTHS,
         defaults=LIMIT,
         value=value,
@@ -161,13 +164,13 @@ def marks(case: dict) -> list[str]:
 
 SPEC = lc.Spec(
     {
-        "number": formed("number", a_number_form),
+        "number": formed("number", a_number_form, NUMBER),
         # A scan is read under a grammar that holds a length, and is never refused for one.
         "scan": lc.Format(
             "scan",
             octets=True,
             options=GRAMMAR,
-            reasons=SYNTAX,
+            reasons=NUMBER,
             defaults=LIMIT,
             value=lc.an_object({"end": lc.an_int()}),
             options_refused=True,
@@ -178,10 +181,10 @@ SPEC = lc.Spec(
         "hex-float32": typed(
             "hex-float32", lc.a_string(BITS32), "refuse_overflow", SYNTAX, FLOAT_RULES
         ),
-        "binary32": typed("binary32", lc.a_string(BITS32), "refuse_overflow", SYNTAX, FLOAT_RULES),
+        "binary32": typed("binary32", lc.a_string(BITS32), "refuse_overflow", NUMBER, FLOAT_RULES),
         "int64": typed("int64", lc.a_string(INTEGER), "allow_integral_decimals"),
         "integer": typed("integer", lc.a_string(INTEGER), "allow_integral_decimals", UNRANGED),
-        "binary64": typed("binary64", lc.a_string(BITS), "refuse_overflow", SYNTAX, FLOAT_RULES),
+        "binary64": typed("binary64", lc.a_string(BITS), "refuse_overflow", NUMBER, FLOAT_RULES),
         "decimal": typed("decimal", A_DECIMAL, rules=frozenset({"exponent"})),
         "binary64-text": lc.Format(
             "binary64-text", reads=False, writes=True, value=lc.a_string(BITS)
@@ -311,7 +314,7 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
             refused = case.get("refused", {})
             if (
                 case["format"] not in CODES
-                or refused.get("reason") in SYNTAX
+                or refused.get("reason") in NUMBER
                 or refused.get("constraint") in LENGTHS
                 or "options" in refused
             ):

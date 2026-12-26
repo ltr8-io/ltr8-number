@@ -47,7 +47,7 @@
 {"id": "choice-binary32.strict.46", "format": "binary32", "input": "+1", "refused": {"reason": "CHARACTER", "index": 0}},
 {"id": "choice-binary32.strict.47", "format": "binary32", "input": ".5", "refused": {"reason": "CHARACTER", "index": 0}},
 {"id": "choice-binary32.strict.48", "format": "binary32", "input": "1_0", "refused": {"reason": "CHARACTER", "index": 1}},
-{"id": "choice-binary32.strict.49", "format": "binary32", "input": ".nan", "refused": {"reason": "CHARACTER", "index": 0}},
+{"id": "choice-binary32.strict.49", "format": "binary32", "input": ".nan", "refused": {"reason": "NAN", "index": 0}},
 {"id": "choice-binary32.strict.50", "format": "binary32", "input": "0x1F", "refused": {"reason": "CHARACTER", "index": 1}},
 {"id": "choice-binary32.all-on.1", "format": "binary32", "options": {"allow_leading_point": true, "allow_plus_sign": true, "allow_radix_prefixes": true, "allow_separators": true, "allow_special_values": true}, "input": "0", "accepted": "00000000"},
 {"id": "choice-binary32.all-on.2", "format": "binary32", "options": {"allow_leading_point": true, "allow_plus_sign": true, "allow_radix_prefixes": true, "allow_separators": true, "allow_special_values": true}, "input": "-0", "accepted": "80000000"},

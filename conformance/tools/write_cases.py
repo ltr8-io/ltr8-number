@@ -11,7 +11,9 @@ regular expressions built from its ABNF, and from Python's own exact arithmetic,
 - A refusal's index is the end of the text's longest prefix that some text of the production
   begins with, found with the production's prefix closure; the reason is ``END`` where that is the
   whole text and ``CHARACTER`` otherwise. A rational's denominator of zeros alone, a whole run, is
-  refused ``CHARACTER`` at its first character instead.
+  refused ``CHARACTER`` at its first character instead. A special value that the grammar would read
+  with ``allow_special_values``, where that switch is off, is refused ``NAN`` or ``INFINITY`` at 0
+  instead, by ``number`` whole and by a scan that would end after it.
 - Before any family is made, ``ANCHORS``, texts with the answers stated for them by hand, stop the
   writer where the grammar answers otherwise: a fault made in the expressions and the walk at once.
 - Under every setting of the seven switches, each verdict and each such prefix is held to a walk of
@@ -193,8 +195,12 @@ class Grammar:
         if exponent is not None:
             decimal.append(seq(part, seq(cls("[eE]"), opt(SIGN), digits)))
         number = []
+        special = alt(seq(lead, alt(lit(".inf"), lit(".infinity"))), lit(".nan"))
+        # The special values the switch would admit, under the same sign: a text that is one, where
+        # the switch is off, is refused with a reason of its own.
+        self.special = re.compile(special.full)
         if on("allow_special_values"):
-            number.append(alt(seq(lead, alt(lit(".inf"), lit(".infinity"))), lit(".nan")))
+            number.append(special)
         if on("allow_radix_prefixes"):
             number.append(seq(lead, alt(seq(lit("0x"), run(HEXDIG)), seq(lit("0o"), run(ODIGIT)),
                                         seq(lit("0b"), run(BDIGIT)))))  # fmt: skip
@@ -239,6 +245,8 @@ class Grammar:
         """``None`` where ``rule`` reads ``text`` whole, otherwise the refusal."""
         if self.matches(rule, text):
             refused = None
+        elif rule == "number" and (reason := self.special_of(text)):
+            refused = {"reason": reason, "index": 0}
         elif (j := self.zeros_at(rule, text)) is not None:
             refused = {"reason": "CHARACTER", "index": j}
         else:
@@ -247,6 +255,14 @@ class Grammar:
         if refused != walk_judge(self.switches, rule, text, self.bounds):
             raise SystemExit(f"{rule} {text[:40]!r}: the expression and the walk refuse it apart")
         return refused
+
+    def special_of(self, text: str) -> str | None:
+        """``NAN`` or ``INFINITY`` where ``text`` is, whole, a special value that
+        allow_special_values would read under the grammar's other switches, and that switch is off;
+        otherwise None. A text that only begins like one is no special value."""
+        if SPECIAL in self.switches or not self.special.fullmatch(text):
+            return None
+        return "NAN" if text.endswith("nan") else "INFINITY"
 
     def zeros_at(self, rule: str, text: str) -> int | None:
         """Where a rational's denominator starts, under allow_leading_zeros, where its run of
@@ -281,6 +297,8 @@ class Walk:
     def __init__(self, switches: frozenset[str], text: str, bounds: Bounds = UNBOUNDED):
         self.on, self.t, self.i = switches.__contains__, text, 0
         self.zeros: int | None = None
+        # The special value read, NAN or INFINITY, once its last letter is taken.
+        self.special: str | None = None
         self.whole_digits, self.before_point, self.after_point = bounds
         # Where a bound is what stopped the walk: a digit, a separator, a point or an exponent's
         # letter that the walk would take with no bound set.
@@ -354,8 +372,10 @@ class Walk:
                 self.word("inf")
                 if self.at("i"):
                     self.word("inity")
+                self.special = "INFINITY"
             elif self.on("allow_special_values") and not signed and self.at("n"):
                 self.word("nan")
+                self.special = "NAN"
             else:
                 raise Stop
             return
@@ -435,6 +455,7 @@ class Walk:
 
 
 DIGITS, HEXDIGITS = "0123456789", "0123456789abcdefABCDEF"
+SPECIAL = "allow_special_values"
 
 
 def walked(switches: frozenset[str], rule: str, text: str, bounds: Bounds = UNBOUNDED) -> Walk:
@@ -464,6 +485,10 @@ def walk_judge(
     w = walked(switches, rule, text, bounds)
     if w.whole:
         return None
+    if rule == "number" and SPECIAL not in switches:
+        wide = walked(switches | {SPECIAL}, rule, text, bounds)
+        if wide.whole and wide.special:
+            return {"reason": wide.special, "index": 0}
     if w.zeros is not None:
         return {"reason": "CHARACTER", "index": w.zeros}
     return {"reason": "END" if w.i == len(text) else "CHARACTER", "index": w.i}
@@ -516,21 +541,42 @@ def unbounded(g: Grammar) -> Grammar:
     return grammar(dict.fromkeys(g.switches, True))
 
 
+def widened(g: Grammar) -> Grammar:
+    """The grammar of the same switches and bounds with allow_special_values on."""
+    key = (g.switches | {SPECIAL}, g.bounds)
+    if key not in GRAMMARS:
+        GRAMMARS[key] = Grammar(*key)
+    return GRAMMARS[key]
+
+
 def scan_of(g: Grammar, text: str) -> dict:
     """A scan's answer, ``{"accepted": {"end": E}}`` or ``{"refused": ...}``: the longest prefix
     that some number begins with, accepted where it is a number, unless a bound is what ends it.
     Then the text is refused at the character the bound does not take, which the grammar of no
     bound would take: a scan never ends between two digits a bound parts, nor before a point or
-    an exponent's letter that a decimal's bound refuses. The walk's flag says the same, a second
-    way, and a disagreement stops the writer."""
+    an exponent's letter that a decimal's bound refuses. Where allow_special_values is off, and
+    the scan with it on would end after a special value, the text is refused for that value at 0.
+    The walk's flags say the same, a second way, and a disagreement stops the writer."""
     k = g.viable("number", text)
     parted = k < len(text) and unbounded(g).viable("number", text[: k + 1]) == k + 1
-    if g.matches("number", text[:k]) and not parted:
+    special = None
+    if SPECIAL not in g.switches:
+        wide = widened(g)
+        j = wide.viable("number", text)
+        special = g.special_of(text[:j]) if wide.matches("number", text[:j]) else None
+    if special:
+        answer = {"refused": {"reason": special, "index": 0}}
+    elif g.matches("number", text[:k]) and not parted:
         answer = {"accepted": {"end": k}}
     else:
         answer = {"refused": {"reason": "END" if k == len(text) else "CHARACTER", "index": k}}
     w = walked(g.switches, "number", text, g.bounds)
-    if w.at_bound:
+    wide_walk = (
+        None if SPECIAL in g.switches else walked(g.switches | {SPECIAL}, "number", text, g.bounds)
+    )
+    if wide_walk is not None and not wide_walk.stopped and wide_walk.special:
+        theirs = {"refused": {"reason": wide_walk.special, "index": 0}}
+    elif w.at_bound:
         theirs = {"refused": {"reason": "CHARACTER", "index": w.i}}
     elif not w.stopped:
         theirs = {"accepted": {"end": w.i}}
@@ -543,6 +589,7 @@ def scan_of(g: Grammar, text: str) -> dict:
 
 JSON = {}
 ALL_ON = dict.fromkeys(SWITCHES, True)
+PLUS, LP, SV = {"allow_plus_sign": True}, {"allow_leading_point": True}, {SPECIAL: True}
 EACH = [JSON] + [{s: True} for s in SWITCHES] + [ALL_ON]
 
 # RFC 8259 section 6's number, written from its ABNF and nothing else, for the verdict under JSON.
@@ -1292,8 +1339,9 @@ def choice_special_values(w: Writer) -> None:
     for text in [".nan", ".NaN", ".NAN", ".inf", ".Inf", ".INF", ".infinity", ".Infinity", "+.inf",
                  "-.inf", "+.infinity", "-.infinity", "-.nan", "+.nan", "nan", "inf", "NaN",
                  "Infinity", ".na", ".in", ".infinit", ".infinityy", ".nann", "..inf", ". inf",
-                 ".i", ".n", ".", "-."]:  # fmt: skip
+                 ".i", ".n", ".", "-.", ".nanx", ".infx", ".infinityx"]:  # fmt: skip
         w.case(cases, "choice-special-values", "on", "number", text, {"allow_special_values": True})
+    special_refusals(w, cases)
 
 
 def choice_rational(w: Writer) -> None:
@@ -2888,6 +2936,66 @@ FALSE_TEXTS = [("number", "042"), ("number", "1e5"), ("number", "-007.5E-1"), ("
                ("int64", "007"), ("decimal", "1.5e3")]  # fmt: skip
 
 
+# A special value the grammar does not admit, refused NAN or INFINITY at its start where the switch
+# would read it, and as before where it would not: each spelling, signed and not, the near misses,
+# under the settings that move the sign, the point and the digits, and with the switch on beside.
+OTHER_SWITCHES = {s: True for s in SWITCHES if s != SPECIAL}
+SPECIAL_OFF = [("strict", JSON), ("plus-sign", PLUS), ("leading-point", LP),
+               ("plus-sign-leading-point", {**PLUS, **LP}), ("others-on", OTHER_SWITCHES),
+               ("zeros-no-exponent", {**LZ, **NE}),
+               ("bounds", {INTEGER_DIGITS: 3, FRACTION_DIGITS: 2})]  # fmt: skip
+SPECIAL_ON = [("plus-sign", {**SV, **PLUS}), ("leading-point", {**SV, **LP}), ("all-on", ALL_ON)]
+SPECIAL_TEXTS = [".nan", ".inf", ".infinity", "-.inf", "-.infinity", "+.inf", "+.infinity", "-.nan",
+                 "+.nan", ".NaN", ".NAN", ".Inf", ".INF", ".Infinity", "nan", "inf", ".n", ".na",
+                 ".nann", ".nanx", ".i", ".in", ".infin", ".infinit", ".infx", ".infinityy",
+                 "..inf", ". inf", "-.", ".", "-.5", ".5", ".5e3"]  # fmt: skip
+SPECIAL_SCANS = [".nan", ".nan,", ".nanx", ".inf", ".inf]", ".infx", ".infi", ".infin,",
+                 ".infinity}", ".infinityx", "-.inf,", "+.inf,", "-.nan,", ".na", ".NaN,", ".5,",
+                 "-.5]"]  # fmt: skip
+SPECIAL_TYPED = [".nan", ".inf", "-.inf", ".infinity", "+.inf", "-.nan", ".infx"]
+SPECIAL_PRODUCTIONS = {
+    "rational": [".nan", ".inf", "-.inf", ".nan/1", "1/.inf", ".inf/2"],
+    "complex": [".infi", ".nanj", "-.infi", "1+.infi", ".inf", ".5i"],
+}
+# The length before the form, and the form before what a typed read makes of a number.
+SPECIAL_ORDER = [
+    ("number", ".infinity", {"min_length": 10}), ("number", ".nan", {"min_length": 5}),
+    ("scan", ".infinity", {"max_length": 4}), ("int64", ".nan", {"max": "10"}),
+    ("binary64", ".inf", {"max": "10"}), ("binary64", "-.inf", {"refuse_overflow": True}),
+    ("binary32", ".nan", {"min": "0"}), ("decimal", ".inf", {"multiple_of": "1"}),
+    ("integer", ".inf", {"allow_integral_decimals": True}), ("int64", ".infinity", {"min_length": 10}),
+]  # fmt: skip
+
+
+def special_refusals(w: Writer, cases: list[dict]) -> None:
+    name = "choice-special-values"
+    for setting, options in SPECIAL_OFF:
+        for text in SPECIAL_TEXTS:
+            w.case(cases, name, f"off.number.{setting}", "number", text, options)
+    for setting, options in SPECIAL_ON:
+        for text in SPECIAL_TEXTS:
+            w.case(cases, name, f"on.number.{setting}", "number", text, options)
+    for setting, options in SPECIAL_OFF:
+        for text in SPECIAL_SCANS:
+            w.case(cases, name, f"off.scan.{setting}", "scan", text, options)
+    for setting, options in [("strict", SV), *SPECIAL_ON]:
+        for text in SPECIAL_SCANS:
+            w.case(cases, name, f"on.scan.{setting}", "scan", text, options)
+    for fmt in ("int64", "integer", "decimal", "binary64", "binary32", *HEX_FLOATS):
+        for setting, options in [("strict", JSON), ("plus-sign", PLUS), ("on", SV),
+                                 ("all-on", ALL_ON)]:  # fmt: skip
+            for text in SPECIAL_TYPED:
+                w.case(cases, name, f"{fmt}.{setting}", fmt, text, options)
+    for fmt, texts in SPECIAL_PRODUCTIONS.items():
+        for setting, options in [("strict", JSON), ("leading-point", LP), ("on", SV),
+                                 ("all-on", ALL_ON)]:  # fmt: skip
+            for text in texts:
+                w.case(cases, name, f"{fmt}.{setting}", fmt, text, options)
+    for setting, given in [("off", JSON), ("on", SV)]:
+        for fmt, text, options in SPECIAL_ORDER:
+            w.case(cases, name, f"order.{setting}", fmt, text, {**options, **given})
+
+
 # Anchors: texts and the answers this hub states for them, written by hand and held before any
 # family is made, so that a fault made in both of the writer's derivations at once still stops it.
 # Each ruled point of ltr8-io/ltr8-number#71 has a text whose answer would move were it read
@@ -2919,6 +3027,39 @@ ANCHORS = [
     ("number", "042", JSON, ("CHARACTER", 1)), ("number", "00", JSON, ("CHARACTER", 1)),
     ("number", "-007.50", JSON, ("CHARACTER", 2)), ("number", "0_42", {**LZ, **SEP}, None),
     ("number", "00_", {**LZ, **SEP}, ("END", 3)), ("number", "_00", {**LZ, **SEP}, ("CHARACTER", 0)),
+    *(SPECIAL_ANCHORS := [
+        # A special value the switch would read, refused for itself at its start, its sign's.
+        ("number", ".nan", JSON, ("NAN", 0)), ("number", ".inf", JSON, ("INFINITY", 0)),
+        ("number", ".infinity", JSON, ("INFINITY", 0)), ("number", "-.inf", JSON, ("INFINITY", 0)),
+        ("number", "-.infinity", LP, ("INFINITY", 0)), ("number", ".inf", LP, ("INFINITY", 0)),
+        ("number", "+.inf", PLUS, ("INFINITY", 0)), ("number", ".nan", {**LP, **PLUS}, ("NAN", 0)),
+        ("number", ".inf", {**LZ, **NE}, ("INFINITY", 0)),
+        ("number", ".nan", {INTEGER_DIGITS: 3}, ("NAN", 0)),
+        # What the switch would not read either stays as it is.
+        ("number", "+.inf", JSON, ("CHARACTER", 0)), ("number", "+.inf", LP, ("CHARACTER", 0)),
+        ("number", "-.nan", JSON, ("CHARACTER", 1)), ("number", "-.nan", LP, ("CHARACTER", 2)),
+        ("number", "+.nan", PLUS, ("CHARACTER", 1)), ("number", ".NaN", JSON, ("CHARACTER", 0)),
+        ("number", ".INF", LP, ("CHARACTER", 1)), ("number", ".in", JSON, ("CHARACTER", 0)),
+        ("number", ".nanx", JSON, ("CHARACTER", 0)), ("number", ".infinit", LP, ("CHARACTER", 1)),
+        ("number", ".5", LP, None), ("number", ".nan", SV, None), ("number", "-.inf", SV, None),
+        ("number", ".nanx", SV, ("CHARACTER", 4)),
+        # A scan that would end after one is refused for it.
+        ("scan", ".nan,", JSON, ("NAN", 0)), ("scan", ".infx", JSON, ("INFINITY", 0)),
+        ("scan", "-.inf]", LP, ("INFINITY", 0)), ("scan", ".nanx", JSON, ("NAN", 0)),
+        ("scan", ".infin,", JSON, ("CHARACTER", 0)), ("scan", ".infin,", SV, ("CHARACTER", 6)),
+        ("scan", "+.inf,", JSON, ("CHARACTER", 0)), ("scan", ".nan,", SV, ("end", 4)),
+        ("scan", ".5,", LP, ("end", 2)),
+        # A typed read of a number refuses as number does; with the switch, as before.
+        ("int64", ".nan", JSON, ("NAN", 0)), ("int64", ".nan", SV, ("SPECIAL_VALUE", 0)),
+        ("decimal", "-.inf", JSON, ("INFINITY", 0)), ("binary64", ".inf", JSON, ("INFINITY", 0)),
+        ("binary32", ".nan", JSON, ("NAN", 0)), ("binary64", ".inf", SV, None),
+        ("int64", ".infinity", {"min_length": 10}, ("min_length", None)),
+        # No other production holds a special value, with the switch or without.
+        ("hex-float", ".inf", JSON, ("CHARACTER", 0)), ("hex-float", ".inf", SV, ("CHARACTER", 0)),
+        ("hex-float32", ".nan", JSON, ("CHARACTER", 0)), ("rational", ".nan", JSON, ("CHARACTER", 0)),
+        ("rational", ".nan", SV, ("CHARACTER", 0)), ("complex", ".infi", LP, ("CHARACTER", 1)),
+        ("complex", ".infi", SV, ("CHARACTER", 0)),
+    ]),
 ]  # fmt: skip
 # The values the issue gives, and the texts of the issue's table, held by issue_table() as well.
 ANCHOR_VALUES = [("042", "42"), ("00", "0"), ("0_42", "42")]
@@ -2930,8 +3071,19 @@ def anchors() -> None:
     for fmt, text, options, stated in ANCHORS:
         g = grammar(options)
         if fmt == "scan":
-            k = g.viable("number", text)
-            got = ("end", k) if g.matches("number", text[:k]) else ("refused", k)
+            answer = scan_of(g, text)
+            refused = answer.get("refused")
+            got = (
+                (refused["reason"], refused["index"])
+                if refused
+                else ("end", answer["accepted"]["end"])
+            )
+        elif fmt in TYPED:
+            verdict, answer = read(fmt, options, text)
+            refusal = (
+                answer.get("reason") or answer.get("constraint") if verdict == "refused" else None
+            )
+            got = refusal and (refusal, answer.get("index"))
         else:
             refused = g.judge("hex-float" if fmt in HEX_FLOATS else fmt, text)
             got = refused and (refused["reason"], refused["index"])
