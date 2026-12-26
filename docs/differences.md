@@ -107,5 +107,8 @@ when it reads a commit that holds their cases. The Go lacks `exponent_past_int32
 declares it then too.
 
 No capability marks the cases of a real alone read as a `complex`. They ask a read every port has,
-of a text every port refuses today, so a port reads them once it reads a commit that holds them,
-and declares nothing.
+of a text every port refuses today, so a port reads them once it reads a commit that holds them, and
+declares nothing. The form of a real alone has no imaginary part, and every port's form has one
+always today. By the owner's ruling its imaginary part becomes optional in every port, as the real
+part is, which breaks a caller's source in the Java, the TypeScript and the Rust
+([`surface.md`](surface.md), A real alone). It is no difference between ports.

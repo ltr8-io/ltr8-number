@@ -149,6 +149,10 @@ Nothing here is decided by the Java's merge, and each of these is the owner's:
 - Whether the grammar states a form that admits NaN apart from the infinities, as the Java's draft
   ltr8-io/ltr8-number-java#31 does in a float format of its own. The grammar has the one switch
   `allow_special_values`, and the reasons `NAN` and `INFINITY` serve either form.
+- Whether the bounds on digits now hold a real alone read as a `complex`. Point 5 of the ruling on
+  ltr8-io/ltr8-number#72 has them hold `number` and `scan` alone, and was agreed when every
+  `complex` had a unit. The suite reads it as it stands: under a `max_integer_digits` of 3, `number`
+  refuses `1234`, `CHARACTER` at 3, and `complex` reads it as a real alone.
 - The version. The owner, on #72: "the next version will include all fixes with the version number
   to be determined when ready." No number is set for it here, and the Java sets none.
 
@@ -186,13 +190,43 @@ keep the released reading. The owner:
 The words in quotation marks are the question, as the owner quoted it.
 
 So no option admits it, and every port reads it. That a released port refuses it is a fault of that
-port, fixed in its next minor version.
+port, fixed in its next version, with the change to its form below. No version is set here.
 [`conformance/cases/README.md`](../conformance/cases/README.md), A real alone, states what it is: an
 integer or a decimal as `number` reads it under the same switches, and no based integer, hexadecimal
 float, special value or rational. Its form is `real`, and `real_sign` where the text opens with a
 sign, and its exact value has an imaginary part of 0, exponent 0. Each port's `isComplex`, or its
-read that answers whether, answers true for `42`, and a caller who asks which kind a text is asks
-`number` first. The names in the table above are unchanged.
+read that answers whether, answers true for `42`. A caller who asks which kind a text is asks
+`number` first where no bound on digits is set; with a bound, a text that `number` refuses and
+`complex` reads as a real alone is a number past its bound (the cases README, A real alone).
+
+The cases README now states the zero of a part not written, unscaled 0 and exponent 0, of no
+sign, for either part, and so for the real part of an imaginary alone, which every port already
+reads. No case states a conversion, so each port is to check its own against it.
+
+The names in the table above are unchanged. The type of the form changes. A real alone has no
+imaginary part, and its form holds none, but every port's form today has one always, the Go's by
+its documentation alone. The owner ruled:
+
+> any breaking changes should be made at this stage and just recorded. make imaginary optional.
+
+So the imaginary part of a complex form is optional in every port, as the real part is, and in the
+way the real part is:
+
+| Port | The imaginary part today | The imaginary part it becomes | The real part, as it is |
+|---|---|---|---|
+| Java | `String imaginaryMagnitude`, a component of `record ComplexForm` | `Optional<String> imaginaryMagnitude` | `Optional<String> realMagnitude` |
+| TypeScript | `readonly imaginaryMagnitude: string`, of `interface ComplexForm` | `readonly imaginaryMagnitude?: string` | `readonly realMagnitude?: string` |
+| Rust | `ComplexForm::imaginary(&self) -> &'t str` | `imaginary(&self) -> Option<&'t str>` | `real(&self) -> Option<&'t str>` |
+| Go | `ComplexForm.Imaginary() string` | `Imaginary() string`, the empty string where no imaginary part is written | `Real() string`, the empty string where no real part is written |
+| Python | `ComplexForm.imag: str` | `imag: str \| None` | `real: str \| None` |
+
+It breaks a caller's source. In the Java, the TypeScript and the Rust, a caller's source that takes
+the part as it is typed today no longer compiles. In the Python, a caller's code still loads, but a
+type checker refuses code that takes `imag` for a `str`, and that code fails on a real alone. In
+the Go, the signature is unchanged and the source compiles, but `Imaginary()` may now be empty. The
+rule this document opens with makes a rename after a port's first version a major version; by the
+owner's ruling this break is made now, and recorded: here, and in each port's `CHANGELOG.md` when
+the port makes it.
 
 ## The typed reads
 

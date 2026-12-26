@@ -474,11 +474,16 @@ none.
 
 Every text that `number` reads to an integer or a float form, under the same switches and no bound
 on digits, `complex` reads as a real alone, and `complex` reads no other real alone. So the read
-that answers whether a text is a `complex` answers true for `42`. A caller who asks which kind a
-text is asks `number` first, and `complex` of a text that `number` refuses: a text that `number`
-reads is a number, whatever `complex` says of it. The bounds on digits hold no `complex`, a real
-alone among them (The bounds on digits): under a `max_integer_digits` of 3, `1234` is a `complex`,
-and `CHARACTER` at 3 to `number`.
+that answers whether a text is a `complex` answers true for `42`. Where no bound on digits is set,
+a caller who asks which kind a text is asks `number` first, and `complex` of a text that `number`
+refuses: a text that `number` reads is a number, whatever `complex` says of it. The bounds on
+digits hold no `complex`, a real alone among them (The bounds on digits): under a
+`max_integer_digits` of 3, `1234` is `CHARACTER` at 3 to `number`, and `complex` reads it as a real
+alone. So where a bound is set, that advice misleads. A text that `number` refuses for a bound is a
+number past its bound, and not a complex. The caller tells it by the two answers together: `number`
+refuses it, and `complex` reads it as a real alone, which by the rule above `number` with no bound
+reads. Whether the bounds should hold a real alone is open to the owner (`docs/surface.md`, What
+stays open).
 
 A real alone adds no prefix that no `complex` began with before, since each is the start of a real
 and an imaginary part as well. So no refusal of a text moves: a text that was refused at its end

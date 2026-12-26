@@ -91,8 +91,9 @@ COMPLEX_PARTS = lc.an_object(
 
 
 def a_complex(v):
-    """A form of ``complex``: a real and an imaginary part, an imaginary alone, or a real alone,
-    each sign present exactly where the text writes one."""
+    """A form of ``complex``: a real and an imaginary part, an imaginary alone, or a real alone.
+    The form alone is seen, not the text: each sign present stands beside its part, and the sign
+    between two parts is present."""
     fault = COMPLEX_PARTS(v)
     if fault:
         return fault
