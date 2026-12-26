@@ -213,7 +213,8 @@ class Grammar:
         if on("allow_leading_point"):
             magnitude.append(then(lit("."), digits, exponent))
         mag = alt(*magnitude)
-        complex_ = alt(seq(lead, mag, SIGN, mag, cls("[ij]")), seq(lead, mag, cls("[ij]")))
+        complex_ = alt(seq(lead, mag, SIGN, mag, cls("[ij]")), seq(lead, mag, cls("[ij]")),
+                       seq(lead, mag))  # fmt: skip
         rational = seq(lead, natural, lit("/"), denominator)
         # A denominator whose run of digits is whole and holds no digit but zero, under
         # allow_leading_zeros: what opens the rational before it, and the run of zeros.
@@ -435,7 +436,10 @@ class Walk:
         if self.at("+-"):
             self.i += 1
             self.magnitude()
-        self.take("ij")
+            self.take("ij")
+        elif self.at("ij"):
+            self.i += 1
+        # Otherwise a real alone, whole where nothing follows it.
 
     def hex_float(self) -> None:
         self.lead()
@@ -672,6 +676,12 @@ def rational_form(text: str) -> dict:
 
 def complex_form(g: Grammar, text: str) -> dict:
     sign, rest = sign_of(text)
+    if rest[-1:] not in ("i", "j"):
+        # A real alone, of no imaginary part.
+        form = {"real": rest}
+        if sign:
+            form["real_sign"] = sign
+        return form
     body = rest[:-1]
     # The middle sign is the first + or - not directly after an exponent's e.
     middle = next(
@@ -1362,7 +1372,8 @@ def choice_complex(w: Writer) -> None:
     cases = w.family(
         "choice-complex",
         "The library's own complex form, a real and an imaginary"
-        " magnitude or an imaginary alone, with every switch off and every one on.",
+        " magnitude, an imaginary alone or a real alone, with every switch off and every one on,"
+        " and a real alone under each switch that changes a magnitude.",
     )
     texts = ["3+4i", "3-4j", "4i", "-2.5j", "-3.5-2e1j", "0.5-0.25i", "0.5i", "0e3j", "3 4i", "3,4i",
              "3+4", "3+i", "i", "+4i", "-.5-.5j", ".5i", "1e+5i", "1e+5+1e-5i", "1_0+2i", "3+4_0i",
@@ -1371,6 +1382,41 @@ def choice_complex(w: Writer) -> None:
     for options, group in [(JSON, "strict"), (ALL_ON, "all-on")]:
         for text in texts:
             w.case(cases, "choice-complex", group, "complex", text, options)
+    real_alone(w, cases)
+
+
+# A real alone is a complex number of no imaginary part: an integer or a decimal as number reads
+# it under the same switches, and no based integer, hexadecimal float, special value or rational.
+# Each text is read beside it as number, which a caller asks first to tell a number from the rest.
+REAL_TEXTS = ["42", "-42", "+42", "0", "-0", "3.14", "-3.14", "+3.14", "0.0", "1e5", "1E-5",
+              "-2.5e+3", "1.5e3", ".5", "-.5", "+.5e1", "1_000", "1_000.5", "1e1_0", "042", "00",
+              "-007.50", "1234", "1.2345", "1.", "1e", "1e+", "-", "+", "", ".", "1_", "_1",
+              "0x1F", "-0x1F", "0b1", "0o7", "0x1p3", ".inf", "-.inf", ".nan", "1/2", "3+", "3+4",
+              "3-4", "3i4", "1.5.5", "42 ", " 42", "42,", "4i", "-4i", "+4i", "3+4i", "42+0i",
+              "\u0664\u0662"]  # fmt: skip
+
+
+def real_alone(w: Writer, cases: list[dict]) -> None:
+    name = "choice-complex"
+    settings = [("strict", JSON), ("plus-sign", {"allow_plus_sign": True}),
+                ("leading-point", {"allow_leading_point": True}), ("separators", SEP),
+                ("zeros", LZ), ("no-exponent", NE), ("zeros-no-exponent", {**LZ, **NE}),
+                ("all-on", ALL_ON), ("bounds", {INTEGER_DIGITS: 3, FRACTION_DIGITS: 2})]  # fmt: skip
+    for setting, options in settings:
+        for text in REAL_TEXTS:
+            case = w.case(cases, name, f"real.{setting}", "complex", text, options)
+            # A number of no prefix and no special value, with no bound on its digits, is a
+            # complex number too, a real alone, and a real alone is such a number.
+            free = unbounded(grammar(options))
+            number = free.judge("number", text) is None
+            kind = number_form(free, text)["kind"] if number else None
+            accepted = case.get("accepted", {})
+            real = "real" in accepted and "imaginary" not in accepted
+            if real != (kind in ("integer", "float")):
+                raise SystemExit(f"complex {text!r} under {options}: {accepted}, a number's {kind}")
+            if real and accepted["real"] != sign_of(text)[1]:
+                raise SystemExit(f"complex {text!r} under {options}: the real is not as written")
+            w.case(cases, name, f"real.{setting}.number", "number", text, options)
 
 
 HEX_VALUES = [

@@ -437,6 +437,7 @@ denominator  = nonzero-digit *(sep DIGIT)
                                              ; only with allow_leading_zeros
 complex      = [lead] magnitude ("-" / "+") magnitude ("i" / "j")
              / [lead] magnitude ("i" / "j")
+             / [lead] magnitude                ; a real alone
 magnitude    = natural ["." digits] [exponent]
              / "." digits [exponent]         ; only with allow_leading_point
 hex-float    = [lead] "0x" hexdigits ["." hexdigits] binary-exp
@@ -458,6 +459,39 @@ Without `allow_special_values` a special value is refused for what it is, `NAN` 
 `allow_separators` change all three, and `allow_leading_point` changes `complex` alone: `0x.8p1` is
 a `hex-float` under no switch, and no `rational` has a point. `hex-float` needs no
 `allow_radix_prefixes`. A hexadecimal float has no suffix: `0x1p0f` and `0x1p0d` are refused.
+
+### A real alone
+
+A `complex` is a real and an imaginary part, an imaginary part alone, or a real part alone. A real
+alone is a complex number whose imaginary part is zero: `42`, `-3.14` and `1e5` are each a
+`complex`. Its `magnitude` is the same production as the integer and the decimal of `number`, so a
+real alone is read under the same switches as they are: a plus sign with `allow_plus_sign`, a
+leading point with `allow_leading_point`, separators with `allow_separators`, leading zeros with
+`allow_leading_zeros`, and no exponent with `refuse_exponent`. A based integer, a hexadecimal
+float, a special value and a rational are no `magnitude`, and so no `complex`: `0x1F`, `0x1p3`,
+`.inf` and `1/2` are refused, as before. The unit is `i` or `j`, as before, and a real alone has
+none.
+
+Every text that `number` reads to an integer or a float form, under the same switches and no bound
+on digits, `complex` reads as a real alone, and `complex` reads no other real alone. So the read
+that answers whether a text is a `complex` answers true for `42`. Where no bound on digits is set,
+a caller who asks which kind a text is asks `number` first, and `complex` of a text that `number`
+refuses: a text that `number` reads is a number, whatever `complex` says of it. The bounds on
+digits hold no `complex`, a real alone among them (The bounds on digits): under a
+`max_integer_digits` of 3, `1234` is `CHARACTER` at 3 to `number`, and `complex` reads it as a real
+alone. So where a bound is set, that advice misleads. A text that `number` refuses for a bound is a
+number past its bound, and not a complex. The caller tells it by the two answers together: `number`
+refuses it, and `complex` reads it as a real alone, which by the rule above `number` with no bound
+reads. That the bounds hold no real alone is the owner's ruling for now (`docs/surface.md`, A real
+alone).
+
+A real alone adds no prefix that no `complex` began with before, since each is the start of a real
+and an imaginary part as well. So no refusal of a text moves: a text that was refused at its end
+because no unit followed its last digit, `END` at its length, is read, and every other text is
+refused at the same index for the same reason. `3+4` is still `END` at 3, and `3+` `END` at 2. The
+groups `choice-complex.real.*` state each answer, under each switch alone, the two of
+ltr8-io/ltr8-number#71 together, all five on, and two bounds on digits, each beside the same text
+read by `number`.
 
 ### Leading zeros, and a number with no exponent
 
@@ -671,8 +705,11 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   Each kind holds `sign`, `"+"` or `"-"`, exactly when the text opens with one.
 - **A `rational`** is `numerator` and `denominator` as written, and `sign` where written.
 - **A `complex`** of two parts is `real`, `imaginary_sign` and `imaginary`, and `real_sign` where
-  the text opens with a sign; of one part, `imaginary`, and `imaginary_sign` where the text opens
-  with a sign. A magnitude is as written, exponent included; the unit, `i` or `j`, is not held.
+  the text opens with a sign; of an imaginary part alone, `imaginary`, and `imaginary_sign` where
+  the text opens with a sign; of a real part alone, `real`, and `real_sign` where the text opens
+  with a sign. A part not written is absent from the form. A magnitude is as written, exponent
+  included; the unit, `i` or `j`, is not held. So the form of `42` is `real` `42`, and that of
+  `42+0i` is `real` `42`, `imaginary_sign` `+` and `imaginary` `0`.
 - **An `int64` or `integer`** is the integer as a decimal string.
 - **A `binary64`** is the 16 lower-case hexadecimal digits of its IEEE 754 binary64 bits, sign bit
   first: `-0` is `8000000000000000`, and NaN is `7ff8000000000000`. A port that cannot tell one
@@ -707,9 +744,11 @@ for itself:
   so that `-6/4` is -6 over 4 or -3 over 2, and `-0/5` is a zero of no sign. It is the number and
   not the text: a port finds `6/4` and `3/2` equal. Whether it holds the two as written or in lowest
   terms is the port's. The form holds them as written in every port.
-- **An exact complex number** is two decimals, each as `decimal` reads its part, and 0 for a real
-  part not written. Each part is held as a decimal is. Where either is past that, the whole is
-  refused: no part is rounded, left out or made a zero.
+- **An exact complex number** is two decimals, each as `decimal` reads its part, and 0 for a part
+  not written, the real part of an imaginary alone or the imaginary part of a real alone: the zero
+  `decimal` reads from `0`, unscaled 0 and exponent 0, of no sign. So `42` and `42+0i` are the same
+  complex number, and only their forms tell them apart. Each part is held as a decimal is. Where
+  either is past that, the whole is refused: no part is rounded, left out or made a zero.
 
 A port that refuses here as it refuses a text names what a typed read names: the constraint
 `max_length`, or the limit `exponent`. One that answers with its host's refusal of a number gives
@@ -1002,9 +1041,9 @@ port reads it as unset.
 |---|---:|---|
 | `octets` | 779 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
-| `allow_leading_zeros` | 9,018 | its grammar has no switch for leading zeros |
-| `refuse_exponent` | 9,012 | its grammar has no switch that refuses an exponent |
-| `digit_bounds` | 6,898 | its grammar has no bound on digits |
+| `allow_leading_zeros` | 9,242 | its grammar has no switch for leading zeros |
+| `refuse_exponent` | 9,236 | its grammar has no switch that refuses an exponent |
+| `digit_bounds` | 7,010 | its grammar has no bound on digits |
 | `decimal_writer` | 884 | it has no writer of an exact decimal to places |
 | `exponent_past_int32` | 14 | it cannot build a decimal of an exponent past an `int32` |
 
@@ -1057,7 +1096,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`at-a-bound`](at-a-bound.json) | 784 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read | this README, The options |
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal texts and based integers read to the nearest binary32, rounded once, those that two roundings get wrong among them, and hexadecimal floats, which it refuses | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
-| [`choice-complex`](choice-complex.json) | 64 | The complex form, with every switch off and every one on | the library's grammar, this README |
+| [`choice-complex`](choice-complex.json) | 1,072 | The complex form, with every switch off and every one on; and a real alone, an integer or a decimal, beside each text that is none, under each switch that changes a magnitude, the two of ltr8-io/ltr8-number#71, all five on and two bounds on digits, each beside its read by `number` | the library's grammar, this README, A real alone |
 | [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound and past decimal128's, a decimal of 1,024 digits written out, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-decimal-text`](choice-decimal-text.json) | 851 | An exact decimal written as plain text to a number of places: each rounding at a tie and beside it, of either sign and each parity, to 0, 1 and 3 places; zeros, signed and rounded to; `min_fraction_digits` 0, 1 and 3; `max_integer_digits` at its figure, one past it after rounding and far past it; many places and large values under no option; trailing zeros dropped; options given at their defaults; the options that make no writer; and values of a vast scale, to the largest the value states, far below half a unit; at a tie, one digit either side of it far down, and where the places dropped equal the precision, at 0, 3 and 1,024 places; of a vast positive exponent; trailing zeros of a vast precision; and a zero of a positive exponent | the library's writer, ltr8-io/ltr8-number#72, this README, Writing |
 | [`choice-decimal-exponent`](choice-decimal-exponent.json) | 97 | The exponent of an exact decimal, held to IEEE 754 decimal128's, subnormals included: each end and one past it, of either sign and of several digits; values of more digits written out than the default length, read at it; exponents past an int64; zeros of any exponent, clamped; the rule under the switches, the length and the bounds, and after the length and the form; and an integer, which keeps its limit on digits written out | IEEE 754 decimal128's exponent range; this README, Typed reads |
@@ -1082,7 +1121,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 26,202 | | |
+| Total | 27,210 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros` and `choice-digit-bounds`, each of which asks the default maximum length,
@@ -1116,7 +1155,9 @@ and where an accepted value is not the one Python's `decimal.Decimal`, or `int` 
 reads from the text. Before any family is made, the writer holds a table of anchors written by hand,
 texts with the answers this README states for them, a text for each ruled point of the two switches
 that would move were the point read otherwise, so that a fault made in both the expressions and the
-walk at once still stops it.
+walk at once still stops it. The groups `choice-complex.real.*` are held to `number` as well: a
+text of them that the grammar of no bound reads to an integer or a float form is read by `complex`
+as a real alone, as written, and no other text of them is, or the writer stops.
 
 The bounds on digits are held the same way: the expressions and the walk each count a run's digits,
 and the writer stops where they part. The `scan` exception is derived in both, by the expressions

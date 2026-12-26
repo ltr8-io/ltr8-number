@@ -27,7 +27,7 @@
 {"id": "sampled.fragments.26", "format": "scan", "options": {"allow_leading_point": true, "allow_plus_sign": true, "allow_radix_prefixes": true, "allow_separators": true, "allow_special_values": true}, "input": "\u0660-", "refused": {"reason": "CHARACTER", "index": 0}},
 {"id": "sampled.fragments.27", "format": "rational", "input": "jnan\u0660x.infinity1F", "refused": {"reason": "CHARACTER", "index": 0}},
 {"id": "sampled.fragments.28", "format": "rational", "options": {"allow_radix_prefixes": true}, "input": "e+.5/00", "refused": {"reason": "CHARACTER", "index": 0}},
-{"id": "sampled.fragments.29", "format": "complex", "options": {"allow_leading_point": true, "allow_plus_sign": true, "allow_radix_prefixes": true, "allow_separators": true, "allow_special_values": true}, "input": "12", "refused": {"reason": "END", "index": 2}},
+{"id": "sampled.fragments.29", "format": "complex", "options": {"allow_leading_point": true, "allow_plus_sign": true, "allow_radix_prefixes": true, "allow_separators": true, "allow_special_values": true}, "input": "12", "accepted": {"real": "12"}},
 {"id": "sampled.fragments.30", "format": "scan", "options": {"allow_separators": true}, "input": "E_/ 1", "refused": {"reason": "CHARACTER", "index": 0}},
 {"id": "sampled.fragments.31", "format": "scan", "options": {"allow_plus_sign": true}, "input": "InfinityInfinity", "refused": {"reason": "CHARACTER", "index": 0}},
 {"id": "sampled.fragments.32", "format": "number", "options": {"allow_leading_point": true, "allow_plus_sign": true, "allow_radix_prefixes": true, "allow_separators": true, "allow_special_values": true}, "input": " +1F", "refused": {"reason": "CHARACTER", "index": 0}},
