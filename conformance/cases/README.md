@@ -428,7 +428,8 @@ exponent     = ("e" / "E") ["-" / "+"] digits
 based        = [lead] ("0x" hexdigits / "0o" octdigits / "0b" bindigits)
                                              ; only with allow_radix_prefixes
 special      = [lead] (".inf" / ".infinity") / ".nan"
-                                             ; only with allow_special_values
+                                             ; only with allow_special_values, and
+                                             ; refused NAN or INFINITY without it
 hexdigits    = HEXDIG *(sep HEXDIG)          ; octdigits, bindigits alike, over 0-7 and 0-1
 rational     = [lead] natural "/" denominator
 denominator  = nonzero-digit *(sep DIGIT)
@@ -451,6 +452,8 @@ take such a digit, as `\d` does in some.
 The prefixes `0x`, `0o` and `0b` are lower case; the hexadecimal digits are of either case. A
 separator stands between two digits of one run, never first, last or doubled, and never beside a
 point, a prefix or an exponent's letter. A special value is lower case, and `.nan` takes no sign.
+Without `allow_special_values` a special value is refused for what it is, `NAN` or `INFINITY`
+(Refusals of the grammar).
 `rational`, `complex` and `hex-float` are read under the same switches. `allow_plus_sign` and
 `allow_separators` change all three, and `allow_leading_point` changes `complex` alone: `0x.8p1` is
 a `hex-float` under no switch, and no `rational` has a point. `hex-float` needs no
@@ -576,18 +579,43 @@ text of the production continues with. So `1.` is refused `END` at 2, `1.x` `CHA
 `CHARACTER` at 1, and the empty text `END` at 0. `hex-float` and `hex-float32` are refused so, each
 by the production `hex-float`.
 
-One text is refused otherwise: a `rational` whose denominator is zero. A denominator whose run of
-digits is whole and holds no digit but zero is refused `CHARACTER` at the denominator's first
-character, the index just after the `/`, and not at the end of the longest prefix: `1/00` is
-`CHARACTER` at 2 under `allow_leading_zeros`, not `END` at 4. Its fault is of the whole run, and of
-no one character in it, so the refusal points at the run's start, as ltr8-io-standards'
-`docs/project-model.md`, Where a refusal points, records the owner's preference. With no switch set
-the rule above gives the same index, since `nonzero-digit` refuses the first zero: `1/0` is
-`CHARACTER` at 2. A run the grammar does not finish is refused by the rule above. Leading zeros, and
-a number with no exponent, states it in full.
+Two kinds of text are refused otherwise. The first is a `rational` whose denominator is zero. A
+denominator whose run of digits is whole and holds no digit but zero is refused `CHARACTER` at the
+denominator's first character, the index just after the `/`, and not at the end of the longest
+prefix: `1/00` is `CHARACTER` at 2 under `allow_leading_zeros`, not `END` at 4. Its fault is of the
+whole run, and of no one character in it, so the refusal points at the run's start, as
+ltr8-io-standards' `docs/project-model.md`, Where a refusal points, records the owner's preference.
+With no switch set the rule above gives the same index, since `nonzero-digit` refuses the first
+zero: `1/0` is `CHARACTER` at 2. A run the grammar does not finish is refused by the rule above.
+Leading zeros, and a number with no exponent, states it in full.
 
 A bound on digits refuses by the rule above, as The bounds on digits states: a text past a bound
 has no longer prefix that some number of the bounded grammar begins with.
+
+The second is a special value that the switches leave out, refused for what it is. Where
+`allow_special_values` is off, a text that is, whole, a `special` that the grammar would read with
+that switch on and every other option as it is, is refused `NAN` where it is `.nan`, and `INFINITY`
+where it is `.inf` or `.infinity`, signed or not. The index is the special value's first character,
+its sign where it has one: 0, or the range's start where a range of a larger text is read. Its fault
+is of the whole value and of no one character, so the refusal points at its start, as a value
+`int64` cannot hold is `RANGE` at the number's first character. With no switch set `.nan` is `NAN`
+at 0, and `.inf`, `.infinity` and `-.inf` are `INFINITY` at 0. With `allow_leading_point` `-.inf` is
+`INFINITY` at 0, not `CHARACTER` at 2, and `.5` is read. Every other text is refused by the rule
+above:
+
+- a text that only begins like a special value, or goes on past one: `.in`, `.infinit`, `.nann`
+  and `.nanx` are `CHARACTER` at 0, and at 1 with `allow_leading_point`;
+- a text the switch would refuse too: `.nan` takes no sign, so `-.nan` is `CHARACTER` at 1; and
+  without `allow_plus_sign` the plus is refused first, so `+.inf` is `CHARACTER` at 0, and with it
+  `+.inf` is `INFINITY` at 0;
+- a text of another case: a special value is lower case, so `.NaN` and `.INF` are `CHARACTER` at 0.
+
+Neither reason holds the sign: a caller who needs it has the character at the index. The two
+reasons are of `number`, of `scan` and of every typed read of a number. A text of a length the
+options refuse is refused for that first, as every text is. `rational`, `complex`, `hex-float` and
+`hex-float32` hold no special value under any switch, and refuse such a text by the rule above:
+`.inf` is `CHARACTER` at 0 to `hex-float`, with `allow_special_values` or without it. The groups of
+`choice-special-values` state each answer, beside the same texts with the switch on.
 
 ### `scan`
 
@@ -599,7 +627,7 @@ goes on, `END` where it is the whole text. So `12,` ends at 2 and `01` at 1, whi
 from a range of a larger text, both its end and a refusal's index count from the larger text's
 start.
 
-A bound on digits makes the one exception to the longest prefix. Where the prefix ends because a
+A bound on digits makes one exception to the longest prefix. Where the prefix ends because a
 bound refuses the next character, and the grammar of the same switches with no bound reads that
 character into the number, the scan does not end there: it is refused `CHARACTER` at that index.
 So a scan never ends between two digits that a bound parts, nor before a point or an exponent's
@@ -610,6 +638,13 @@ it under one: under a `max_integer_digits` of 3, `123,` ends at 3. Under `refuse
 is in no number, so a scan ends before it, bound or not: under `refuse_exponent` and a
 `max_decimal_integer_digits` of 2, `123e5` ends at 3, and to `number` it is `CHARACTER` at 3. The
 next character is that of the range read: a range that ends where a bound does is a number.
+
+A special value that the switches leave out makes a second exception. Where `allow_special_values`
+is off, and a scan with it on would end after a special value, the scan does not end before it: it
+is refused for that value at its start, `NAN` or `INFINITY` at the index of the range read's first
+character. With no switch set `.nan,` is `NAN` at 0, and `.infx` and `-.inf,` are `INFINITY` at 0. A
+scan with the switch on refuses `.infin,` and `.infi` too, so they are `CHARACTER` at 0. `scan`
+holds no length, so `.infinity` under a `max_length` of 4 is `INFINITY` at 0.
 
 A separator after the last digit a bound admits is a character the grammar with no bound reads
 into the number, so a scan is refused `CHARACTER` at it, whatever follows it. With
@@ -693,6 +728,11 @@ takes a hexadecimal float, under any switch: to `binary64` and `binary32` alike,
 | `SPECIAL_VALUE` | a special value, to `int64`, `integer` or `decimal` | 0 |
 | `DECIMAL` | a decimal to `int64` or `integer`, without `allow_integral_decimals`, or with it where its value is no integer | the point, or the exponent's letter where there is none |
 | `RANGE` | a value `int64` cannot hold | 0 |
+
+`SPECIAL_VALUE` is of a special value the grammar reads, with `allow_special_values`. Without the
+switch such a text is refused by the grammar first, `NAN` or `INFINITY` (Refusals of the grammar),
+in every typed read of a number, the floats among them: `.nan` is `NAN` at 0 to `int64` and to
+`binary64` alike.
 
 `RANGE` is a limit and no reason of syntax (The limits). A case states it as a reason, as
 `{"reason": "RANGE"}`, at index 0, which the list of limits maps onto a port's limit kind.
@@ -962,9 +1002,9 @@ port reads it as unset.
 |---|---:|---|
 | `octets` | 779 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
-| `allow_leading_zeros` | 8,968 | its grammar has no switch for leading zeros |
-| `refuse_exponent` | 8,962 | its grammar has no switch that refuses an exponent |
-| `digit_bounds` | 6,848 | its grammar has no bound on digits |
+| `allow_leading_zeros` | 9,018 | its grammar has no switch for leading zeros |
+| `refuse_exponent` | 9,012 | its grammar has no switch that refuses an exponent |
+| `digit_bounds` | 6,898 | its grammar has no bound on digits |
 | `decimal_writer` | 884 | it has no writer of an exact decimal to places |
 | `exponent_past_int32` | 14 | it cannot build a decimal of an exponent past an `int32` |
 
@@ -1030,7 +1070,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-refuse-exponent`](choice-refuse-exponent.json) | 3,572 | Texts with an exponent and without, under `refuse_exponent` and `allow_leading_zeros` each unset and set, alone and together, beside the five switches: an exponent after an integer, a fraction and a leading point, of `e` and `E`, of each sign, with digits and without, at the end and before another character; in each magnitude of a complex; a hexadecimal float's binary exponent and its digit `e`; each typed read, and the order of its refusals; the texts `-` and `1.` of the issue's table in every format | the library's grammar and its switch `refuse_exponent`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-reads`](choice-reads.json) | 587 | Each typed read but those of a binary32 and of a hexadecimal float: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
-| [`choice-special-values`](choice-special-values.json) | 29 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity` |
+| [`choice-special-values`](choice-special-values.json) | 813 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise; and without `allow_special_values`, refused `NAN` or `INFINITY` at their start where the switch would read them, and as before where it would not: each spelling, signed and not, the near misses, under the switches that move the sign, the point and the digits, by `number`, `scan`, each typed read and the other productions, and the order of the refusals, each beside the switch on | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity`; this README, Refusals of the grammar |
 | [`choice-switches`](choice-switches.json) | 280 | The texts each switch admits, under no switch, each alone and all | the library's grammar, wider than RFC 8259 |
 | [`exact-values`](exact-values.json) | 48 | Forms and exact values: zeros, the edges of 64 bits, long runs, every scale | RFC 8259 section 6; Python's `int` |
 | [`module-tables`](module-tables.json) | 306 | Texts first stated as one port's grammar tests; no port is the reference | as each case's format |
@@ -1042,7 +1082,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 25,418 | | |
+| Total | 26,202 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros` and `choice-digit-bounds`, each of which asks the default maximum length,
@@ -1066,14 +1106,17 @@ Every verdict is computed by `../tools/write_cases.py` from regular expressions 
 ABNF above, and every one under no switch is held to an expression written from RFC 8259 section 6's
 ABNF alone; a text the two judge apart stops the writer. Every verdict, reason and index of the
 grammar, under every setting of the seven switches, is held as well to a walk of the ABNF written by
-hand, which shares nothing with the expressions, and a disagreement stops the writer. The families
-of the two switches stop it too where a class of text, a format or a setting of the two is missing
-from them, where a cell of ltr8-io/ltr8-number#71's table is not what the writer derives, and where
-an accepted value is not the one Python's `decimal.Decimal`, or `int` of a based integer, reads from
-the text. Before any family is made, the writer holds a table of anchors written by hand, texts with
-the answers this README states for them, a text for each ruled point of the two switches that would
-move were the point read otherwise, so that a fault made in both the expressions and the walk at
-once still stops it.
+hand, which shares nothing with the expressions, and a disagreement stops the writer. A special
+value that the switches leave out is found twice too: by an expression of `special` under the
+grammar's sign, and by the walk of the grammar with `allow_special_values` on, which names the value
+it read; the anchors hold a text for each answer of Refusals of the grammar and `scan` about it. The
+families of the two switches stop it too where a class of text, a format or a setting of the two is
+missing from them, where a cell of ltr8-io/ltr8-number#71's table is not what the writer derives,
+and where an accepted value is not the one Python's `decimal.Decimal`, or `int` of a based integer,
+reads from the text. Before any family is made, the writer holds a table of anchors written by hand,
+texts with the answers this README states for them, a text for each ruled point of the two switches
+that would move were the point read otherwise, so that a fault made in both the expressions and the
+walk at once still stops it.
 
 The bounds on digits are held the same way: the expressions and the walk each count a run's digits,
 and the writer stops where they part. The `scan` exception is derived in both, by the expressions

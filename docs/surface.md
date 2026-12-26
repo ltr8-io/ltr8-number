@@ -146,6 +146,9 @@ Nothing here is decided by the Java's merge, and each of these is the owner's:
 - ltr8-io/ltr8-number#78, what the writer does with a value of more places than it writes: rounds
   it, refuses it, or leaves it to the caller. The owner gave leave to raise it, and nothing in it
   is ruled. It is proposed to be settled before any port releases the writer.
+- Whether the grammar states a form that admits NaN apart from the infinities, as the Java's draft
+  ltr8-io/ltr8-number-java#31 does in a float format of its own. The grammar has the one switch
+  `allow_special_values`, and the reasons `NAN` and `INFINITY` serve either form.
 - The version. The owner, on #72: "the next version will include all fixes with the version number
   to be determined when ready." No number is set for it here, and the Java sets none.
 
@@ -203,6 +206,7 @@ and not that of a binary256.
 | A text refused | `NumberSyntaxException` | `NumberSyntaxError` | `NumberParserError::Syntax` | `*SyntaxError` | `NumberSyntaxError` |
 | Why, and where | `reason()`, `index()` | `reason`, `index` | `reason`, `index` | `Reason`, `Index` | `reason`, `index` |
 | The reasons | `CHARACTER`, `END`, `DECIMAL`, `SPECIAL_VALUE` | the first four, as strings; `'RANGE'` is a limit | `Reason`: `Character`, `End`, `Decimal`, `SpecialValue`; `Range` is a limit | `ReasonCharacter`, `ReasonEnd`, `ReasonDecimal`, `ReasonSpecialValue`, whose text is the suite's; `RANGE` is a limit | the first four, as strings, whose type is `Reason`; `RANGE` is a limit |
+| The two reasons of a special value the switches leave out (below) | `NAN`, `INFINITY` | `'NAN'`, `'INFINITY'` | `Reason::Nan`, `Reason::Infinity` | `ReasonNaN`, `ReasonInfinity`, whose text is `NAN`, `INFINITY` | `NAN`, `INFINITY`, of `Reason` |
 | A value the options refuse, or a text of a length they refuse | `NumberConstraintException` | `NumberConstraintError` | `NumberParserError::Constraint` | `*ConstraintError` | `NumberConstraintError` |
 | Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, `REFUSE_OVERFLOW`, and the bounds | `constraint`, the same names, as strings; `'REFUSE_OVERFLOW'` is a constraint, and `'EXPONENT'` is a limit | `constraint`, a `Constraint`: the option's name in the language's case, `ExclusiveMin`, `MinLength`, `MaxLength`, `RefuseOverflow`; `Exponent` is a limit | `Constraint`, whose text is the field's name: `ExclusiveMin`, `MinLength`, `MaxLength`, `RefuseOverflow`; `Exponent` is a limit | `constraint`: the option's name in upper case, as a string, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, `REFUSE_OVERFLOW`, whose type is `Constraint`; `EXPONENT` is a limit |
 | The length allowed, and what it counted | `bound()`, the figure of a length constraint, -1 where it has none | `error.bound?`, a `number`, the figure a length was held to, absent for every other constraint | `bound`, the figure a length was held to, an `Option<usize>`, `None` for every other constraint; and `digits`, whether it counts the digits of an integer's value | `Bound`, the figure a length was held to, or -1 for every other constraint; and `Digits` where it counts those of an integer's value | `error.bound`, the figure a length was held to, an `int`, or `None` for every other constraint |
@@ -214,6 +218,36 @@ and not that of a binary256.
 In every port, `refuse_overflow` is refused as a constraint of its own name, and `RANGE` and
 `EXPONENT` as limits, by the owner's rule of 2026-12-16 (ltr8-io-standards `docs/limits.md`). A
 later version may add a kind of refusal, as it may a reason, so a caller keeps a default arm.
+
+### A special value the switches leave out
+
+The manager told the owner: "A refused NaN or infinity arrives as plain syntax, so the caller
+re-parses to say which it was. A distinct reason is a hub vocabulary change." The owner answered:
+"add the distinct reason.. have an agent prepare a hub pr."
+
+This hub reads the ruling so, and [`conformance/cases/README.md`](../conformance/cases/README.md),
+Refusals of the grammar and `scan`, states it:
+
+1. Two reasons, `NAN` and `INFINITY`, so that the reason alone tells a NaN from an infinity. Each
+   names what the text is, as `DECIMAL` and `SPECIAL_VALUE` do. Neither holds the sign.
+2. The index is the special value's first character, its sign where it has one: 0 of the text
+   read. Its fault is of the whole value, so the refusal points at its start, as `RANGE` does.
+3. The reasons are given where the switch is off and the grammar with it on, every other option as
+   it is, would read the text as a special value: `number` of the whole text, and a scan that
+   would end after one. A text that only begins like one, or goes on past one, a text the switch
+   would refuse too, as `-.nan` and `+.inf` without `allow_plus_sign`, and a text of another case,
+   as `.NaN`, are refused as before.
+4. Every typed read of a number gives them, the floats among them. `SPECIAL_VALUE` stays the reason
+   of a special value the grammar reads, to `int64`, `integer` or `decimal`. `rational`, `complex`,
+   `hex-float` and `hex-float32` hold no special value, and nothing of theirs changes.
+5. The grammar keeps the one switch, `allow_special_values`. The two reasons serve a form that
+   admits NaN apart from the infinities as well, should one be added: its NaN refused would be
+   `NAN` and its infinity refused `INFINITY`. Whether the hub states such a form is open, and is the
+   owner's.
+
+The names in the table are those each port is to give the two reasons, and no port gives them yet.
+The suite of the commit each port pins asks `CHARACTER` of these texts; a port gives the new
+reasons once it moves its pin past the commit that holds them, in its next minor version.
 
 ## The values
 
