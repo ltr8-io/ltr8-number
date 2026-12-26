@@ -149,10 +149,6 @@ Nothing here is decided by the Java's merge, and each of these is the owner's:
 - Whether the grammar states a form that admits NaN apart from the infinities, as the Java's draft
   ltr8-io/ltr8-number-java#31 does in a float format of its own. The grammar has the one switch
   `allow_special_values`, and the reasons `NAN` and `INFINITY` serve either form.
-- Whether the bounds on digits now hold a real alone read as a `complex`. Point 5 of the ruling on
-  ltr8-io/ltr8-number#72 has them hold `number` and `scan` alone, and was agreed when every
-  `complex` had a unit. The suite reads it as it stands: under a `max_integer_digits` of 3, `number`
-  refuses `1234`, `CHARACTER` at 3, and `complex` reads it as a real alone.
 - The version. The owner, on #72: "the next version will include all fixes with the version number
   to be determined when ready." No number is set for it here, and the Java sets none.
 
@@ -198,6 +194,19 @@ sign, and its exact value has an imaginary part of 0, exponent 0. Each port's `i
 read that answers whether, answers true for `42`. A caller who asks which kind a text is asks
 `number` first where no bound on digits is set; with a bound, a text that `number` refuses and
 `complex` reads as a real alone is a number past its bound (the cases README, A real alone).
+
+Point 5 of the ruling on ltr8-io/ltr8-number#72 has the bounds on digits hold `number` and `scan`
+alone, and was agreed when every `complex` had a unit. The manager asked the owner whether the
+bounds should now hold a real alone read as a `complex`, and recommended leaving them on `number`
+and `scan` alone for now. The owner:
+
+> agree.. leave it as is for now.
+
+So, for now, the bounds on digits hold `number` and `scan` alone and no `complex`, a real alone
+included: under a `max_integer_digits` of 3, `number` refuses `1234`, `CHARACTER` at 3, and
+`complex` reads it as a real alone. The cases README's advice stands with it. It is looked at again
+if a caller needs the parts of a complex bounded, and then the consistent rule would be to bound
+every magnitude of a complex, not a real alone only.
 
 The cases README now states the zero of a part not written, unscaled 0 and exponent 0, of no
 sign, for either part, and so for the real part of an imaginary alone, which every port already

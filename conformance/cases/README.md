@@ -482,8 +482,8 @@ digits hold no `complex`, a real alone among them (The bounds on digits): under 
 alone. So where a bound is set, that advice misleads. A text that `number` refuses for a bound is a
 number past its bound, and not a complex. The caller tells it by the two answers together: `number`
 refuses it, and `complex` reads it as a real alone, which by the rule above `number` with no bound
-reads. Whether the bounds should hold a real alone is open to the owner (`docs/surface.md`, What
-stays open).
+reads. That the bounds hold no real alone is the owner's ruling for now (`docs/surface.md`, A real
+alone).
 
 A real alone adds no prefix that no `complex` began with before, since each is the start of a real
 and an imaginary part as well. So no refusal of a text moves: a text that was refused at its end
