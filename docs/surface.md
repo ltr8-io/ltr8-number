@@ -173,6 +173,27 @@ choices: the range of the writer's `max_integer_digits`, that of `min_fraction_d
 | A read of a range of a larger text | an overload `(text, begin, end)` of every entry point | `scan`'s `from` alone | a slice of the text or of its bytes, whose start an index counts from | a slice of the text, whose start an index counts from | `pos` and `endpos` of every read, as the standard library's `re` takes them; an index counts from the whole text's start |
 | Why and where a text is refused, answered without raising | | `grammar.refusal`, `grammar.rationalRefusal`, `grammar.complexRefusal`, `grammar.scanRefusal`; the same data | the `Err` of every read | the `error` of every read | |
 
+### A real alone
+
+A `complex` reads a real number alone, `42` or `3.14`, as a complex number whose imaginary part is
+zero, by the owner's ruling. The manager asked whether a switch should admit it, off where unset to
+keep the released reading. The owner:
+
+> "Should a bare real be a complex" agree that it should read it. I think just update the hub to
+> allow it. If the only reason for a switch if for current compatibility.. then no switch is
+> required and its a fault in the library.
+
+The words in quotation marks are the question, as the owner quoted it.
+
+So no option admits it, and every port reads it. That a released port refuses it is a fault of that
+port, fixed in its next minor version.
+[`conformance/cases/README.md`](../conformance/cases/README.md), A real alone, states what it is: an
+integer or a decimal as `number` reads it under the same switches, and no based integer, hexadecimal
+float, special value or rational. Its form is `real`, and `real_sign` where the text opens with a
+sign, and its exact value has an imaginary part of 0, exponent 0. Each port's `isComplex`, or its
+read that answers whether, answers true for `42`, and a caller who asks which kind a text is asks
+`number` first. The names in the table above are unchanged.
+
 ## The typed reads
 
 | Question | Java | TypeScript | Rust | Go | Python |

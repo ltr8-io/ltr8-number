@@ -84,10 +84,31 @@ A_RATIONAL = lc.an_object(
     {"sign": SIGN, "numerator": lc.a_string(r"[0-9_]+"), "denominator": lc.a_string(r"[0-9_]+")},
     frozenset({"sign"}),
 )
-A_COMPLEX = lc.an_object(
+COMPLEX_PARTS = lc.an_object(
     {"real_sign": SIGN, "real": lc.a_string(), "imaginary_sign": SIGN, "imaginary": lc.a_string()},
-    frozenset({"real_sign", "real", "imaginary_sign"}),
+    frozenset({"real_sign", "real", "imaginary_sign", "imaginary"}),
 )
+
+
+def a_complex(v):
+    """A form of ``complex``: a real and an imaginary part, an imaginary alone, or a real alone,
+    each sign present exactly where the text writes one."""
+    fault = COMPLEX_PARTS(v)
+    if fault:
+        return fault
+    keys = set(v)
+    shapes = (
+        {"real", "imaginary_sign", "imaginary"},
+        {"real_sign", "real", "imaginary_sign", "imaginary"},
+        {"imaginary"},
+        {"imaginary_sign", "imaginary"},
+        {"real"},
+        {"real_sign", "real"},
+    )
+    return None if keys in shapes else f"no complex form of {sorted(keys)}"
+
+
+A_COMPLEX = a_complex
 
 
 def an_exponent(v):

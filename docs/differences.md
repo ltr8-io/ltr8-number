@@ -105,3 +105,7 @@ the suite that each other port pins holds none of these cases, so none declares 
 port whose grammar lacks a switch, or without the bounds or the writer, declares that capability
 when it reads a commit that holds their cases. The Go lacks `exponent_past_int32`, as above, and
 declares it then too.
+
+No capability marks the cases of a real alone read as a `complex`. They ask a read every port has,
+of a text every port refuses today, so a port reads them once it reads a commit that holds them,
+and declares nothing.
