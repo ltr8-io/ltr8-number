@@ -302,10 +302,12 @@ This hub reads the twelve points so, as the issue recommended them:
 12. The suite's cases and capabilities as the issue gives them, the size an object of two keys in
     a case's `options`.
 
-The readings that these points leave unstated are this hub's own, and the owner has not ruled on
-them: nine, listed at the end of [`conformance/cases/README.md`](../conformance/cases/README.md),
-The size of an integer. Two of them go past the letter of point 6: an exclusive bound one past a
-size's end makes no parser, and nor do bounds that leave no value inside the size.
+These points leave nine readings unstated, and the hub made each. They are listed at the end of
+[`conformance/cases/README.md`](../conformance/cases/README.md), The size of an integer. Readings 1
+and 2 go past the letter of point 6: an exclusive bound one past a size's end makes no parser, and
+nor do bounds that leave no value inside the size. The owner kept both on 2026-12-27, in a comment
+on ltr8-io/ltr8-number#84 (https://github.com/ltr8-io/ltr8-number/issues/84#issuecomment-8113357141). Readings 3 to 9 are this hub's own, and the owner has not ruled
+on them.
 
 [`conformance/cases/README.md`](../conformance/cases/README.md), The size of an integer and Typed
 reads, states what each reads, and the capabilities `size` and `uint64` let a port without them
