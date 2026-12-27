@@ -170,7 +170,9 @@ def typed(
         options=options,
         reasons=reasons,
         constraints=LENGTHS | frozenset(BOUNDS) | rules,
-        defaults=LIMIT,
+        # refuse_overflow holds a default, off, which a read of a float without
+        # allow_special_values overrides: a case names it where it does not set it.
+        defaults=LIMIT | (rules & FLOAT_RULES),
         value=value,
         options_refused=True,
     )
@@ -330,7 +332,9 @@ def float_fault(case: dict) -> str | None:
         return "a hexadecimal float read as a number, or a number as one"
     negative, value = written(case["input"])
     special = isinstance(value, str)
-    if not special and options.get("refuse_overflow") and is_nearest(code, code[2], value):
+    # A read that reads no infinity refuses a finite text that rounds to one, the option set or not.
+    refuses = options.get("refuse_overflow") or not options.get("allow_special_values")
+    if not special and refuses and is_nearest(code, code[2], value):
         wanted = {"constraint": "refuse_overflow"}
         return None if case.get("refused") == wanted else "an overflow that is not refused"
     name = broken(options, value if special else -value if negative else value, negative)

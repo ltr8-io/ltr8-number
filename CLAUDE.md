@@ -26,7 +26,9 @@ A `complex` reads a real alone, in the suite, and no port reads it yet (`docs/su
 alone). A NaN under a bound or a step is refused `NAN` by a read of a float, in the suite, and no
 port refuses it so yet (`docs/surface.md`, A NaN under a bound). An integer's size and the read
 `uint64`, of #84, are in the suite, and no port has them yet (`docs/surface.md`, The size of an
-integer, and an unsigned read).
+integer, and an unsigned read). A read of a float without `allow_special_values` refuses a finite
+text that rounds to an infinity for `refuse_overflow`, in the suite, and no port refuses it so yet
+(`docs/surface.md`, A finite text that rounds to an infinity).
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.

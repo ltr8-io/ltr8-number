@@ -1054,7 +1054,10 @@ def read(target: str, options: dict, text: str):
         return "accepted", bits(value) if target == "binary64" else binary32_bits(text, g)
     if target in FLOATS:
         value = nearest_float(target, text, g)
-        if options.get("refuse_overflow") and value in INFINITIES:
+        # A read that reads no infinity refuses a finite text that rounds to one, the option set or
+        # not; with allow_special_values the option alone refuses it.
+        overflow = options.get("refuse_overflow") or not options.get(SPECIAL)
+        if overflow and value in INFINITIES:
             return "refused", {"constraint": "refuse_overflow"}
         broken = constraint(options, lambda: exact(text, g))
         return ("refused", {"constraint": broken}) if broken else ("accepted", value)
@@ -1856,9 +1859,10 @@ def choice_overflow(w: Writer) -> None:
     cases = w.family(
         name,
         "A finite text past the greatest float, read to a binary64, a binary32 and a hexadecimal"
-        " float: the infinity it rounds to, or its refusal under refuse_overflow, either side of the"
-        " point halfway to the next power of two; the zeros and the special values, which that option"
-        " does not refuse; and the bounds, which judge the text's exact value.",
+        " float: refused for refuse_overflow without allow_special_values, whatever that option is;"
+        " with the switch, the infinity it rounds to, or its refusal under the option; either side of"
+        " the point halfway to the next power of two; the zeros and the special values, which the"
+        " option does not refuse; and the bounds, which judge the text's exact value.",
     )
     refuse = {"refuse_overflow": True}
     for target in FLOATS:
@@ -1885,9 +1889,7 @@ def choice_overflow(w: Writer) -> None:
         add("order", far + ".5", refuse)
         add("order", far[:-4], refuse)
         add("order", far, {**refuse, "min_length": 9})
-        for bounds, sign in [({"max": "10"}, ""), ({"exclusive_max": half}, ""), ({"min": "0"}, "-"),
-                             ({"exclusive_min": "-" + half}, "-"), ({"multiple_of": "7"}, ""),
-                             ({"min": "1e8192"}, ""), ({"max": "1e8192"}, "")]:  # fmt: skip
+        for bounds, sign in overflow_order(half):
             add("order", sign + past_half, {**refuse, **bounds})
         for bounds in [{"max": "0.5"}, {"min": "2"}, {"multiple_of": "3"}, {"max": "1"}]:
             add("order", one, {**refuse, **bounds})
@@ -1921,6 +1923,27 @@ def choice_overflow(w: Writer) -> None:
             add("at-greatest", text, {"max": top})
             add("at-greatest", "-" + text, {"min": "-" + top})
 
+        # With allow_special_values the read reads an infinity, and the option alone refuses the
+        # overflow; without it the overflow is refused whatever the option, given false among them.
+        for option, group in [(SV, "special-read"), ({**SV, **refuse}, "special-refused")]:
+            for text, sign in itertools.product(under + over, ("", "-")):
+                needs = based if re.fullmatch("0x[0-9a-f]*", text) else {}
+                add(group, sign + text, {**needs, **option})
+        for text, sign in itertools.product((under[1], at_half, past_half), ("", "-")):
+            w.case(cases, name, f"{target}.refuse-false", target, sign + text,
+                   {"refuse_overflow": False}, keep_false=("refuse_overflow",))  # fmt: skip
+        for text, sign in itertools.product(ZEROS[target], ("", "-")):
+            add("zero-unset", sign + text, JSON)
+        # Without the switch the overflow is judged before the bounds, as under the option; with
+        # it, a bound judges the text's exact value.
+        for given in (JSON, SV):
+            group = "order-unset" if given is JSON else "order-special"
+            for bounds, sign in overflow_order(half):
+                add(group, sign + past_half, {**given, **bounds})
+        for text in (less, same, more):
+            add("past-bound-special", text, {**SV, "max": bound})
+            add("past-bound-special", "-" + text, {**SV, "min": "-" + bound})
+
     # A special value is read under the option, where the grammar admits it and no bound refuses it.
     for target in ("binary64", "binary32"):
         special = {"allow_special_values": True, **refuse}
@@ -1933,6 +1956,21 @@ def choice_overflow(w: Writer) -> None:
                              (".inf", {"multiple_of": "10"}), (".nan", {"max": bound}),
                              (".nan", {"min": "0"})]:  # fmt: skip
             w.case(cases, name, f"{target}.special", target, text, {**special, **bounds})
+
+    # A long run of digits with no exponent overflows as an exponent does, and one that does not is
+    # read: the switch refuse_exponent moves nothing of it.
+    for target, runs in [("binary64", ("1" + "0" * 309, "1" + "0" * 308)),
+                         ("binary32", ("1" + "0" * 39, "1" + "0" * 38))]:  # fmt: skip
+        for text, given in itertools.product(runs, (NE, {**NE, **SV})):
+            w.case(cases, name, f"{target}.no-exponent", target, text, given)
+            w.case(cases, name, f"{target}.no-exponent", target, "-" + text, given)
+
+
+def overflow_order(half: str) -> list[tuple[dict, str]]:
+    """The bounds the overflow is judged before, each with the sign of a text past it."""
+    return [({"max": "10"}, ""), ({"exclusive_max": half}, ""), ({"min": "0"}, "-"),
+            ({"exclusive_min": "-" + half}, "-"), ({"multiple_of": "7"}, ""),
+            ({"min": "1e8192"}, ""), ({"max": "1e8192"}, "")]  # fmt: skip
 
 
 def choice_binary64_text(w: Writer) -> None:
@@ -3210,6 +3248,42 @@ ANCHORS = [
     ("binary64", ".inf", {**SV, "max": "10"}, ("max", None)),
     ("binary32", "-.inf", {**SV, "min": "0"}, ("min", None)),
     ("binary64", "-.inf", {**SV, "max": "10"}, None),
+    *(OVERFLOW_ANCHORS := [
+        # A read that reads no infinity refuses a finite text that rounds to one, the option set
+        # or not; with allow_special_values it reads the infinity, and the option alone refuses it.
+        ("binary64", "1e999", JSON, ("refuse_overflow", None)),
+        ("binary64", "-1e999", JSON, ("refuse_overflow", None)),
+        ("binary64", "1e999", SV, None), ("binary64", "-1e999", SV, None),
+        ("binary64", "1e999", {**SV, "refuse_overflow": True}, ("refuse_overflow", None)),
+        ("binary64", "1e999", {"refuse_overflow": False}, ("refuse_overflow", None)),
+        ("binary32", "1e40", JSON, ("refuse_overflow", None)), ("binary32", "1e40", SV, None),
+        ("binary64", "1e308", JSON, None), ("binary32", "3.4028235e38", JSON, None),
+        ("binary64", ".inf", JSON, ("INFINITY", 0)), ("binary64", "1e-400", JSON, None),
+        ("binary32", "-1e-46", JSON, None), ("binary64", "0e99999999999", JSON, None),
+        # The point halfway, one below it, which rounds to the greatest float, and one above it.
+        ("binary64", HALF64, {"max_length": UPPER}, ("refuse_overflow", None)),
+        ("binary64", below(HALF64), {"max_length": UPPER}, None),
+        ("binary64", "-" + HALF64, {**SV, "max_length": UPPER}, None),
+        ("binary32", HALF32, JSON, ("refuse_overflow", None)), ("binary32", below(HALF32), JSON, None),
+        ("binary32", "-" + HALF32 + ".000000000000000000001", JSON, ("refuse_overflow", None)),
+        ("hex-float", "0x1.fffffffffffff8p1023", JSON, ("refuse_overflow", None)),
+        ("hex-float", "0x1.fffffffffffffp1023", JSON, None), ("hex-float", "0x1p1024", SV, None),
+        ("hex-float32", "-0x1p128", JSON, ("refuse_overflow", None)),
+        ("hex-float32", "0x1.fffffep127", JSON, None),
+        # The length and the form come first, and the overflow before the bounds and the step.
+        ("binary64", "1e999", {"min_length": 6}, ("min_length", None)),
+        ("binary64", "1e999x", JSON, ("CHARACTER", 5)), ("binary64", "0x1p9999", JSON, ("CHARACTER", 1)),
+        ("binary64", "1e999", {"max": "10"}, ("refuse_overflow", None)),
+        ("binary64", "-1e999", {"min": "0"}, ("refuse_overflow", None)),
+        ("binary32", "1e60", {"multiple_of": "3"}, ("refuse_overflow", None)),
+        ("binary64", "1e999", {**SV, "max": "10"}, ("max", None)),
+        ("binary64", "1e999", {**SV, "max": "1e8192"}, None),
+        ("hex-float", "0x1p1100", {**SV, "max": "1e400"}, None),
+        # No exponent: a long run of digits overflows as an exponent does.
+        ("binary64", "1" + "0" * 309, {**NE, "max_length": UPPER}, ("refuse_overflow", None)),
+        ("binary64", "1" + "0" * 308, {**NE, "max_length": UPPER}, None),
+        ("binary32", "1" + "0" * 39, {**NE, **SV}, None),
+    ]),
 ]  # fmt: skip
 # The values the issue gives, and the texts of the issue's table, held by issue_table() as well.
 ANCHOR_VALUES = [("042", "42"), ("00", "0"), ("0_42", "42")]
