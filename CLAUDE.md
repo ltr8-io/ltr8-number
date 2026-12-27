@@ -31,7 +31,10 @@ integer's size and the read `uint64`, of #84, are in the suite, and no port has 
 (`docs/surface.md`, The size of an integer, and an unsigned read). A read of a float that reads no
 infinity, a hexadecimal float or a read without `allow_special_values`, refuses a finite text that
 rounds to one for `refuse_overflow`, in the suite, and no port refuses it so yet (`docs/surface.md`,
-A finite text that rounds to an infinity).
+A finite text that rounds to an infinity). A float's bound is rounded to the read's width and judges
+the float the text rounds to, of #93, in the suite; the Java's `FloatFormat` judges so on its
+`main`, which the suite's runner does not ask, and no other port does yet (`docs/surface.md`, A
+float's bound).
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.

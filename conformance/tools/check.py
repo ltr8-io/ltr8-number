@@ -320,8 +320,56 @@ def is_nearest(code: str, word: int, value: Fraction) -> bool:
     return gap < min(gaps) or (gap == min(gaps) and word % 2 == 0)
 
 
-def broken(options: dict, value: str | Fraction, negative: bool) -> str | None:
-    """The first bound or step that an infinity or an exact value breaks. A NaN is no value here."""
+def nearest_word(code: tuple, magnitude: Fraction) -> int:
+    """The bits of the float nearest ``magnitude``, zero or above, ties to the even one: found by
+    halving the words between zero and the infinity's, each read by ``holds``."""
+    low, high = 0, code[2]
+    while low < high:
+        middle = (low + high + 1) // 2
+        if holds(code, middle) <= magnitude:
+            low = middle
+        else:
+            high = middle - 1
+    if low == code[2]:
+        return low
+    below, above = magnitude - holds(code, low), holds(code, low + 1) - magnitude
+    return low + 1 if above < below or (above == below and (low + 1) % 2 == 0) else low
+
+
+def to_float(code: tuple, value: Fraction) -> str | Fraction:
+    """The float of the width nearest an exact value: its value, a zero of either sign 0, or the
+    text ``"inf"`` for an infinity, whose sign is the value's."""
+    word = nearest_word(code, abs(value))
+    if word == code[2]:
+        return "inf"
+    return -holds(code, word) if value < 0 else holds(code, word)
+
+
+def float_neighbour(code: tuple, value: Fraction, up: bool) -> Fraction | float:
+    """The float of the width next above ``value``, a float of it, or next below: an infinity as a
+    ``float``."""
+    if value == 0:
+        least = holds(code, 1)
+        return least if up else -least
+    word = nearest_word(code, abs(value)) + (1 if up == (value > 0) else -1)
+    if word == code[2]:
+        return math.inf if up else -math.inf
+    return holds(code, word) if value > 0 else -holds(code, word)
+
+
+def bound_of(options: dict, name: str, code: tuple | None) -> Fraction:
+    """A bound as a read judges by it: exact, or, to a read of a float, its nearest float."""
+    exact = Fraction(options[name])
+    return exact if code is None else to_float(code, exact)
+
+
+def broken(
+    options: dict, value: str | Fraction, negative: bool, code: tuple | None = None, step=None
+) -> str | None:
+    """The first bound or step that an infinity or a value breaks. To a read of a float, ``value``
+    is the float the text rounds to, judged against each bound rounded to the width, and ``step``
+    the text's exact value, which the step judges. A NaN is no value here."""
+    step = value if step is None else step
     for name in ("min", "exclusive_min", "max", "exclusive_max"):
         if name not in options:
             continue
@@ -330,12 +378,12 @@ def broken(options: dict, value: str | Fraction, negative: bool) -> str | None:
             if negative == below:
                 return name
             continue
-        bound = Fraction(options[name])
+        bound = bound_of(options, name, code)
         past = bound - value if below else value - bound
         if past > 0 or (past == 0 and name.startswith("exclusive")):
             return name
     if "multiple_of" in options and (
-        isinstance(value, str) or value % Fraction(options["multiple_of"]) != 0
+        isinstance(step, str) or step % Fraction(options["multiple_of"]) != 0
     ):
         return "multiple_of"
     return None
@@ -400,7 +448,11 @@ def float_fault(case: dict) -> str | None:
     if not special and not reads_infinity(case) and is_nearest(code, code[2], value):
         wanted = {"constraint": "refuse_overflow"}
         return None if case.get("refused") == wanted else "an overflow that is not refused"
-    name = broken(options, value if special else -value if negative else value, negative)
+    exact = value if special else -value if negative else value
+    # The bounds judge the float the text rounds to, each rounded to the width
+    # (ltr8-io/ltr8-number#93).
+    rounded = exact if special else to_float(code, exact)
+    name = broken(options, rounded, negative, code, exact)
     if name:
         return None if case.get("refused") == {"constraint": name} else f"it breaks {name}"
     if "accepted" not in case:
@@ -445,6 +497,16 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
     for path in lc.family_files(cases):
         for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
             refused, options = case.get("refused", {}), case.get("options", {})
+            if case["format"] in CODES and (
+                "options" in refused or not made(options, case["format"])
+            ):
+                # Options that make no parser, a bound that rounds to an infinity among them, and
+                # a read under options that make none.
+                count += 1
+                if made(options, case["format"]) == ("options" in refused):
+                    faults.append(f"{path.name}: {case['id']}: options that make a parser, or"
+                                  " not, otherwise than the README says")  # fmt: skip
+                continue
             if (
                 case["format"] in ("binary64", "binary32")
                 and case.get("input") == ".nan"
@@ -656,9 +718,24 @@ def bound_digits(bound: str) -> tuple[int, int]:
     return len((whole + places).lstrip("0") or "0"), int(power or 0) - len(places)
 
 
-def made(options: dict) -> bool:
+def float_range(options: dict, code: tuple) -> bool:
+    """Whether a read of a float's bounds, each rounded to its width, are each finite and leave a
+    float of the width between them, an infinity among them."""
+    given = {n: to_float(code, Fraction(options[n])) for n in BOUNDS if n in options}
+    given.pop("multiple_of", None)
+    if "inf" in given.values():
+        return False
+    low, high = given.get("min", -math.inf), given.get("max", math.inf)
+    if "exclusive_min" in given:
+        low = float_neighbour(code, given["exclusive_min"], True)
+    if "exclusive_max" in given:
+        high = float_neighbour(code, given["exclusive_max"], False)
+    return low <= high
+
+
+def made(options: dict, fmt: str | None = None) -> bool:
     """Whether a parser is made with the options, by the README's rules of the options that make
-    none, the size's among them."""
+    none, the size's among them. To a read of a float, its bounds are rounded to its width first."""
     least, most = options.get("min_length", 0), options.get("max_length", MOST_LENGTH)
     if least < 0 or not 1 <= most <= 1024 or least > most:
         return False
@@ -675,6 +752,8 @@ def made(options: dict) -> bool:
     if ("min" in options and "exclusive_min" in options) or (
         "max" in options and "exclusive_max" in options
     ):
+        return False
+    if fmt in CODES and not float_range(options, CODES[fmt]):
         return False
     if "size" in options and not 1 <= options["size"]["bits"] <= CEILING:
         return False
@@ -795,7 +874,7 @@ def decimal_answer(text: str, options: dict) -> dict | None:
 def size_fault(case: dict) -> str | None:
     """What is wrong with a case of a size, or of uint64."""
     options = case.get("options", {})
-    if made(options) != ("options" not in case.get("refused", {})):
+    if made(options, case["format"]) != ("options" not in case.get("refused", {})):
         return "options that make a parser, or not, otherwise than the README says"
     if "input" not in case:
         return None

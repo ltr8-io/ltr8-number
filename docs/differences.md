@@ -4,7 +4,7 @@ A difference between two ports is a defect in one of them unless it is listed he
 what differs, why, and whether it changes an answer: one that does has a rule in the conformance
 suite, named in the entry, so that the suite expects it and nothing else.
 
-Eight are listed, and three change an answer.
+Ten are listed, and five change an answer.
 
 ## Ones that change an answer
 
@@ -36,6 +36,19 @@ Eight are listed, and three change an answer.
   it as every port does. These are ltr8-io/ltr8-number#72's, and the Go has none of them yet. The
   Java has them on its `main`, not released, and refuses a bound of 0. The rule is in the same
   section, over thirty-four cases.
+- **The Java's `IntegerFormat` takes a bound as a `long` or a `BigInteger`**, which holds no
+  exponent: its `min`, `exclusiveMin`, `max`, `exclusiveMax` and `multipleOf` are each an integer
+  of the host, written out. So a bound of more than 1,024 digits written out, `1e8192`, `-1e8192`
+  or `0.1e8193`, is an integer of 8,193 digits, and the format refuses it at `build()`, where the
+  suite's parser takes it as a coefficient and a power of ten. Within 1,024 digits it answers as
+  the suite does. A caller of the Java gives a bound as a number it holds, and not as a text. It is
+  on the Java's `main`, not released, of ltr8-io/ltr8-number#93, point 1. The rule is in the same
+  section, over twenty cases.
+- **The Java's `IntegerFormat` takes a zero bound as the bound 0, whatever its exponent.** A
+  `BigInteger` 0 has no exponent, so a `min` of `0e8193` and a `max` of `0e-8193` are the bound 0
+  to it, and the format is made, where the suite makes no parser for a power of ten past 8,192. Of
+  the same host type, ltr8-io/ltr8-number#93, point 2. The rule is in the same section, over four
+  cases.
 
 ## Ones that change no answer
 
@@ -94,6 +107,35 @@ Eight are listed, and three change an answer.
   holds 2^64 - 1. There the figure of a value past `uint64`'s upper end is the end's raw bits, -1.
   The TypeScript's `bigint` and the Python's `int` hold the end itself. At the lower end every
   port's figure is 0. No case states a figure, so no answer of the suite differs.
+
+## Where a port's `main` parts from the suite, to be corrected
+
+These are no differences on purpose. Each is a fault of a port's `main`, unreleased, which the
+suite does not expect, listed so that it is not lost until the port corrects it.
+
+- **The Java's formats build a `min` with an `exclusive_min`, and a `max` with an
+  `exclusive_max`.** Each format of the Java that has bounds builds them and judges each, where
+  the suite makes no parser of the pair (`conformance/cases/README.md`, The options). The Java is
+  to follow the suite and refuse the pair at `build()`, of ltr8-io/ltr8-number#93, point 3: the
+  two cases `choice-constraints.*.refused.1` and `.2` of each of `int64`, `integer`, `binary32`,
+  `binary64`, `decimal`, `hex-float` and `hex-float32`, fourteen in all.
+- **The Java's `FloatFormat` takes a bound past the size of a bound.** A bound has at most 1,024
+  digits and a power of ten of -8,192 to 8,192, and a read of a float makes no parser past it as
+  every read does (A float's bound). The `FloatFormat` on the Java's `main` takes any
+  `BigDecimal`, so a `min` of `-1e-8193` or of `-1.0e-8192`, and a `min` of `0e8193`, make a format
+  whose bound is 0: ten cases of `binary64`, `choice-constraints.binary64.bound-size.6`, `.8`,
+  `.14`, `.16`, `.22`, `.24`, `.30` and `.32`, and `choice-constraints.binary64.zero-bound.2` and
+  `.3`.
+- **The Java's `FloatFormat` reads an infinity from a finite text where it reads none.** It
+  refuses an overflow only under `refuseOverflow`, whatever `allowInfinity` is
+  ([`surface.md`](surface.md), A finite text that rounds to an infinity), so under a bound the
+  infinity is judged against it, and refused for the bound, where the suite refuses
+  `refuse_overflow` first.
+
+The Java's own `FloatFormat` judges a float's bound as the suite does since
+ltr8-io/ltr8-number#93 ([`surface.md`](surface.md), A float's bound). Its released 1.0.0, and the
+released versions of the other four ports, judge the text's exact value. That is a change of a
+released answer in every port, in its next minor version, and no difference between ports.
 
 ## Capability declarations
 
