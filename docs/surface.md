@@ -578,6 +578,61 @@ its next minor version, once it moves its pin past the commit that holds the cha
 it yet. In the Java it also closes the exception to the rule that a format writes what it reads: a
 format that reads no infinity no longer reads one from `-1e999`.
 
+### A float's bound
+
+A bound of a read of a float is rounded once to the read's width when the parser is made, and the
+float the text rounds to is judged against it. The issue, ltr8-io/ltr8-number#93, asked whether
+the suite moves to it. Asked "Do you want the suite moved to judge a float's bound after rounding,
+in every language, as a recorded break in 1.1.0?", the owner answered:
+
+> yes.. the Java reading is the right approach for every language.
+
+[`conformance/cases/README.md`](../conformance/cases/README.md), A float's bound, states it:
+
+1. `min`, `exclusive_min`, `max` and `exclusive_max` of `binary64`, `binary32`, `hex-float` and
+   `hex-float32` are each rounded once to the read's width, to the nearest value, ties to the even
+   one, and judge the float the text rounds to. Under an `exclusive_min` of 1,
+   `1.00000000000000000000000001` is refused for `exclusive_min`.
+2. A bound that rounds to an infinity makes no parser of the read. This is the manager's reading,
+   point 5 of the issue, and not a ruling of the owner's.
+3. Bounds that once rounded leave no float between them make no parser of the read: the coherence
+   rule of the options, on the rounded bounds. This is the writer's reading of the rule, as the
+   Java's `FloatFormat` builds.
+4. Two bounds are ordered as they round, not as they are written: a `min` of
+   `1.00000000000000000002` with a `max` of `1.00000000000000000001`, both 1 to `binary64`, makes a
+   parser that reads `1`. This is the manager's reading of the owner's ruling, and not a ruling of
+   the owner's. The Java's `FloatFormat` builds it so.
+5. Two zeros are equal as bounds, as IEEE 754 compares them. A bound that rounds to a zero is a
+   zero, and one among the subnormals a subnormal.
+6. `multiple_of` judges the exact value still. The ruling names the four bounds alone. So two texts
+   of one float may part on the step, and a value read as a multiple may be one whose own text is
+   none: under a `multiple_of` of 3, `9007199254740993` is read, as the binary64 whose text is
+   `9007199254740992`, which is refused. Whether the step is to judge the float is a question for
+   the owner, and the suite does not move it.
+7. A step with two bounds makes no parser where no multiple of it has a float within the rounded
+   bounds. This is the manager's reading, and not a ruling of the owner's. With one bound the range
+   is not judged so: a `min` of the greatest float with a `multiple_of` of `1e300` makes a parser
+   that reads nothing, as a parser elsewhere in the suite may admit nothing.
+8. The size of a bound, 1,024 digits and a power of ten of -8,192 to 8,192, holds for a read of a
+   float as for every read.
+9. `decimal`, `int64`, `uint64` and `integer` judge the exact value, and no case of theirs changes.
+
+The names are those of the table above: no new reason, constraint or option. What each port does at
+its `main`:
+
+| Port | How a float's bound is judged, at its `main` |
+|---|---|
+| Java | `FloatFormat.java`, at `2cc94e8`: each bound rounded once to the width by `rounded`, line 1283, at `build()`, line 1326, which refuses a bound that rounds to an infinity and bounds that leave no value of the width; the float judged by `judge`, line 885. This is the rule. Its `FloatFormat` takes no `multipleOf`. The package-private `NumberParser` judges the text's exact value, lines 361, 415, 452 and 487, and the suite's runner asks the float cases of it, not of `FloatFormat` |
+| TypeScript | `src/parser.ts`, at `760e733`: the exact value of the text's form, `judge(by.constraints, writtenForm(form))` at line 432, and of a hexadecimal float, `judgeBinary` at line 453 |
+| Rust | `src/parser.rs`, at `1ca287a`: `self.broken(&form.exact())`, lines 102 and 133 |
+| Go | `parser.go`, at `44f8f96`: `check`, line 245, of the text's exact value |
+| Python | `src/ltr8/number/_parser.py`, at `4569d15`: `self._bounds.check` of the exact magnitude, line 306 |
+
+The Java's `FloatFormat` is unreleased, and its released 1.0.0 judges the exact value, as the
+released 1.0.0 of each other port does. So this changes a released answer in all five, each in its
+next minor version, once it moves its pin past the commit that holds the change: a break recorded
+in each port's `CHANGELOG.md`.
+
 ## The values
 
 | Question | Java | TypeScript | Rust | Go | Python |

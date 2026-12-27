@@ -937,30 +937,75 @@ def is_decimal(text: str, g: Grammar) -> bool:
     return radix_of(rest, g) == 10 and any(c in rest for c in ".eE")
 
 
-def constraint(options: dict, value_of) -> str | None:
+# The width each read of a float rounds to, and its bounds with it.
+WIDTHS = {
+    "binary64": BINARY64,
+    "hex-float": BINARY64,
+    "binary32": BINARY32,
+    "hex-float32": BINARY32,
+}
+
+
+def float_value(answer: str) -> Fraction | float:
+    """The value of a float's bits: an exact ``Fraction``, a zero of either sign being 0, or an
+    infinity as a ``float``. No NaN comes here."""
+    real = struct.unpack(">d" if len(answer) == 16 else ">f", bytes.fromhex(answer))[0]
+    if math.isnan(real):
+        raise SystemExit("a NaN taken for a value")
+    return real if math.isinf(real) else Fraction(real)
+
+
+def rounded_bound(target: str, bound: str) -> Fraction | float:
+    """A bound rounded once to the width of a read of a float, to the nearest value of it, ties to
+    the even one, as a read rounds a text: a ``Fraction``, or an infinity as a ``float``."""
+    sign, digits, exponent = Decimal(bound).as_tuple()
+    n = int("".join(map(str, digits)) or "0")
+    num, den = (n * 10**exponent, 1) if exponent >= 0 else (n, 10**-exponent)
+    return float_value(round_exact(WIDTHS[target], sign == 1, num, den))
+
+
+def float_step(target: str, value: Fraction, up: bool) -> Fraction | float:
+    """The value of the width next above ``value``, or next below it, ``value`` one of the width:
+    from either zero, the least subnormal of that sign."""
+    width = WIDTHS[target]
+    if value == 0:
+        word = 1 | (0 if up else 1 << (width.width + width.p - 1))
+        return float_value(f"{word:0{(1 + width.width + width.p - 1) // 4}x}")
+    answer = round_exact(width, value < 0, abs(value.numerator), value.denominator)
+    word = int(answer, 16) + (1 if up == (value > 0) else -1)
+    return float_value(f"{word:0{len(answer)}x}")
+
+
+def bound_value(options: dict, bound: str, target: str | None) -> Fraction | float:
+    """The value a bound holds to a read: exact, or, to a read of a float, rounded to its width."""
+    if target in WIDTHS:
+        return rounded_bound(target, options[bound])
+    return Fraction(Decimal(options[bound]))
+
+
+def constraint(options: dict, value_of, target: str | None = None, float_of=None) -> str | None:
     """The first bound or step the value ``value_of()`` answers breaks: an exact ``Fraction``, or a
-    float that is an infinity. A NaN is never compared: ``read`` refuses it before. The value is not
-    made where no bound or step is set."""
+    float that is an infinity. A read of a float judges its bounds by ``float_of()``, the float the
+    text rounds to, each bound rounded to its width, and its step by the exact value. A NaN is
+    never compared: ``read`` refuses it before. The value is not made where no bound or step is
+    set."""
     if not any(b in options for b in BOUNDS):
         return None
     value = value_of()
     special = isinstance(value, float)
     if special and math.isnan(value):
         raise SystemExit("a NaN judged against a bound or a step")
+    judged = float_of() if float_of else value
     lo = next((b for b in ("min", "exclusive_min") if b in options), None)
     hi = next((b for b in ("max", "exclusive_max") if b in options), None)
 
     def below(bound: str) -> bool:
-        if special:
-            return value < 0
-        limit = Fraction(Decimal(options[bound]))
-        return value < limit if bound == "min" else value <= limit
+        limit = bound_value(options, bound, target)
+        return judged < limit if bound == "min" else judged <= limit
 
     def above(bound: str) -> bool:
-        if special:
-            return value > 0
-        limit = Fraction(Decimal(options[bound]))
-        return value > limit if bound == "max" else value >= limit
+        limit = bound_value(options, bound, target)
+        return judged > limit if bound == "max" else judged >= limit
 
     if lo and below(lo):
         return lo
@@ -988,8 +1033,64 @@ def size_range(options: dict) -> tuple[int, int] | None:
     return (-(2 ** (n - 1)), 2 ** (n - 1) - 1) if options[SIZE]["signed"] else (0, 2**n - 1)
 
 
-def builds(options: dict) -> bool:
-    """Whether a grammar and a parser are made with the options: whether they admit anything."""
+def float_range(options: dict, target: str) -> bool:
+    """Whether the bounds of a read of a float, each rounded once to its width, are each a finite
+    value of it and leave a value of it between them, an infinity among them."""
+    given = {b: rounded_bound(target, options[b]) for b in BOUNDS[:4] if b in options}
+    if any(isinstance(v, float) for v in given.values()):
+        return False
+    least, greatest = -math.inf, math.inf
+    if "min" in given:
+        least = given["min"]
+    if "exclusive_min" in given:
+        least = float_step(target, given["exclusive_min"], True)
+    if "max" in given:
+        greatest = given["max"]
+    if "exclusive_max" in given:
+        greatest = float_step(target, given["exclusive_max"], False)
+    return least <= greatest
+
+
+def word_value(width: Binary, word: int) -> Fraction:
+    """The magnitude of a word of the width, the infinity's taken as the next power of two."""
+    if word == ((1 << width.width) - 1) << (width.p - 1):
+        return Fraction(2) ** (width.emax + 1)
+    return float_value(f"{word:0{(1 + width.width + width.p - 1) // 4}x}")
+
+
+def rounds_into(target: str, value: Fraction, up: bool) -> tuple[Fraction, bool]:
+    """The end above ``value``, or below it, of the exact values that round to ``value``, a finite
+    value of the width, and whether a value at that end rounds to it: halfway to the next value of
+    the width, ties going to the even word."""
+    width = WIDTHS[target]
+    if value == 0:
+        half = word_value(width, 1) / 2
+        return (half if up else -half), True
+    word = int(round_exact(width, False, abs(value.numerator), value.denominator), 16)
+    other = word_value(width, word + 1 if up == (value > 0) else word - 1)
+    middle = (abs(value) + other) / 2
+    return (middle if value > 0 else -middle), word % 2 == 0
+
+
+def float_steps(options: dict, target: str, step: Fraction) -> bool:
+    """Whether a multiple of the step has a float within a read of a float's bounds, both given and
+    each rounded to its width: whether one lies among the exact values that round within them
+    (ltr8-io/ltr8-number#93)."""
+    given = {b: rounded_bound(target, options[b]) for b in BOUNDS[:4] if b in options}
+    least = given["min"] if "min" in given else float_step(target, given["exclusive_min"], True)
+    most = given["max"] if "max" in given else float_step(target, given["exclusive_max"], False)
+    if isinstance(least, float) or isinstance(most, float):
+        return True  # an infinity's values have no end on its side
+    low, low_held = rounds_into(target, least, False)
+    high, high_held = rounds_into(target, most, True)
+    first = -((-low) // step) if low_held else low // step + 1
+    last = high // step if high_held else -((-high) // step) - 1
+    return first <= last
+
+
+def builds(options: dict, target: str | None = None) -> bool:
+    """Whether a grammar and a parser are made with the options: whether they admit anything. To a
+    read of a float, its bounds are rounded to its width first (``float_range``)."""
     least = options.get("min_length", 0)
     if least < 0 or not max(least, 1) <= most_of(options) <= UPPER:
         return False
@@ -1011,11 +1112,16 @@ def builds(options: dict) -> bool:
         return False
     if "max" in options and "exclusive_max" in options:
         return False
+    if target in WIDTHS and not float_range(options, target):
+        return False
     step = Fraction(Decimal(options["multiple_of"])) if "multiple_of" in options else None
     if step is not None and step <= 0:
         return False
     lo = next((b for b in ("min", "exclusive_min") if b in options), None)
     hi = next((b for b in ("max", "exclusive_max") if b in options), None)
+    if target in WIDTHS and lo and hi:
+        # Both bounds are rounded, and a step's multiple is judged by the float it rounds to.
+        return step is None or float_steps(options, target, step)
     # The range the bounds and the size leave: a size's end stands for a bound not given.
     low = Fraction(Decimal(options[lo])) if lo else span and Fraction(span[0])
     high = Fraction(Decimal(options[hi])) if hi else span and Fraction(span[1])
@@ -1066,7 +1172,7 @@ def read(target: str, options: dict, text: str):
             # it without allow_special_values.
             return "refused", {"reason": "NAN", "index": 0}
         value = float("nan") if rest == ".nan" else float("-inf") if negative else float("inf")
-        broken = constraint(options, lambda: value)
+        broken = constraint(options, lambda: value, target)
         if broken:
             return "refused", {"constraint": broken}
         return "accepted", bits(value) if target == "binary64" else binary32_bits(text, g)
@@ -1079,7 +1185,9 @@ def read(target: str, options: dict, text: str):
         overflow = options.get("refuse_overflow") or not reads_infinity
         if overflow and value in INFINITIES:
             return "refused", {"constraint": "refuse_overflow"}
-        broken = constraint(options, lambda: exact(text, g))
+        # The bounds judge the float the text rounds to, each rounded to the width, and the step the
+        # text's exact value (ltr8-io/ltr8-number#93).
+        broken = constraint(options, lambda: exact(text, g), target, lambda: float_value(value))
         return ("refused", {"constraint": broken}) if broken else ("accepted", value)
     radix = radix_of(rest, g)
     if target == "decimal":
@@ -1204,15 +1312,20 @@ class Writer:
 
     def refused(self, cases, family, group, fmt, options) -> None:
         """A case of options that make no grammar or no parser."""
-        if builds(options):
+        if builds(options, fmt):
             raise SystemExit(f"{options}: options that build a parser")
         case = {"id": self.next_id(family, group), "format": fmt, "options": options}
         cases.append({**case, "refused": {"options": True}})
 
     def case(self, cases, family, group, fmt, text, options=None, keep_false=()) -> dict:
         options = {k: v for k, v in (options or {}).items() if v is not False or k in keep_false}
-        if not builds(options):
+        if not builds(options) and fmt not in WIDTHS:
             raise SystemExit(f"{text[:40]!r}: a case read under options that build no parser")
+        if not builds(options, fmt):
+            # A bound of a read of a float that rounds to an infinity, or bounds that leave no value
+            # of its width once rounded: the read is no case, and its options make no parser.
+            self.refused(cases, family, group, fmt, options)
+            return cases[-1]
         if family not in ASKS_LIMIT and limited(fmt, options, text):
             raised = {**options, "max_length": UPPER}
             options = options if limited(fmt, raised, text) else raised
@@ -1681,9 +1794,10 @@ NEGATIVE_BASED = [
 def choice_constraints(w: Writer) -> None:
     cases = w.family(
         "choice-constraints",
-        "The bounds and the step judged on the exact value a text"
-        " writes, the lower bound first, then the upper, then the step, and options that"
-        " build no parser.",
+        "The bounds and the step: a decimal's and an integer's judged on the exact value a text"
+        " writes, and a float's bounds rounded to its width and judging the float the text rounds"
+        " to, its step the exact value; the lower bound first, then the upper, then the step, and"
+        " options that build no parser.",
     )
     for target in TARGETS:
         for bounds in CONSTRAINT_OPTIONS:
@@ -1701,7 +1815,7 @@ def choice_constraints(w: Writer) -> None:
         for sign, bounds in [("-", ("min", "exclusive_min")), ("", BOUNDS[2:])]:
             for bound, size in itertools.product(bounds, BOUND_SIZES):
                 options = {bound: sign + size}
-                if builds(options):
+                if builds(options, target):
                     w.case(
                         cases, "choice-constraints", f"{target}.bound-size", target, "1", options
                     )
@@ -1755,8 +1869,9 @@ HEX_CONSTRAINT_TEXTS = ["0x0p0", "-0x0p0", "0x1p0", "-0x1p0", "0xAp0", "0xA.0000
                         "0x1p-1", "0x1p-2", "0x1.8p0", "0x1.ep2", "0x6p0", "0x1p-1075", "-0x1p-1075",
                         "0x1p70"]  # fmt: skip
 
-# A text and the float it rounds to on two sides of a bound, or the bound at one of them: the text
-# is judged. The float nearest 0.1 is above 0.1 in each format, and no multiple of it.
+# A text and the float it rounds to on two sides of a bound, or the bound at one of them: the float
+# is judged against the bound rounded to the width, and the text by the step (ltr8-io/ltr8-number#93).
+# The float nearest 0.1 is above 0.1 in each format, and no multiple of it.
 EXACT_BOUNDS = [
     *((target, *rest) for target, up, down in [
         ("binary64", "9007199254740993", "9007199254740991.5"),
@@ -1890,7 +2005,8 @@ def choice_overflow(w: Writer) -> None:
         " allow_special_values, whatever that option is; with the switch, the infinity it rounds to"
         " in a binary64 and a binary32, or its refusal under the option; either side of"
         " the point halfway to the next power of two; the zeros and the special values, which the"
-        " option does not refuse; and the bounds, which judge the text's exact value.",
+        " option does not refuse; and the bounds, each rounded to the read's width, one that rounds"
+        " to an infinity making no parser.",
     )
     refuse = {"refuse_overflow": True}
     for target in FLOATS:
@@ -1927,7 +2043,8 @@ def choice_overflow(w: Writer) -> None:
             add("order", "0x1p9999", refuse)
             add("order", "0x1p9999", {**ALL_ON, **refuse})
 
-        # A bound judges the exact value, so one past the greatest float admits an overflow.
+        # A bound is rounded to the width: one past the greatest float rounds to it, or to an infinity,
+        # and then makes no parser (ltr8-io/ltr8-number#93).
         bound, less, same, more, tens, threes = PAST[target]
         for text in (less, same, more):
             for options in [JSON, refuse]:
@@ -1969,7 +2086,7 @@ def choice_overflow(w: Writer) -> None:
         for text, sign in itertools.product(ZEROS[target], ("", "-")):
             add("zero-unset", sign + text, JSON)
         # Without the switch the overflow is judged before the bounds, as under the option; with
-        # it, a bound judges the text's exact value.
+        # it, a bound judges the float, an infinity among them.
         for given in (JSON, SV):
             group = "order-unset" if given is JSON else "order-special"
             for bounds, sign in overflow_order(half):
@@ -2750,12 +2867,252 @@ SPELLED_AT = [("1.0", {"allow_integral_decimals": True}), ("10e-1", {"allow_inte
               ("0x1", {"allow_radix_prefixes": True})]  # fmt: skip
 
 
+# A float's bound rounded to its width (ltr8-io/ltr8-number#93), each edge with the texts beside it:
+# a bound that rounds to zero, a zero of each sign, a bound halfway between two floats, one of the
+# subnormals, the greatest finite float and one past it that rounds to it, one that rounds to an
+# infinity, bounds that leave no float between them, an infinity and a NaN under a bound, the
+# overflow beside one, and the step, which judges the exact value still.
+H64, H64_UP = (
+    "1.00000000000000011102230246251565404236316680908203125",
+    "1.00000000000000033306690738754696212708950042724609375",
+)
+# Just above the point halfway between 1 and the next binary32: once rounded, that next binary32;
+# rounded to a binary64 first, the point itself, and then 1.
+H32, H32_ONCE = "1.000000059604644775390625", "1.0000000596046447753906251"
+G64, G64_PAST, G64_INF = (
+    "1.7976931348623157e308",
+    "1.7976931348623158e308",
+    "1.7976931348623159e308",
+)
+G32, G32_PAST, G32_INF = "3.4028234663852886e38", "3.4028235e38", "3.4028236e38"
+# Two bounds that each round to 1 and hold no multiple of 1 between them exactly; and 2 - 2^-53,
+# halfway between 2 and the float below it, which rounds to 2.
+Q1_LOW, Q1_HIGH = "0.9999999999999999999", "0.99999999999999999995"
+F_SIZE = {"size": {"bits": 8, "signed": False}}
+T2 = "1.99999999999999988897769753748434595763683319091796875"
+ROUNDED_EDGES = {
+    "binary64": [
+        ({"exclusive_min": "1"}, ["1.00000000000000000000000001", "1.0000000000000002"]),
+        ({"min": "1"}, ["0.99999999999999999999999999"]),
+        ({"min": "1e-400"}, ["0", "-0", "2e-400", "-2e-400", "5e-324"]),
+        ({"exclusive_min": "1e-400"}, ["0", "2e-400", "5e-324"]),
+        ({"max": "-1e-400"}, ["0", "-0", "-2e-400", "5e-324"]),
+        ({"exclusive_max": "-1e-400"}, ["-0", "0", "-5e-324"]),
+        ({"exclusive_min": "-0"}, ["0", "-0", "5e-324"]),
+        ({"min": "0"}, ["-0", "-2e-400"]),
+        ({"max": "-0"}, ["0", "2e-400"]),
+        ({"exclusive_max": "0"}, ["-0", "-5e-324"]),
+        ({"exclusive_max": H64}, ["1", "0.9999999999999999"]),
+        ({"max": H64}, ["1.0000000000000002", "1"]),
+        ({"max": H64_UP}, ["1.0000000000000004", "1.0000000000000007"]),
+        ({"exclusive_min": H64_UP}, ["1.0000000000000004", "1.0000000000000007"]),
+        ({"min": "3e-324"}, ["2.5e-324", "2.4e-324", "4e-324"]),
+        ({"exclusive_max": "7.5e-324"}, ["9.8e-324", "5e-324"]),
+        ({"max": G64}, ["1.7976931348623158e308", G64]),
+        ({"exclusive_max": G64}, [G64, "1.7976931348623156e308"]),
+        ({"max": G64_PAST}, [G64, "1.7976931348623158e308"]),
+        ({"max": G64_INF}, ["1"]), ({"min": "-" + G64_INF}, ["1"]), ({"exclusive_max": "1e309"}, ["1"]),
+        ({"exclusive_min": "1", "exclusive_max": "1.0000000000000002"}, ["1"]),
+        ({"exclusive_min": "1", "max": "1.00000000000000000001"}, ["1"]),
+        ({"min": "1", "max": "1.00000000000000000001"}, ["1", "1.00000000000000000002"]),
+        ({**SV, "max": G64}, ["1e999", ".inf", "-.inf"]),
+        ({**SV, "exclusive_min": G64}, ["1e999", ".inf", G64]),
+        ({**SV, "max": G64_PAST}, [".inf", "1e999"]),
+        ({**SV, "min": "-" + G64_PAST}, ["-.inf", "-1e999"]),
+        ({**SV, "min": "1e-400"}, [".nan", "-.inf"]),
+        ({"max": G64}, ["1e999"]),
+        ({**SV, "refuse_overflow": True, "max": G64}, ["1e999"]),
+        ({"multiple_of": "1"}, ["1.00000000000000000000000001", "1"]),
+        ({"exclusive_min": "-1.0000000000000002", "exclusive_max": "-1"}, ["-1"]),
+        ({"exclusive_min": "-1.0000000000000004", "exclusive_max": "-1"}, ["-1.0000000000000002", "-1"]),
+        ({"exclusive_min": "0", "exclusive_max": "5e-324"}, ["5e-324"]),
+        ({"exclusive_min": "-5e-324", "exclusive_max": "0"}, ["-0"]),
+        ({"exclusive_min": "0", "max": "5e-324"}, ["5e-324", "0"]),
+        ({"min": "-5e-324", "exclusive_max": "-0"}, ["-5e-324", "-0"]),
+        # An exclusive bound at the greatest float, where the read reads no infinity.
+        ({"exclusive_min": G64}, ["1e999", G64]),
+        ({"exclusive_max": "-" + G64}, ["-1e999", "-" + G64]),
+        # A step's multiple judged by its float within the rounded bounds, at each end of them.
+        ({"min": Q1_LOW, "max": Q1_HIGH, "multiple_of": "1"}, ["1", "0.99999999999999999999"]),
+        ({"min": "1.99999999999999999999", "max": "2.00000000000000000001", "multiple_of": T2}, [T2]),
+        ({"min": "1.0000000000000002", "max": "1.0000000000000002", "multiple_of": H64}, ["1"]),
+        ({"min": "0.99999999999999999999", "max": "1.00000000000000000001", "multiple_of": H64}, [H64]),
+        ({"min": "1.0000000000000002", "max": "1.0000000000000002", "multiple_of": H64_UP}, ["1"]),
+        ({"exclusive_min": "1", "exclusive_max": "1.0000000000000004", "multiple_of": "1.0000000000000002"},
+         ["1.0000000000000002"]),
+        ({"exclusive_min": "0.99999999999999999999", "max": "1.5", "multiple_of": "1"}, ["1"]),
+        # Two texts of one float that the step parts: the first a multiple, the float's own text not.
+        ({"multiple_of": "3"}, ["9007199254740993", "9007199254740992"]),
+        ({"min": "-2.00000000000000000001", "max": "-1.99999999999999999999", "multiple_of": T2}, ["-" + T2]),
+        # Exact bounds out of order that round to one float.
+        ({"min": "1.00000000000000000002", "max": "1.00000000000000000001"}, ["1"]),
+        # A read of a float takes a size and reads as with none: its bounds and its step so too.
+        ({**F_SIZE, "min": "1.00000000000000000002", "max": "1.00000000000000000001"}, ["1"]),
+        ({**F_SIZE, "min": Q1_LOW, "max": Q1_HIGH, "multiple_of": "1"}, ["1"]),
+        ({**F_SIZE, "exclusive_min": "0.99999999999999999999", "max": "1.5", "multiple_of": "1"}, ["1"]),
+        # A step with one bound: a parser that reads nothing.
+        ({"min": G64, "multiple_of": "1e300"}, [G64, "1.79769314e308"]),
+    ],
+    "binary32": [
+        ({"exclusive_min": "1"}, ["1.00000001", "1.0000001"]),
+        ({"min": "1"}, ["0.99999999"]),
+        ({"min": "1e-50"}, ["0", "-0", "2e-50"]),
+        ({"exclusive_min": "1e-50"}, ["0", "2e-50", "1.5e-45"]),
+        ({"exclusive_min": "-0"}, ["0", "-0"]),
+        ({"min": "0"}, ["-0"]),
+        ({"exclusive_max": H32}, ["1", "0.99999994"]),
+        ({"min": "1e-45"}, ["8e-46", "7e-46", "1.4e-45"]),
+        ({"max": G32}, ["3.4028235e38", G32]),
+        ({"max": G32_PAST}, ["3.4028234e38", "3.4028235e38"]),
+        ({"max": G32_INF}, ["1"]), ({"min": "-" + G32_INF}, ["1"]),
+        ({"exclusive_min": "1", "exclusive_max": "1.0000001"}, ["1"]),
+        ({**SV, "max": G32_PAST}, ["1e39", ".inf"]),
+        ({**SV, "exclusive_min": G32_PAST}, ["1e39", G32]),
+        ({**SV, "max": "-1e-50"}, [".nan", "-0", "0"]),
+        ({"max": G32}, ["1e39"]),
+        ({"multiple_of": "1"}, ["1.00000001"]),
+        ({"max": H32_ONCE}, ["1.00000006", "1"]),
+        ({"exclusive_min": G32}, ["1e39", G32]),
+        ({"exclusive_max": "-" + G32}, ["-1e39", "-" + G32]),
+        ({"min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, ["1"]),
+        ({**F_SIZE, "min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, ["1"]),
+    ],
+    "hex-float": [
+        ({"exclusive_min": "1"}, ["0x1.00000000000000001p0", "0x1.0000000000001p0"]),
+        ({"min": "1"}, ["0x0.ffffffffffffffffp0"]),
+        ({"min": "1e-400"}, ["0x0p0", "-0x0p0", "0x1p-1200"]),
+        ({"exclusive_min": "1e-400"}, ["0x0p0", "0x1p-1200", "0x1p-1074"]),
+        ({"exclusive_min": "-0"}, ["0x0p0", "-0x0p0"]),
+        ({"min": "0"}, ["-0x0p0"]),
+        ({"exclusive_max": H64}, ["0x1p0", "0x1.fffffffffffffp-1"]),
+        ({"min": "3e-324"}, ["0x1.2p-1075", "0x1p-1076", "0x1p-1074"]),
+        ({"max": G64}, ["0x1.fffffffffffff7p1023", "0x1.fffffffffffffp1023"]),
+        ({"max": G64_PAST}, ["0x1.fffffffffffffp1023"]),
+        ({"max": G64_INF}, ["0x1p0"]),
+        ({"exclusive_min": "1", "exclusive_max": "1.0000000000000002"}, ["0x1p0"]),
+        ({**SV, "max": G64}, ["0x1p1024"]),
+        ({"max": G64}, ["0x1p1024"]),
+        ({"multiple_of": "1"}, ["0x1.00000000000000001p0"]),
+        ({"exclusive_min": G64}, ["0x1p1024", "0x1.fffffffffffffp1023"]),
+        ({"exclusive_max": "-" + G64}, ["-0x1p1024", "-0x1.fffffffffffffp1023"]),
+        ({"min": Q1_LOW, "max": Q1_HIGH, "multiple_of": "1"}, ["0x1p0"]),
+    ],
+    "hex-float32": [
+        ({"exclusive_min": "1"}, ["0x1.000001p0", "0x1.000002p0"]),
+        ({"min": "1"}, ["0x0.ffffff8p0"]),
+        ({"min": "1e-50"}, ["0x0p0", "-0x0p0", "0x1p-160"]),
+        ({"exclusive_min": "1e-50"}, ["0x0p0", "0x1p-160", "0x1p-149"]),
+        ({"exclusive_min": "-0"}, ["0x0p0", "-0x0p0"]),
+        ({"min": "0"}, ["-0x0p0"]),
+        ({"exclusive_max": H32}, ["0x1p0", "0x1.fffffep-1"]),
+        ({"min": "1e-45"}, ["0x1.2p-150", "0x1p-151", "0x1p-149"]),
+        ({"max": G32}, ["0x1.fffffefp127", "0x1.fffffep127"]),
+        ({"max": G32_PAST}, ["0x1.fffffep127"]),
+        ({"max": G32_INF}, ["0x1p0"]),
+        ({"exclusive_min": "1", "exclusive_max": "1.0000001"}, ["0x1p0"]),
+        ({**SV, "max": G32}, ["0x1p128"]),
+        ({"multiple_of": "1"}, ["0x1.000001p0"]),
+        ({"max": H32_ONCE}, ["0x1.000002p0"]),
+        ({"exclusive_min": G32}, ["0x1p128", "0x1.fffffep127"]),
+        ({"exclusive_max": "-" + G32}, ["-0x1p128", "-0x1.fffffep127"]),
+        ({"min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, ["0x1p0"]),
+    ],
+}  # fmt: skip
+
+
+# The edges of a float's bound rounded to its width, by hand.
+ROUNDED_ANCHORS = [
+    ("binary64", "1.00000000000000000000000001", {"exclusive_min": "1"}, ("exclusive_min", None)),
+    ("binary64", "0.99999999999999999999999999", {"min": "1"}, None),
+    ("binary64", "0", {"min": "1e-400"}, None),
+    ("binary64", "2e-400", {"exclusive_min": "1e-400"}, ("exclusive_min", None)),
+    ("binary64", "5e-324", {"exclusive_min": "1e-400"}, None),
+    ("binary64", "0", {"exclusive_min": "-0"}, ("exclusive_min", None)),
+    ("binary64", "-0", {"min": "0"}, None),
+    ("binary64", "0", {"max": "-0"}, None),
+    ("binary64", "-0", {"exclusive_max": "0"}, ("exclusive_max", None)),
+    ("binary64", "1", {"exclusive_max": H64}, ("exclusive_max", None)),
+    ("binary64", "1.0000000000000004", {"max": H64_UP}, None),
+    ("binary64", "1.0000000000000004", {"exclusive_min": H64_UP}, ("exclusive_min", None)),
+    ("binary64", "2.5e-324", {"min": "3e-324"}, None),
+    ("binary64", "2.4e-324", {"min": "3e-324"}, ("min", None)),
+    ("binary64", "1.7976931348623158e308", {"max": G64}, None),
+    ("binary64", G64, {"max": G64_PAST}, None),
+    ("binary64", "1", {"max": G64_INF}, ("options", None)),
+    ("binary64", "1", {"exclusive_min": "1", "exclusive_max": "1.0000000000000002"}, ("options", None)),
+    ("binary64", "1", {"min": "1", "max": "1.00000000000000000001"}, None),
+    ("binary64", "-1", {"exclusive_min": "-1.0000000000000002", "exclusive_max": "-1"}, ("options", None)),
+    ("binary64", "-1.0000000000000002", {"exclusive_min": "-1.0000000000000004", "exclusive_max": "-1"}, None),
+    ("binary64", "5e-324", {"exclusive_min": "0", "exclusive_max": "5e-324"}, ("options", None)),
+    ("binary64", "5e-324", {"exclusive_min": "0", "max": "5e-324"}, None),
+    ("binary64", "-0", {"min": "-5e-324", "exclusive_max": "-0"}, ("exclusive_max", None)),
+    ("binary64", "1e999", {**SV, "max": G64_PAST}, ("max", None)),
+    ("binary64", ".inf", {**SV, "exclusive_min": G64}, None),
+    ("binary64", ".nan", {**SV, "min": "1e-400"}, ("NAN", 0)),
+    ("binary64", "1e999", {"max": G64}, ("refuse_overflow", None)),
+    ("binary64", "1.00000000000000000000000001", {"multiple_of": "1"}, ("multiple_of", None)),
+    ("binary32", "1.00000001", {"exclusive_min": "1"}, ("exclusive_min", None)),
+    ("binary32", "8e-46", {"min": "1e-45"}, None),
+    ("binary32", "3.4028235e38", {"max": G32}, None),
+    ("binary32", "1.00000006", {"max": H32_ONCE}, None),
+    ("hex-float32", "0x1.000002p0", {"max": H32_ONCE}, None),
+    ("binary32", "1", {"max": G32_INF}, ("options", None)),
+    ("binary64", "1", {"max": G32_INF}, None),
+    ("binary32", "1", {"exclusive_min": "1", "exclusive_max": "1.0000001"}, ("options", None)),
+    ("binary64", "1.00000005", {"exclusive_min": "1", "exclusive_max": "1.0000001"}, None),
+    ("hex-float", "0x1.00000000000000001p0", {"exclusive_min": "1"}, ("exclusive_min", None)),
+    ("hex-float", "0x1.2p-1075", {"min": "3e-324"}, None),
+    ("hex-float", "0x1p1024", {**SV, "max": G64}, ("refuse_overflow", None)),
+    ("hex-float32", "0x1.000001p0", {"exclusive_min": "1"}, ("exclusive_min", None)),
+    ("binary64", "1e999", {"exclusive_min": G64}, ("refuse_overflow", None)),
+    ("binary64", G64, {"exclusive_min": G64}, ("exclusive_min", None)),
+    ("hex-float", "0x1p1024", {"exclusive_min": G64}, ("refuse_overflow", None)),
+    ("binary32", "-" + G32, {"exclusive_max": "-" + G32}, ("exclusive_max", None)),
+    ("hex-float32", "-0x1p128", {"exclusive_max": "-" + G32}, ("refuse_overflow", None)),
+    ("binary64", "1", {"min": Q1_LOW, "max": Q1_HIGH, "multiple_of": "1"}, None),
+    ("decimal", "1", {"min": Q1_LOW, "max": Q1_HIGH}, ("max", None)),
+    ("binary64", T2, {"min": "1.99999999999999999999", "max": "2.00000000000000000001", "multiple_of": T2}, None),
+    ("binary64", "1", {"min": "1.0000000000000002", "max": "1.0000000000000002", "multiple_of": H64}, ("options", None)),
+    ("binary64", H64, {"min": "0.99999999999999999999", "max": "1.00000000000000000001", "multiple_of": H64}, None),
+    ("binary64", "1", {"min": "1.0000000000000002", "max": "1.0000000000000002", "multiple_of": H64_UP}, ("options", None)),
+    ("binary64", "1.0000000000000002", {"exclusive_min": "1", "exclusive_max": "1.0000000000000004", "multiple_of": "1.0000000000000002"}, None),
+    ("binary64", "1", {"exclusive_min": "0.99999999999999999999", "max": "1.5", "multiple_of": "1"}, ("options", None)),
+    ("binary32", "1", {"min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, None),
+    ("binary64", "-" + T2, {"min": "-2.00000000000000000001", "max": "-1.99999999999999999999", "multiple_of": T2}, None),
+    ("binary64", "9007199254740993", {"multiple_of": "3"}, None),
+    ("binary64", "1", {**F_SIZE, "min": "1.00000000000000000002", "max": "1.00000000000000000001"}, None),
+    ("binary64", "1", {**F_SIZE, "min": Q1_LOW, "max": Q1_HIGH, "multiple_of": "1"}, None),
+    ("binary64", "1", {**F_SIZE, "exclusive_min": "0.99999999999999999999", "max": "1.5", "multiple_of": "1"}, ("options", None)),
+    ("binary64", G64, {"min": G64, "multiple_of": "1e300"}, ("multiple_of", None)),
+    ("binary64", "1.79769314e308", {"min": G64, "multiple_of": "1e300"}, ("refuse_overflow", None)),
+    ("binary64", "1", {"min": "1.00000000000000000002", "max": "1.00000000000000000001"}, None),
+    ("decimal", "1", {"min": "1.00000000000000000002", "max": "1.00000000000000000001"}, ("options", None)),
+    ("binary64", "9007199254740992", {"multiple_of": "3"}, ("multiple_of", None)),
+    ("hex-float32", "0x1.fffffefp127", {"max": G32}, None),
+    ("hex-float32", "0x1p0", {"max": G32_INF}, ("options", None)),
+    ("binary64", "1e-400", {"exclusive_min": "0"}, ("exclusive_min", None)),
+    ("binary64", "-1e999", {**SV, "max": "10"}, None),
+    ("binary64", "1e999", {**SV, "exclusive_min": G64}, None),
+    ("hex-float", "0x1p1100", {"max": G64}, ("refuse_overflow", None)),
+    ("binary64", "1", {"max": "1e400"}, ("options", None)),
+    ("decimal", "1", {"max": "1e400"}, None),
+    ("binary64", "0.30000000000000001", {"max": "0.3"}, None),
+    ("decimal", "0.30000000000000001", {"max": "0.3"}, ("max", None)),
+    ("binary64", "1", {"min": "1e-8193"}, ("options", None)),
+    ("binary64", "1.7976931348623158e308", {"max": G64_PAST}, None),
+    ("decimal", "1.00000000000000000000000001", {"exclusive_min": "1"}, None),
+    ("decimal", "1", {"max": G64_INF}, None),
+    ("integer", "1", {"exclusive_min": "0", "exclusive_max": "2"}, None),
+]  # fmt: skip
+
+
 def at_a_bound(w: Writer) -> None:
     name = "at-a-bound"
     cases = w.family(
         name,
         "A value equal to its bound and the values beside it, of each sign and about zero, under"
-        " each of the four bounds, in every typed read.",
+        " each of the four bounds, in every typed read; and a float's bound rounded to its width,"
+        " at each edge of it, after the rest.",
     )
 
     def add(fmt: str, bound: str, text: str, options=None) -> None:
@@ -2777,6 +3134,10 @@ def at_a_bound(w: Writer) -> None:
                         add(fmt, sign + "1", sign + text, options)
             for text in zeros:
                 add(fmt, "0", text)
+    for fmt, edges in ROUNDED_EDGES.items():
+        for options, texts in edges:
+            for text in texts:
+                w.case(cases, name, f"{fmt}.rounded", fmt, text, options)
 
 
 # A text of each format that reads one, and each kind of octets that are no UTF-8 of a text: one that
@@ -3375,7 +3736,7 @@ ANCHORS = [
     # A NaN under a bound or a step is refused NAN at its start by a float, and compared with
     # nothing; after the length, whatever else is set. An infinity is compared.
     ("binary64", ".nan", {**SV, "min": "0"}, ("NAN", 0)),
-    ("binary32", ".nan", {**SV, "max": "-1e400"}, ("NAN", 0)),
+    ("binary32", ".nan", {**SV, "max": "-1e30"}, ("NAN", 0)),
     ("binary64", ".nan", {**SV, "multiple_of": "1"}, ("NAN", 0)),
     ("binary32", ".nan", {**SV, "exclusive_min": "0", "exclusive_max": "1"}, ("NAN", 0)),
     ("binary64", ".nan", {**SV, "max": "10", "refuse_overflow": True}, ("NAN", 0)),
@@ -3421,7 +3782,7 @@ ANCHORS = [
         ("hex-float", "0x1p1024", SV, ("refuse_overflow", None)),
         ("hex-float", "-0x1p1024", {**SV, "refuse_overflow": False}, ("refuse_overflow", None)),
         ("hex-float32", "0x1p128", {**ALL_ON, "max_length": UPPER}, ("refuse_overflow", None)),
-        ("hex-float", "0x1p1100", {**SV, "max": "1e400"}, ("refuse_overflow", None)),
+        ("hex-float", "0x1p1100", {**SV, "max": "1e300"}, ("refuse_overflow", None)),
         ("hex-float", "0x1p1100", {**SV, "max": "10"}, ("refuse_overflow", None)),
         ("hex-float", "0x1.fffffffffffffp1023", SV, None),
         ("hex-float32", "-0x1p+128", SV, ("refuse_overflow", None)),
@@ -3439,7 +3800,10 @@ ANCHORS = [
         ("binary64", "-1e999", {"min": "0"}, ("refuse_overflow", None)),
         ("binary32", "1e60", {"multiple_of": "3"}, ("refuse_overflow", None)),
         ("binary64", "1e999", {**SV, "max": "10"}, ("max", None)),
-        ("binary64", "1e999", {**SV, "max": "1e8192"}, None),
+        ("binary64", "1e999", {**SV, "exclusive_min": "1e300"}, None),
+        # A float's bound is rounded once to its width (ltr8-io/ltr8-number#93), and the float the
+        # text rounds to is judged against it.
+        *ROUNDED_ANCHORS,
         # No exponent: a long run of digits overflows as an exponent does.
         ("binary64", "1" + "0" * 309, {**NE, "max_length": UPPER}, ("refuse_overflow", None)),
         ("binary64", "1" + "0" * 308, {**NE, "max_length": UPPER}, None),
@@ -3463,6 +3827,9 @@ def anchors() -> None:
                 if refused
                 else ("end", answer["accepted"]["end"])
             )
+        elif fmt in TYPED and not builds(options, fmt):
+            # Options that make no parser of the read: the anchor states ("options", None).
+            got = ("options", None)
         elif fmt in TYPED:
             verdict, answer = read(fmt, options, text)
             refusal = (

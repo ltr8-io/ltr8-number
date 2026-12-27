@@ -4,7 +4,7 @@ A difference between two ports is a defect in one of them unless it is listed he
 what differs, why, and whether it changes an answer: one that does has a rule in the conformance
 suite, named in the entry, so that the suite expects it and nothing else.
 
-Eight are listed, and three change an answer.
+Ten are listed, and five change an answer.
 
 ## Ones that change an answer
 
@@ -15,13 +15,19 @@ Eight are listed, and three change an answer.
   one. JavaScript's `Math.fround` is its only conversion to a binary32. A text just below the point
   a binary32 overflows at is so read as an infinity by `parseBinary32` where `allowSpecialValues` is
   set, and refused for `refuseOverflow` under that option or without the switch, and by
-  `parseHexFloat32` always, where the other ports read the greatest finite value. A bound and a step
-  judge the text's exact value in this port too. One answer about them differs, since the range is
-  judged first: where the overflow is refused, a text just below that point that also breaks a bound
-  or the step is refused here for `refuseOverflow`, and in the other ports for the bound or the
-  step. `340282356779733661637539395458142568447` under a `max` of
-  340282346638528859811704183484516925440 is one, read to a binary32. The difference holds until the
-  port carries its own conversion. The rule is in
+  `parseHexFloat32` always, where the other ports read the greatest finite value. A bound of a
+  binary32 read is rounded twice too, to the binary32 nearest the binary64 nearest it, and judges
+  the binary32 the text rounds to (`conformance/cases/README.md`, A float's bound). So under a `max`
+  of `1.0000000596046447753906251`, just above the point halfway between 1 and the next binary32,
+  the bound is 1 in this port and that next binary32 in the others, and `1.00000006`, and
+  `0x1.000002p0` to `parseHexFloat32`, are refused here for `max` and read in the others:
+  `at-a-bound.binary32.rounded.34` and `at-a-bound.hex-float32.rounded.25`. Its step judges the
+  text's exact value, as every port's does. The range is judged first: where the overflow is
+  refused, a text just below that point that also breaks a bound or the step is refused here for
+  `refuseOverflow`. Under a `max` of the greatest binary32, 340282346638528859811704183484516925440,
+  and a `min` of its negative, `340282356779733661637539395458142568447` and its negative are
+  refused so here, and read in the other ports as the greatest binary32 and its negative, within the
+  bounds. The difference holds until the port carries its own conversion. The rule is in
   [`conformance/cases/README.md`](../conformance/cases/README.md), Allowed differences.
 - **The Go port reads a `max_length` of 0 as one not set**, and so makes a grammar of the default,
   128. The other ports refuse to make one, since no number has a length of 0. A Go program states
@@ -36,6 +42,19 @@ Eight are listed, and three change an answer.
   it as every port does. These are ltr8-io/ltr8-number#72's, and the Go has none of them yet. The
   Java has them on its `main`, not released, and refuses a bound of 0. The rule is in the same
   section, over thirty-four cases.
+- **The Java's `IntegerFormat` takes a bound as a `long` or a `BigInteger`**, which holds no
+  exponent: its `min`, `exclusiveMin`, `max`, `exclusiveMax` and `multipleOf` are each an integer
+  of the host, written out. So a bound of more than 1,024 digits written out, `1e8192`, `-1e8192`
+  or `0.1e8193`, is an integer of 8,193 digits, and the format refuses it at `build()`, where the
+  suite's parser takes it as a coefficient and a power of ten. Within 1,024 digits it answers as
+  the suite does. A caller of the Java gives a bound as a number it holds, and not as a text. It is
+  on the Java's `main`, not released, of ltr8-io/ltr8-number#93, point 1. The rule is in the same
+  section, over twenty cases.
+- **The Java's `IntegerFormat` takes a zero bound as the bound 0, whatever its exponent.** A
+  `BigInteger` 0 has no exponent, so a `min` of `0e8193` and a `max` of `0e-8193` are the bound 0
+  to it, and the format is made, where the suite makes no parser for a power of ten past 8,192. Of
+  the same host type, ltr8-io/ltr8-number#93, point 2. The rule is in the same section, over four
+  cases.
 
 ## Ones that change no answer
 
@@ -94,6 +113,11 @@ Eight are listed, and three change an answer.
   holds 2^64 - 1. There the figure of a value past `uint64`'s upper end is the end's raw bits, -1.
   The TypeScript's `bigint` and the Python's `int` hold the end itself. At the lower end every
   port's figure is 0. No case states a figure, so no answer of the suite differs.
+
+The Java's own `FloatFormat` judges a float's bound as the suite does since
+ltr8-io/ltr8-number#93 ([`surface.md`](surface.md), A float's bound). Its released 1.0.0, and the
+released versions of the other four ports, judge the text's exact value. That is a change of a
+released answer in every port, in its next minor version, and no difference between ports.
 
 ## Capability declarations
 
