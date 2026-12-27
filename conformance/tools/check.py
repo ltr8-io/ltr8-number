@@ -787,19 +787,20 @@ def made(options: dict, fmt: str | None = None) -> bool:
         return False
     if fmt in CODES and not float_range(options, CODES[fmt]):
         return False
-    lower = "min" in options or "exclusive_min" in options
-    upper = "max" in options or "exclusive_max" in options
-    if fmt in CODES and lower and upper and "size" not in options:
-        step = options.get("multiple_of")
-        if step is not None and Fraction(step) <= 0:
-            return False
-        return step is None or multiple_within(options, CODES[fmt], Fraction(step))
     if "size" in options and not 1 <= options["size"]["bits"] <= CEILING:
         return False
     span = size_span(options)
     given = {name: Fraction(options[name]) for name in BOUNDS if name in options}
     if span and any(not span[0] <= v <= span[1] for n, v in given.items() if n != "multiple_of"):
         return False
+    lower = "min" in options or "exclusive_min" in options
+    upper = "max" in options or "exclusive_max" in options
+    if fmt in CODES and lower and upper:
+        # A read of a float takes a size and reads as with none: its two bounds are rounded.
+        step = options.get("multiple_of")
+        if step is not None and Fraction(step) <= 0:
+            return False
+        return step is None or multiple_within(options, CODES[fmt], Fraction(step))
     low = given.get("min", given.get("exclusive_min", span and Fraction(span[0])))
     high = given.get("max", given.get("exclusive_max", span and Fraction(span[1])))
     open_low, open_high = "exclusive_min" in given, "exclusive_max" in given

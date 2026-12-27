@@ -993,7 +993,16 @@ port. So:
   of 1, `1` lies above the exact bound but its float does not, and no parser is made. At the ends:
   a `multiple_of` of 2 - 2^-53, halfway below 2, makes a parser under two bounds that round to 2,
   and one of 1 + 2^-53 none under two bounds that round to the float above 1, whose word is odd.
-  This is the manager's reading, and not a ruling of the owner's (ltr8-io/ltr8-number#93).
+  This is the manager's reading, and not a ruling of the owner's (ltr8-io/ltr8-number#93). It is of
+  a step with two bounds: with one, the range is not judged so, and a `min` of the greatest float
+  with a `multiple_of` of `1e300` makes a parser that reads nothing, as a `min` of `1e30` makes an
+  `int64` parser that reads nothing (The options).
+- **Two bounds are ordered as they round, not as they are written.** A `min` of
+  `1.00000000000000000002` with a `max` of `1.00000000000000000001`, both 1 to `binary64`, makes a
+  parser that reads `1`, where to `decimal` they make none. This too is the manager's reading, and
+  not a ruling of the owner's (ltr8-io/ltr8-number#93). A size changes neither rule: a read of a
+  float takes a size and reads as with none, so under an unsigned size of 8 bits the same bounds,
+  and the step's example, make a parser that reads `1`.
 - **What the step leaves.** Since the step judges the text's exact value and the bounds the float,
   two texts of one float may part on the step: under a `multiple_of` of 1,
   `1.00000000000000000000000001` is refused and `1` read, each the binary64 1
@@ -1128,10 +1137,10 @@ are judged so on the bounds rounded to its width, not the exact ones: a parser i
 bound rounds to an infinity of the width, where the rounded bounds leave no value of it between
 them, or where no multiple of the step has a float within them; and a `min` of
 `1.00000000000000000002` with a `max` of `1.00000000000000000001`, both 1 to `binary64`, makes a
-parser that reads `1` (A float's bound). Whether options are coherent is otherwise judged apart from
-the read they are given to: a `min` of `1e30` builds a parser whose `int64` read refuses every text,
-and a `max` of `1e400` one whose `decimal` reads, while the same options make no parser of
-`binary64`.
+parser that reads `1`. The infinite bound, the step and the order are the manager's readings (A
+float's bound). Whether options are coherent is otherwise judged apart from the read they are given
+to: a `min` of `1e30` builds a parser whose `int64` read refuses every text, and a `max` of `1e400`
+one whose `decimal` reads, while the same options make no parser of `binary64`.
 
 ### The size of an integer
 
@@ -1379,7 +1388,7 @@ float, a `decimal` and every other bound are held as stated.
 | `digit_bounds` | 7,089 | its grammar has no bound on digits |
 | `decimal_writer` | 884 | it has no writer of an exact decimal to places |
 | `exponent_past_int32` | 14 | it cannot build a decimal of an exponent past an `int32` |
-| `size` | 986 | it has no size of an integer |
+| `size` | 990 | it has no size of an integer |
 | `uint64` | 397 | it has no read to an unsigned integer of 64 bits |
 | `special_values_switch` | 1,850 | its read of `rational`, `complex`, `hex-float` or `hex-float32` has no switch for the special values |
 
@@ -1444,7 +1453,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 
 | Family | Cases | What it aims at | Answers from |
 |---|---:|---|---|
-| [`at-a-bound`](at-a-bound.json) | 978 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
+| [`at-a-bound`](at-a-bound.json) | 984 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal texts and based integers read to the nearest binary32, rounded once, those that two roundings get wrong among them, and hexadecimal floats, which it refuses | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 1,072 | The complex form, with every switch off and every one on; and a real alone, an integer or a decimal, beside each text that is none, under each switch that changes a magnitude, the two of ltr8-io/ltr8-number#71, all five on and two bounds on digits, each beside its read by `number` | the library's grammar, this README, A real alone |
@@ -1473,7 +1482,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 30,019 | | |
+| Total | 30,025 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros`, `choice-digit-bounds` and `choice-integer-size`, each of which asks the

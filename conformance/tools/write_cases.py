@@ -2888,6 +2888,7 @@ G32, G32_PAST, G32_INF = "3.4028234663852886e38", "3.4028235e38", "3.4028236e38"
 # Two bounds that each round to 1 and hold no multiple of 1 between them exactly; and 2 - 2^-53,
 # halfway between 2 and the float below it, which rounds to 2.
 Q1_LOW, Q1_HIGH = "0.9999999999999999999", "0.99999999999999999995"
+F_SIZE = {"size": {"bits": 8, "signed": False}}
 T2 = "1.99999999999999988897769753748434595763683319091796875"
 ROUNDED_EDGES = {
     "binary64": [
@@ -2945,6 +2946,12 @@ ROUNDED_EDGES = {
         ({"min": "-2.00000000000000000001", "max": "-1.99999999999999999999", "multiple_of": T2}, ["-" + T2]),
         # Exact bounds out of order that round to one float.
         ({"min": "1.00000000000000000002", "max": "1.00000000000000000001"}, ["1"]),
+        # A read of a float takes a size and reads as with none: its bounds and its step so too.
+        ({**F_SIZE, "min": "1.00000000000000000002", "max": "1.00000000000000000001"}, ["1"]),
+        ({**F_SIZE, "min": Q1_LOW, "max": Q1_HIGH, "multiple_of": "1"}, ["1"]),
+        ({**F_SIZE, "exclusive_min": "0.99999999999999999999", "max": "1.5", "multiple_of": "1"}, ["1"]),
+        # A step with one bound: a parser that reads nothing.
+        ({"min": G64, "multiple_of": "1e300"}, [G64, "1.79769314e308"]),
     ],
     "binary32": [
         ({"exclusive_min": "1"}, ["1.00000001", "1.0000001"]),
@@ -2968,6 +2975,7 @@ ROUNDED_EDGES = {
         ({"exclusive_min": G32}, ["1e39", G32]),
         ({"exclusive_max": "-" + G32}, ["-1e39", "-" + G32]),
         ({"min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, ["1"]),
+        ({**F_SIZE, "min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, ["1"]),
     ],
     "hex-float": [
         ({"exclusive_min": "1"}, ["0x1.00000000000000001p0", "0x1.0000000000001p0"]),
@@ -3072,6 +3080,11 @@ ROUNDED_ANCHORS = [
     ("binary32", "1", {"min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, None),
     ("binary64", "-" + T2, {"min": "-2.00000000000000000001", "max": "-1.99999999999999999999", "multiple_of": T2}, None),
     ("binary64", "9007199254740993", {"multiple_of": "3"}, None),
+    ("binary64", "1", {**F_SIZE, "min": "1.00000000000000000002", "max": "1.00000000000000000001"}, None),
+    ("binary64", "1", {**F_SIZE, "min": Q1_LOW, "max": Q1_HIGH, "multiple_of": "1"}, None),
+    ("binary64", "1", {**F_SIZE, "exclusive_min": "0.99999999999999999999", "max": "1.5", "multiple_of": "1"}, ("options", None)),
+    ("binary64", G64, {"min": G64, "multiple_of": "1e300"}, ("multiple_of", None)),
+    ("binary64", "1.79769314e308", {"min": G64, "multiple_of": "1e300"}, ("refuse_overflow", None)),
     ("binary64", "1", {"min": "1.00000000000000000002", "max": "1.00000000000000000001"}, None),
     ("decimal", "1", {"min": "1.00000000000000000002", "max": "1.00000000000000000001"}, ("options", None)),
     ("binary64", "9007199254740992", {"multiple_of": "3"}, ("multiple_of", None)),
