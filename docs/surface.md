@@ -440,21 +440,39 @@ Capability declarations.
 
 Two questions the issue left to the hub, and the hub's answer to each, for the owner:
 
-- A port whose read of one of the four has no switch for the special values. Every port's reader
-  asks the four through a read made from a grammar of the five switches, `allow_special_values`
-  among them, so every port can ask each case as stated, and no capability or difference is added.
-  Should a port's reader come to ask a read that has no such switch, as the Java's
-  `RationalFormat` and `ComplexFormat` on its `main` have none, that read answers as with the
-  switch off, and the hub adds a capability of its own in the same change: a case of one of the
-  four formats whose options give `allow_special_values` marks it, and a port whose read of that
-  format has no switch for the special values lacks it. It would mark 1,942 cases today.
-- Other reads that end in `CHARACTER` at a special value's start, listed and not changed: a scan
-  where a scan with the switch on would refuse too, `.infin,` and `.infi` at 0; a text that opens
-  with a special value and goes on, to `number` and every typed read, `.infx`, `.nanx` and
-  `.infe5` at 0; a special value as a part of a `rational`, a `complex` or a `hex-float`, at its
-  start, `.inf/2` and `.inf+1i` at 0, `1/.inf` and `1+.nani` at 2, `0x1p.inf` at 4; a special
-  value after a point, `..inf` at 1 under `allow_leading_point`; and one under a sign the grammar
-  refuses, `+.inf` at 0 without `allow_plus_sign`, and `-.nan` at 1.
+- A port whose read of one of the four has no switch for the special values. The Java's
+  `RationalFormat` and `ComplexFormat` on its `main` build their grammar with no such switch, and
+  the formats are the surface a port's reader is to ask. So the hub adds a capability of its own in
+  this change, `special_values_switch`: a case of one of the four formats whose options give
+  `allow_special_values` marks it, and a port whose read of that format has no switch for the
+  special values lacks it. Such a read answers as with the switch off, is asked every case of the
+  four whose options do not give the switch, and skips the 1,714 cases the capability marks
+  ([`conformance/cases/README.md`](../conformance/cases/README.md), The capabilities). The reads
+  that would declare it are in [`differences.md`](differences.md), Capability declarations.
+- Other reads that end in `CHARACTER` at or after a special value's start, listed and not changed.
+  Each index is the same under no switch, `allow_special_values`, `allow_plus_sign` and
+  `allow_separators`, unless it is said otherwise:
+  - a scan where a scan with the switch on would refuse too: `.infin,` and `.infi` at 0 without
+    the switch, and `.infin,` at 6 with it;
+  - a text that opens with a special value and goes on, to `number` and every typed read: `.infx`,
+    `.nanx` and `.infe5` at 0, at 1 under `allow_leading_point`, and at 4 with
+    `allow_special_values`;
+  - a special value after another character: ` .inf` and `x.inf` at 0 to every read, and `..inf`
+    at 0, but at 1 to `number` under `allow_leading_point` or `allow_special_values`, and to
+    `complex` under `allow_leading_point`;
+  - a special value as a part of a `rational`: `.inf/2` at 0 and `1/.inf` at 2, under every
+    setting;
+  - a special value as a part of a `complex`: `.inf+1i` at 0 and `1+.nani` at 2, and at 1 and 3
+    under `allow_leading_point`;
+  - a special value as a part of a `hex-float`: `0x1p.inf` at 4;
+  - a special value as a part of a `number`: `1e.inf` at 2 to `number` and `complex`, at 1 to
+    `rational`, and at 0 to `hex-float`; and `0x.inf` under `allow_radix_prefixes`, with the switch
+    or without it, at 2 to `number` and `integer`, at 1 to `rational` and `complex`, and at 3 to
+    `hex-float`;
+  - one under a sign the grammar refuses: `+.inf` at 0 without `allow_plus_sign`; and `-.nan`, to
+    `number` at 1, and at 2 under `allow_leading_point` or `allow_special_values`, to `complex` at
+    1, and at 2 under `allow_leading_point`, and to `rational`, `hex-float` and `hex-float32` at 1
+    under every setting.
 
 ### A NaN under a bound
 

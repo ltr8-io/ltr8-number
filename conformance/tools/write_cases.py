@@ -1126,6 +1126,21 @@ def read(target: str, options: dict, text: str):
     return ("refused", {"constraint": broken}) if broken else ("accepted", str(value))
 
 
+def production_answer(fmt: str, options: dict, text: str) -> dict:
+    """The answer of ``number``, ``rational`` or ``complex``: ``{"refused": ...}`` for the text's
+    length first, then for its form, or ``{"accepted": form}``."""
+    refused = length_refusal(options, text)
+    if refused:
+        return {"refused": refused}
+    g = grammar(options)
+    refused = g.judge(fmt, text)
+    if refused:
+        return {"refused": refused}
+    if fmt == "number":
+        return {"accepted": number_form(g, text)}
+    return {"accepted": rational_form(text) if fmt == "rational" else complex_form(g, text)}
+
+
 def limited(fmt: str, options: dict, text: str) -> bool:
     """Whether a case is refused for the greatest length, of its text or of the value it builds."""
     if fmt in TYPED:
@@ -1204,23 +1219,15 @@ class Writer:
         if fmt in TYPED:
             verdict, answer = read(fmt, options, text)
             case[verdict] = answer
-        elif fmt != "scan" and length_refusal(options, text):
-            case["refused"] = length_refusal(options, text)
         elif fmt == "scan":
             case.update(scan_of(g, text))
         else:
-            refused = g.judge(fmt, text)
-            if refused:
-                case["refused"] = refused
-            elif fmt == "number":
-                case["accepted"] = number_form(g, text)
-            elif fmt == "rational":
-                case["accepted"] = rational_form(text)
-            else:
-                case["accepted"] = complex_form(g, text)
+            case.update(production_answer(fmt, options, text))
+            refused = case.get("refused")
             if (
                 fmt == "number"
                 and not options
+                and not length_refusal(options, text)
                 and (refused is None) != (RFC_8259.fullmatch(text) is not None)
             ):
                 raise SystemExit(f"{text!r}: the grammar and RFC 8259's expression disagree")
@@ -2340,6 +2347,12 @@ def choice_length_limit(w: Writer) -> None:
     for text in (run(UPPER).encode() + b"\xbf", b"\xbf" * (UPPER + 1)):
         w.octets(cases, LIMIT_FAMILY, "no-utf8", "number", text, {"max_length": UPPER})
     code_points(w, cases)
+    # A special value whole to a read that holds none, of ltr8-io/ltr8-number#90: refused for its
+    # length past the limit, with the switch and without it, and for what it is at the limit.
+    for fmt in ("rational", "complex", *HEX_FLOATS):
+        for given in (JSON, SV):
+            for text, limit in [(".infinity", 8), (".infinity", 9), ("-.inf", 4), (".nan", 3)]:
+                add("special", fmt, text, {**given, "max_length": limit})
 
 
 Add = Callable[[str, str, str, dict], None]
@@ -3089,10 +3102,10 @@ SPECIAL_ORDER = [
 def special_refusals(w: Writer, cases: list[dict]) -> None:
     name = "choice-special-values"
     for setting, options in SPECIAL_OFF:
-        for text in SPECIAL_TEXTS:
+        for text in SPECIAL_TEXTS + SPACED:
             w.case(cases, name, f"off.number.{setting}", "number", text, options)
     for setting, options in SPECIAL_ON:
-        for text in SPECIAL_TEXTS:
+        for text in SPECIAL_TEXTS + SPACED:
             w.case(cases, name, f"on.number.{setting}", "number", text, options)
     for setting, options in SPECIAL_OFF:
         for text in SPECIAL_SCANS:
@@ -3129,13 +3142,19 @@ def special_refusals(w: Writer, cases: list[dict]) -> None:
 # same settings; a special value as a part; the length first; the form before refuse_overflow, the
 # bounds and the step, as a typed read that holds no special value answers.
 NAMED = ("rational", "complex", *HEX_FLOATS)
+# A special value beside whitespace is no special value whole, nor is one with a separator in it.
+SPACED = [".inf ", " .inf", ".nan\n"]
+NAMED_TEXTS = [".nan", ".inf", ".infinity", "-.inf", "-.infinity", "+.inf", "+.infinity", "-.nan",
+               "+.nan", ".NaN", ".in", ".infinit", ".nanx", ".infinityy", *SPACED, ".i_nf"]  # fmt: skip
 NAMED_PARTS = {
     "rational": [".inf/2", ".nan/1", "-.inf/2", ".infinity/1", "1/.inf", "1/.nan"],
     "complex": [".inf+1i", "-.inf-1i", "1+.nani", "1-.infinityj", ".infi", ".nanj", ".inf+.infi"],
     "hex-float": [".infp0", ".nanp0", "0x.infp0", "-0x.nanp0", "0x1p.inf"],
 }
-NAMED_LENGTHS = [(".infinity", {"min_length": 10}), (".infinity", {"max_length": 8}),
-                 (".nan", {"max_length": 4}), ("-.inf", {"min_length": 5})]  # fmt: skip
+# The family's max_length is raised where it would refuse (Writer.case): a special value past one is
+# stated in choice-length-limit, the group special.
+NAMED_LENGTHS = [(".infinity", {"min_length": 10}), (".nan", {"max_length": 4}),
+                 ("-.inf", {"min_length": 5})]  # fmt: skip
 NAMED_BOUNDED = [
     (".nan", {"min": "0"}), (".nan", {"max": "10"}), (".nan", {"multiple_of": "1"}),
     (".inf", {"max": "10"}), ("-.inf", {"min": "0"}), (".infinity", {"exclusive_max": "10"}),
@@ -3148,10 +3167,10 @@ def named(w: Writer, cases: list[dict]) -> None:
     name = "choice-special-values"
     for fmt in NAMED:
         for setting, options in SPECIAL_OFF:
-            for text in SPECIAL_TEXTS:
+            for text in NAMED_TEXTS:
                 w.case(cases, name, f"named.{fmt}.off.{setting}", fmt, text, options)
         for setting, options in [("strict", SV), *SPECIAL_ON]:
-            for text in SPECIAL_TEXTS:
+            for text in NAMED_TEXTS:
                 w.case(cases, name, f"named.{fmt}.on.{setting}", fmt, text, options)
         for setting, options in [("strict", JSON), ("leading-point", LP), ("on", SV),
                                  ("all-on", ALL_ON)]:  # fmt: skip
@@ -3269,15 +3288,24 @@ ANCHORS = [
         ("rational", ".NaN", JSON, ("CHARACTER", 0)), ("complex", ".INF", LP, ("CHARACTER", 1)),
         ("hex-float32", ".in", JSON, ("CHARACTER", 0)), ("complex", ".infinit", LP, ("CHARACTER", 1)),
         ("rational", ".nanx", SV, ("CHARACTER", 0)), ("hex-float", ".infx", SV, ("CHARACTER", 0)),
+        # A special value beside whitespace, or with a separator in it, is none whole.
+        ("complex", ".inf ", JSON, ("CHARACTER", 0)), ("rational", " .inf", SV, ("CHARACTER", 0)),
+        ("hex-float", ".nan\n", JSON, ("CHARACTER", 0)), ("complex", ".inf ", LP, ("CHARACTER", 1)),
+        ("rational", ".i_nf", SEP, ("CHARACTER", 0)), ("number", ".inf ", JSON, ("CHARACTER", 0)),
+        ("number", ".inf ", SV, ("CHARACTER", 4)), ("number", " .inf", SV, ("CHARACTER", 0)),
         # A special value as a part is no special value whole.
         ("complex", "1+.nani", JSON, ("CHARACTER", 2)), ("complex", "1+.nani", SV, ("CHARACTER", 2)),
         ("complex", ".inf+1i", SV, ("CHARACTER", 0)), ("rational", ".inf/2", JSON, ("CHARACTER", 0)),
         ("rational", "1/.inf", SV, ("CHARACTER", 2)), ("hex-float", "0x.infp0", SV, ("CHARACTER", 3)),
         # The length first; then the form, before refuse_overflow, the bounds and the step.
+        ("rational", ".infinity", {"min_length": 10}, ("min_length", None)),
+        ("rational", ".nan", {**SV, "max_length": 3}, ("max_length", None)),
+        ("complex", ".infinity", {**SV, "max_length": 8}, ("max_length", None)),
+        ("complex", "-.inf", {"min_length": 6}, ("min_length", None)),
+        ("complex", ".nan", {"max_length": 4}, ("NAN", 0)),
         ("hex-float", ".infinity", {"min_length": 10}, ("min_length", None)),
         ("hex-float32", ".infinity", {**SV, "max_length": 8}, ("max_length", None)),
         ("hex-float", ".nan", {"max_length": 4}, ("NAN", 0)),
-        ("hex-float", ".nan", {**SV, "min": "0"}, ("SPECIAL_VALUE", 0)),
         ("hex-float32", ".nan", {"min": "0"}, ("NAN", 0)),
         ("hex-float", ".inf", {**SV, "max": "10"}, ("SPECIAL_VALUE", 0)),
         ("hex-float32", "-.inf", {"multiple_of": "1"}, ("INFINITY", 0)),
@@ -3333,8 +3361,11 @@ def anchors() -> None:
             )
             got = refusal and (refusal, answer.get("index"))
         else:
-            refused = g.judge("hex-float" if fmt in HEX_FLOATS else fmt, text)
-            got = refused and (refused["reason"], refused["index"])
+            refused = production_answer(fmt, options, text).get("refused")
+            got = refused and (
+                refused.get("reason") or refused.get("constraint"),
+                refused.get("index"),
+            )
         if got != stated:
             raise SystemExit(f"the anchor {fmt} {text!r} under {options}: {got}, not {stated}")
     for text, value in ANCHOR_VALUES:

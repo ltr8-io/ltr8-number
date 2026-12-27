@@ -112,13 +112,13 @@ once it reads a commit that holds them, and declares nothing. Nor does a NaN und
 step, refused `NAN` by a read of a float: its cases ask a read every port has, so a port gives `NAN`
 once it reads a commit that holds them, and declares nothing. It is no difference between ports.
 
-Nor does a special value whole to `rational`, `complex`, `hex-float` and `hex-float32`, of
-ltr8-io/ltr8-number#90, refused `NAN` or `INFINITY` without `allow_special_values` and
-`SPECIAL_VALUE` with it ([`surface.md`](surface.md), A special value to a read that holds none).
+Nor does the answer to a special value whole to `rational`, `complex`, `hex-float` and
+`hex-float32`, of ltr8-io/ltr8-number#90, refused `NAN` or `INFINITY` without `allow_special_values`
+and `SPECIAL_VALUE` with it ([`surface.md`](surface.md), A special value to a read that holds none).
 Every port's reader asks the four through a read made from a grammar of the five switches,
 `allow_special_values` among them, so each can give every case's options as stated. Each answers
-`CHARACTER` today, at its production's own stop, with the switch or without it, as the suite it
-pins asks, and gives the new answers once it reads a commit that holds them:
+`CHARACTER` today, at its production's own stop, with the switch or without it, as the suite it pins
+asks, and gives the new answers once it reads a commit that holds them:
 
 | Port | `rational` and `complex` | `hex-float` and `hex-float32` |
 |---|---|---|
@@ -128,15 +128,19 @@ pins asks, and gives the new answers once it reads a commit that holds them:
 | Go | `grammar.ParseRational` and `grammar.ParseComplex` (`grammar.go`, lines 168 to 193) | `parser.ParseHexFloat` and `ParseHexFloat32`, through the grammar's `parse` (`parser.go`, line 211) |
 | Python | `grammar.parse_rational` and `grammar.parse_complex`, whose `_read` refuses a text no expression matches at its stop (`src/ltr8/number/_grammar.py`, lines 246 to 248) | `parser.parse_hex_float` and `parse_hex_float32`, through the same `_read` (`src/ltr8/number/_parser.py`, line 293) |
 
-The Java's `RationalFormat` and `ComplexFormat`, on its `main` and not released, have no switch
-for the special values: each builds its grammar with none (`RationalFormat.java`, line 856;
-`ComplexFormat.java`, line 825), and so answers `CHARACTER` today, and `NAN` or `INFINITY` under
-the rule, as with the switch off. Its reader asks neither, so no case is skipped. Should a port's
-reader come to ask a read of the four that has no such switch, the hub adds the capability that
-[`surface.md`](surface.md) proposes in the same change, and the port declares it. The Java's
-`FloatFormat` reads a hexadecimal float under `allowHexFloats` beside a `number`, and reads `.nan`
-and the infinities as a `number`, under `allowNan` and `allowInfinity`: no format of the suite is
-it.
+The capability `special_values_switch` marks the cases of the four whose options give
+`allow_special_values`, and a port whose read of one of the four has no switch for the special
+values declares it. The Java's `RationalFormat` and `ComplexFormat`, on its `main` and not
+released, are such reads: each builds its grammar with no switch for the special values
+(`RationalFormat.java`, line 856; `ComplexFormat.java`, line 825), and so answers `CHARACTER`
+today, and `NAN` or `INFINITY` under the rule, as with the switch off. The formats are the surface
+the Java's reader is to ask; when it asks them for `rational` and `complex`, the Java declares
+`special_values_switch` and skips the cases it marks. Its reader asks `NumberGrammar` today, so at
+the commit it pins it declares nothing. The Java's `FloatFormat` reads a hexadecimal float under
+`allowHexFloats` beside a `number`, and reads `.nan` and the infinities as a `number`, under
+`allowNan` and `allowInfinity`: no format of the suite is it, and the Java's `hex-float` and
+`hex-float32` are read by `NumberParser`, which has the switch. The TypeScript, the Rust, the Go
+and the Python read the four only through a grammar of the five switches, and declare nothing.
 
 The capabilities `allow_leading_zeros` and `refuse_exponent` mark the cases of the two switches of
 ltr8-io/ltr8-number#71. The capabilities `digit_bounds` and `decimal_writer` mark the cases of the

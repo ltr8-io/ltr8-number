@@ -66,6 +66,10 @@ TYPED = {**NUMBER, "DECIMAL": True, "SPECIAL_VALUE": True, "RANGE": True}
 UNRANGED = {reason: at for reason, at in TYPED.items() if reason != "RANGE"}
 FLOAT_RULES = frozenset({"refuse_overflow"})
 HEX_FLOATS = ("hex-float", "hex-float32")
+# The reads that hold no special value, and the capability a read of them lacks that has no switch
+# for the special values, of ltr8-io/ltr8-number#90.
+HOLDS_NONE = ("rational", "complex", *HEX_FLOATS)
+SWITCH_CAPABILITY = "special_values_switch"
 SIZED = frozenset(SIZE)
 NATURAL = r"0|[1-9][0-9]*"
 SIGN = lc.a_string(r"[+-]")
@@ -191,7 +195,8 @@ def marks(case: dict) -> list[str]:
     whose options give a bound of ltr8-io/ltr8-number#72, digit_bounds; and every case of the
     writer of #72, decimal_writer, and of those each whose value's exponent is past an int32,
     exponent_past_int32; and, of ltr8-io/ltr8-number#84, a case whose options give a size, size,
-    and every case of uint64, uint64."""
+    and every case of uint64, uint64; and, of ltr8-io/ltr8-number#90, a case of rational, complex,
+    hex-float or hex-float32 whose options give allow_special_values, special_values_switch."""
     if case.get("format") == "uint64":
         return ["uint64", *marks({**case, "format": None})]
     if case.get("format") == write_cases.WRITER:
@@ -208,6 +213,8 @@ def marks(case: dict) -> list[str]:
         found.append("digit_bounds")
     if "size" in options:
         found.append("size")
+    if case.get("format") in HOLDS_NONE and isinstance(options.get("allow_special_values"), bool):
+        found.append(SWITCH_CAPABILITY)
     return found
 
 
@@ -415,8 +422,6 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
 
 # A special value whole to rational, complex and the hexadecimal floats, of ltr8-io/ltr8-number#90,
 # worked out a second way, from the text and the options alone.
-
-HOLDS_NONE = ("rational", "complex", *HEX_FLOATS)
 
 
 def held_fault(case: dict) -> str | None:
