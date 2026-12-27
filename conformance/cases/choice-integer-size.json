@@ -780,7 +780,7 @@
 {"id": "choice-integer-size.no-size.7", "format": "binary64", "options": {"max": "100", "size": {"bits": 8, "signed": false}}, "input": "300", "refused": {"constraint": "max"}},
 {"id": "choice-integer-size.no-size.8", "format": "decimal", "options": {"min": "0", "size": {"bits": 8, "signed": false}}, "input": "-1", "refused": {"constraint": "min"}},
 {"id": "choice-integer-size.no-size.9", "format": "decimal", "options": {"multiple_of": "7", "size": {"bits": 8, "signed": false}}, "input": "300", "refused": {"constraint": "multiple_of"}},
-{"id": "choice-integer-size.no-size.10", "format": "binary32", "options": {"size": {"bits": 8, "signed": false}}, "input": "1e40", "accepted": "7f800000"},
+{"id": "choice-integer-size.no-size.10", "format": "binary32", "options": {"size": {"bits": 8, "signed": false}}, "input": "1e40", "refused": {"constraint": "refuse_overflow"}},
 {"id": "choice-integer-size.no-size.11", "format": "decimal", "options": {"size": {"bits": 8, "signed": false}}, "input": "1e6145", "refused": {"constraint": "exponent"}},
 {"id": "choice-integer-size.no-size.12", "format": "binary64", "options": {"refuse_overflow": true, "size": {"bits": 8, "signed": false}}, "input": "1e999", "refused": {"constraint": "refuse_overflow"}},
 {"id": "choice-integer-size.no-size.13", "format": "decimal", "options": {"allow_radix_prefixes": true, "size": {"bits": 8, "signed": false}}, "input": "0x100", "accepted": {"exponent": "0", "unscaled": "256"}},

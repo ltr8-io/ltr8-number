@@ -32,8 +32,8 @@ the same option, and need no row of their own.
 |---|---:|---:|
 | `number`, `rational`, `complex`, `hex-float`, `hex-float32`, `binary32`, `binary64`, `int64`, `uint64`, `integer`, `decimal` | 128 | 1,024 |
 
-`refuse_overflow` is a constraint and no limit: the caller turns it off, and a float read answers
-an infinity.
+`refuse_overflow` is a constraint and no limit: a caller who admits the special values leaves it
+off, and `binary64` and `binary32` then answer an infinity.
 
 <!-- common: begin -->
 ## The version
@@ -848,31 +848,57 @@ another answer for some texts, `0x1.000001000000001p0` and `1.000000059604644775
   | `binary64`, `hex-float` | 2^1024 - 2^971 | 2^1024 - 2^970 | `0x1.fffffffffffff8p1023` |
   | `binary32`, `hex-float32` | 2^128 - 2^104 | 2^128 - 2^103 | `0x1.ffffffp127` |
 
-  So `1e999` is an infinity to `binary64`, and `1e40` to `binary32`.
+  So `1e999` rounds to an infinity in `binary64`, and `1e40` in `binary32`. Only a read that reads
+  an infinity answers one (below).
 - **The nearest may be a zero**, of the text's sign, at or below half the least float above zero. So
   `1e-400` is 0 and `-0` is negative zero. No option refuses a text for that.
-- **With `refuse_overflow`, a finite text that rounds to an infinity is refused for the constraint
-  `refuse_overflow`**, as every constraint is named for its option, and no text that rounds to a
-  finite value is. It is no `RANGE`: that reason is a value `int64` cannot hold, a limit (The
-  limits). It is a constraint on the text's rounding, judged in the read, and no judgement of a
-  value names it: a reader that asks a port to judge a value it already has skips the case under
-  that rule.
+- **A read that reads no infinity refuses a finite text that rounds to one.** `binary64` and
+  `binary32` read an infinity only with `allow_special_values`. `hex-float` and `hex-float32` read
+  none under any switch, since their grammar holds no special value. So a text that rounds to an
+  infinity is refused for the constraint `refuse_overflow` by `hex-float` and `hex-float32` always,
+  and by `binary64` and `binary32` without `allow_special_values`, whatever that option is, unset,
+  `true` or `false`: `1e999` and `-1e999` are refused so by the parser of no option, `1e40` by its
+  `binary32`, and `0x1p1024` by its `hex-float`, with `allow_special_values` or without it. With the
+  switch, `binary64` and `binary32` read the text as the infinity of its sign, and refuse it for
+  `refuse_overflow` only where that is set. So the option refuses an overflow that the switch would
+  admit: with the special values it tells `.inf` written from `1e999` rounded. A text that rounds to
+  a finite value is never refused so: the text one below the point halfway rounds to the greatest
+  finite float, and is read, as `1e308` is. Nor is a text that rounds to a zero. The constraint is
+  named for the option, as every constraint is, though the case may not set it: the option has a
+  default, off, which a read that reads no infinity overrides. It is no `RANGE`: that reason is a
+  value `int64` cannot hold, a limit (The limits). It is a constraint on the text's rounding, judged
+  in the read, and no judgement of a value names it: a reader that asks a port to judge a value it
+  already has asks no judgement of the value for a case refused so.
+- **A port's read that reads an infinity answers one.** By this rule, a port whose one read of a
+  float takes a hexadecimal float by a switch beside the special values, as the Java's
+  `FloatFormat` takes one with `allowHexFloats` beside `allowInfinity`, reads an infinity where that
+  switch admits one, and only there. There a hexadecimal text that overflows reads as an infinity,
+  and that is the same rule: the read reads an infinity, so it answers one. `hex-float` and
+  `hex-float32` are the reads the cases state, and they read none. This is what a port is to do,
+  and not what each does today: [`../../docs/surface.md`](../../docs/surface.md), A finite text that
+  rounds to an infinity, states that.
 - **A special value is no overflow.** It reads as what it says, with `refuse_overflow` or without,
-  where the grammar admits it. A NaN under a bound or a step is refused `NAN`, with
-  `refuse_overflow` or without (The options).
+  where the grammar admits it, and is refused for what it is where it does not (Refusals of the
+  grammar). A NaN under a bound or a step is refused `NAN`, with `refuse_overflow` or without (The
+  options).
 - **The order** is the length, the form, the overflow, and then the bounds and the step. The cases
   state it, and `refuse_overflow` is judged before the other constraints that follow the form:
-  with `refuse_overflow`, `1e999` is refused for `refuse_overflow` under a `max` of 10, and without
-  it is refused for `max`.
-- **A bound and a step judge the exact value, and not the float** (The options). So `1e350` is
-  within a `max` of `1e400`, and is an infinity to `binary64`, while `.inf` breaks that `max`. A
-  parser whose `max` is past the greatest float may so answer an infinity: a `max` takes the place
-  of `refuse_overflow` only where it is below the point halfway, and it holds one side alone,
-  `-1e999` being an infinity under a `max` of 10. In the same way `1e-400` is above an
-  `exclusive_min` of 0, and is read as 0.
+  `1e999` under a `max` of 10 is refused for `refuse_overflow`, with the option or without, where
+  `allow_special_values` is off; with the switch on, it is refused for `refuse_overflow` with the
+  option and for `max` without it. `0x1p1100` under a `max` of 10 is refused for `refuse_overflow`
+  by `hex-float` under any switch.
+- **A bound and a step judge the exact value, and not the float** (The options). So with
+  `allow_special_values`, `1e350` is within a `max` of `1e400`, and is an infinity to `binary64`,
+  while `.inf` breaks that `max`. A parser with the switch whose `max` is past the greatest float
+  may so answer an infinity: a `max` takes the place of `refuse_overflow` only where it is below the
+  point halfway, and it holds one side alone, `-1e999` being an infinity under a `max` of 10. In the
+  same way `1e-400` is above an `exclusive_min` of 0, and is read as 0. A hexadecimal float has no
+  such answer: `0x1p1100` is within a `max` of `1e400`, and `hex-float` refuses it for
+  `refuse_overflow`.
 
-A port may read a form on to its nearest float. No option applies there, so a form past the greatest
-float is an infinity. No case asks it, and each port tests it for itself.
+A port may read a form on to its nearest float. No option applies there, and the conversion reads
+every special value of a form, so a form past the greatest float is an infinity. No case asks it,
+and each port tests it for itself.
 
 The library reads to a binary64 and to a binary32, and to no other format of IEEE 754. A binary128
 and a binary256, `float128` and `float256`, are not supported. That is a decision on what the
@@ -917,7 +943,9 @@ step on the value. The groups `choice-digit-bounds.order.*` state the order.
 an integer, `1.0`, `1e3`, `100e-2`, is read as that integer.
 
 `binary64`, `binary32`, `hex-float` and `hex-float32` take `refuse_overflow`, a boolean, off until
-given `true`: a finite text that rounds to an infinity is refused for `refuse_overflow` (A float).
+given `true`: a finite text that rounds to an infinity is refused for `refuse_overflow`.
+`hex-float` and `hex-float32` refuse such a text so whatever the option, and `binary64` and
+`binary32` where `allow_special_values` is off (A float).
 It is an option of the parser, as the bounds are, and changes no other read of it.
 
 The typed reads take five bounds, each a decimal string of RFC 8259's form:
@@ -1174,12 +1202,17 @@ port's to say. Each port tests this for itself.
 
 A port whose entry in [`../../docs/differences.md`](../../docs/differences.md) says it rounds a
 binary32 twice is held, on a `binary32` or a `hex-float32` case that accepts a text, to the binary32
-nearest the binary64 nearest the text's exact value, and on every other case as stated. Where the
-case sets `refuse_overflow`, and that binary32 is an infinity the text does not say, it is held to
-the constraint `refuse_overflow`: `340282356779733661637539395458142568447` is one below the point
-halfway, and its nearest binary64 is that point. Its bounds and its step judge the exact value, as
-every port's do. The overflow is judged first, so a text that it refuses so and that breaks a bound
-or the step as well is `refuse_overflow` to it too. No case states one.
+nearest the binary64 nearest the text's exact value, and on every other case as stated. Where that
+binary32 is an infinity the text does not say, and the read reads no infinity or the case sets
+`refuse_overflow` (A float), it is held to the constraint `refuse_overflow`:
+`340282356779733661637539395458142568447` is one below the point halfway, and its nearest binary64
+is that point. Its bounds and its step judge the exact value, as every port's do. The overflow is
+judged first, so a text that it refuses so and that breaks a bound or the step as well is
+`refuse_overflow` to it too. Four cases state one, each a refusal of a bound that such a port gives
+as `refuse_overflow`: `choice-overflow.binary32.at-greatest.3` and `.4`, the text above and its
+negative under a `max` of the greatest binary32 and a `min` of its negative, and
+`choice-overflow.hex-float32.at-greatest.3` and `.4`, `0x1.fffffefffffffffffffffp127` and its
+negative under the same.
 
 A port whose entry there says that a `max_length` of 0 is one not set makes a grammar of the default
 from it. Eleven cases refuse that option, one a format that takes it and each with no other option.
@@ -1203,7 +1236,7 @@ port reads it as unset.
 | `octets` | 779 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
 | `allow_leading_zeros` | 9,274 | its grammar has no switch for leading zeros |
-| `refuse_exponent` | 9,238 | its grammar has no switch that refuses an exponent |
+| `refuse_exponent` | 9,254 | its grammar has no switch that refuses an exponent |
 | `digit_bounds` | 7,014 | its grammar has no bound on digits |
 | `decimal_writer` | 884 | it has no writer of an exact decimal to places |
 | `exponent_past_int32` | 14 | it cannot build a decimal of an exponent past an `int32` |
@@ -1273,8 +1306,8 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
 | [`choice-leading-zeros`](choice-leading-zeros.json) | 6,112 | Texts with leading zeros and without, under `allow_leading_zeros` and `refuse_exponent` each unset and set, alone and together, beside the five switches: before each kind of part, of each sign, with separators, before a prefix and a special value, beside a digit of another script; each rational's numerator and denominator, a denominator of zeros alone among them; each magnitude of a complex; a hexadecimal float; the edges of each typed read but `uint64`; a length and one past it, every zero counted; the texts `-` and `1.` of the issue's table in every format; each switch given `false`, alone and beside the other set | the library's grammar and its switch `allow_leading_zeros`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-hex-float32`](choice-hex-float32.json) | 86 | The same texts, and those at and beside the points a binary32 rounds at, read to the nearest binary32, rounded once | the library's grammar; IEEE 754 rounding |
-| [`choice-length-limit`](choice-length-limit.json) | 1,174 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, with characters of each leading octet of UTF-8, whose length is their code points, a lone surrogate one, and octets that are no UTF-8, each maximal subpart one; an integer whose exponent takes it past the limit, and decimals of as many digits written out, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them | the library's limit, this README |
-| [`choice-overflow`](choice-overflow.json) | 498 | A finite text past the greatest float, to each read of a float: an infinity, or `refuse_overflow` under that option, at the point halfway to the next power of two, beside it and far past it, of each sign; the zeros and the special values, which the option does not refuse; the order of the form, the overflow and the bounds; a bound past the greatest float, at the point halfway and at that float | IEEE 754 rounding; the library's options, this README |
+| [`choice-length-limit`](choice-length-limit.json) | 1,186 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, with characters of each leading octet of UTF-8, whose length is their code points, a lone surrogate one, and octets that are no UTF-8, each maximal subpart one; an integer whose exponent takes it past the limit, and decimals of as many digits written out, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them; the length before an overflow, in each read of a float, without `allow_special_values` | the library's limit, this README |
+| [`choice-overflow`](choice-overflow.json) | 888 | A finite text past the greatest float, to each read of a float: refused for `refuse_overflow` by a hexadecimal float always, and by the others without `allow_special_values`, whatever that option is, given `false` among them; with the switch, an infinity to `binary64` and `binary32`, or `refuse_overflow` under the option, given `false` beside the switch among them; at the point halfway to the next power of two, beside it and far past it, of each sign; the zeros, unset and under the option, and the special values, which it does not refuse; the order of the form, the overflow and the bounds, with the switch and without; a bound past the greatest float, at the point halfway and at that float; a long run of digits with no exponent; a hexadecimal float's binary exponent with a plus | IEEE 754 rounding; the library's options, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-refuse-exponent`](choice-refuse-exponent.json) | 3,572 | Texts with an exponent and without, under `refuse_exponent` and `allow_leading_zeros` each unset and set, alone and together, beside the five switches: an exponent after an integer, a fraction and a leading point, of `e` and `E`, of each sign, with digits and without, at the end and before another character; in each magnitude of a complex; a hexadecimal float's binary exponent and its digit `e`; each typed read but `uint64`, and the order of its refusals; the texts `-` and `1.` of the issue's table in every format | the library's grammar and its switch `refuse_exponent`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-reads`](choice-reads.json) | 587 | Each typed read but `uint64` and those of a binary32 and of a hexadecimal float: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
@@ -1290,7 +1323,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 28,413 | | |
+| Total | 28,815 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros`, `choice-digit-bounds` and `choice-integer-size`, each of which asks the
@@ -1369,12 +1402,16 @@ integer and Typed reads state of a size and of `uint64`, each set of options tha
 making a parser or none, and each figure it gives of a size's ends. Every integer of a size, its
 ends and its bounds, is Python's `int` or `Fraction` in both, and never a float.
 
-Values are Python's `int` and `fractions.Fraction`. A binary64 and a binary32
-are rounded by the writer from the exact value, in integers; the binary64 of a decimal text is held
-to Python's `float`, and of a hexadecimal one to `float.fromhex`, both of which round once, and a
-binary32 is held to its two neighbours, neither of which lies nearer the exact value. A disagreement
-stops the writer. The reason and the index are the writer's, by the rules above; RFC 8259 names
-neither.
+Values are Python's `int` and `fractions.Fraction`. A binary64 and a binary32 are rounded by the
+writer from the exact value, in integers; the binary64 of a decimal text is held to Python's
+`float`, and of a hexadecimal one to `float.fromhex`, both of which round once, and a binary32 is
+held to its two neighbours, neither of which lies nearer the exact value. A disagreement stops the
+writer. Whether a read refuses an overflow, by the option or because it reads no infinity, is held
+to anchors written by hand, and `check.py` works it out a second way from the text's exact value and
+the case's options. It works out every case refused `refuse_overflow`, and holds each to be one that
+no other refusal comes before: its length is one the options admit, its text one the grammar reads
+under them, and its value one that rounds to an infinity under a read that reads none or under the
+option. The reason and the index are the writer's, by the rules above; RFC 8259 names neither.
 
 ## Disputed cases
 
