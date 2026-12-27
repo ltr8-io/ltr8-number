@@ -480,8 +480,8 @@
 {"id": "choice-overflow.binary64.special.11", "format": "binary64", "options": {"allow_special_values": true, "min": "-1e400", "refuse_overflow": true}, "input": "-.inf", "refused": {"constraint": "min"}},
 {"id": "choice-overflow.binary64.special.12", "format": "binary64", "options": {"allow_special_values": true, "max": "-1e400", "refuse_overflow": true}, "input": "-.inf", "accepted": "fff0000000000000"},
 {"id": "choice-overflow.binary64.special.13", "format": "binary64", "options": {"allow_special_values": true, "multiple_of": "10", "refuse_overflow": true}, "input": ".inf", "refused": {"constraint": "multiple_of"}},
-{"id": "choice-overflow.binary64.special.14", "format": "binary64", "options": {"allow_special_values": true, "max": "1e400", "refuse_overflow": true}, "input": ".nan", "refused": {"constraint": "max"}},
-{"id": "choice-overflow.binary64.special.15", "format": "binary64", "options": {"allow_special_values": true, "min": "0", "refuse_overflow": true}, "input": ".nan", "refused": {"constraint": "min"}},
+{"id": "choice-overflow.binary64.special.14", "format": "binary64", "options": {"allow_special_values": true, "max": "1e400", "refuse_overflow": true}, "input": ".nan", "refused": {"reason": "NAN", "index": 0}},
+{"id": "choice-overflow.binary64.special.15", "format": "binary64", "options": {"allow_special_values": true, "min": "0", "refuse_overflow": true}, "input": ".nan", "refused": {"reason": "NAN", "index": 0}},
 {"id": "choice-overflow.binary32.special.1", "format": "binary32", "options": {"allow_special_values": true, "refuse_overflow": true}, "input": ".inf", "accepted": "7f800000"},
 {"id": "choice-overflow.binary32.special.2", "format": "binary32", "options": {"refuse_overflow": true}, "input": ".inf", "refused": {"reason": "INFINITY", "index": 0}},
 {"id": "choice-overflow.binary32.special.3", "format": "binary32", "options": {"allow_special_values": true, "refuse_overflow": true}, "input": "-.inf", "accepted": "ff800000"},
@@ -495,6 +495,6 @@
 {"id": "choice-overflow.binary32.special.11", "format": "binary32", "options": {"allow_special_values": true, "min": "-1e50", "refuse_overflow": true}, "input": "-.inf", "refused": {"constraint": "min"}},
 {"id": "choice-overflow.binary32.special.12", "format": "binary32", "options": {"allow_special_values": true, "max": "-1e50", "refuse_overflow": true}, "input": "-.inf", "accepted": "ff800000"},
 {"id": "choice-overflow.binary32.special.13", "format": "binary32", "options": {"allow_special_values": true, "multiple_of": "10", "refuse_overflow": true}, "input": ".inf", "refused": {"constraint": "multiple_of"}},
-{"id": "choice-overflow.binary32.special.14", "format": "binary32", "options": {"allow_special_values": true, "max": "1e50", "refuse_overflow": true}, "input": ".nan", "refused": {"constraint": "max"}},
-{"id": "choice-overflow.binary32.special.15", "format": "binary32", "options": {"allow_special_values": true, "min": "0", "refuse_overflow": true}, "input": ".nan", "refused": {"constraint": "min"}}
+{"id": "choice-overflow.binary32.special.14", "format": "binary32", "options": {"allow_special_values": true, "max": "1e50", "refuse_overflow": true}, "input": ".nan", "refused": {"reason": "NAN", "index": 0}},
+{"id": "choice-overflow.binary32.special.15", "format": "binary32", "options": {"allow_special_values": true, "min": "0", "refuse_overflow": true}, "input": ".nan", "refused": {"reason": "NAN", "index": 0}}
 ]}

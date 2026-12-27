@@ -13,7 +13,9 @@ regular expressions built from its ABNF, and from Python's own exact arithmetic,
   whole text and ``CHARACTER`` otherwise. A rational's denominator of zeros alone, a whole run, is
   refused ``CHARACTER`` at its first character instead. A special value that the grammar would read
   with ``allow_special_values``, where that switch is off, is refused ``NAN`` or ``INFINITY`` at 0
-  instead, by ``number`` whole and by a scan that would end after it.
+  instead, by ``number`` whole and by a scan that would end after it. A NaN that a read of a float
+  reads, with the switch on, is refused ``NAN`` at 0 where a bound or a step is set, and is never
+  compared with one.
 - Before any family is made, ``ANCHORS``, texts with the answers stated for them by hand, stop the
   writer where the grammar answers otherwise: a fault made in the expressions and the walk at once.
 - Under every setting of the seven switches, each verdict and each such prefix is held to a walk of
@@ -907,23 +909,26 @@ def is_decimal(text: str, g: Grammar) -> bool:
 
 def constraint(options: dict, value_of) -> str | None:
     """The first bound or step the value ``value_of()`` answers breaks: an exact ``Fraction``, or a
-    float that is NaN or an infinity. The value is not made where no bound or step is set."""
+    float that is an infinity. A NaN is never compared: ``read`` refuses it before. The value is not
+    made where no bound or step is set."""
     if not any(b in options for b in BOUNDS):
         return None
     value = value_of()
     special = isinstance(value, float)
+    if special and math.isnan(value):
+        raise SystemExit("a NaN judged against a bound or a step")
     lo = next((b for b in ("min", "exclusive_min") if b in options), None)
     hi = next((b for b in ("max", "exclusive_max") if b in options), None)
 
     def below(bound: str) -> bool:
         if special:
-            return math.isnan(value) or value < 0
+            return value < 0
         limit = Fraction(Decimal(options[bound]))
         return value < limit if bound == "min" else value <= limit
 
     def above(bound: str) -> bool:
         if special:
-            return math.isnan(value) or value > 0
+            return value > 0
         limit = Fraction(Decimal(options[bound]))
         return value > limit if bound == "max" else value >= limit
 
@@ -1007,6 +1012,10 @@ def read(target: str, options: dict, text: str):
     if rest[0] == "." and not rest[1].isdigit():
         if target not in FLOATS:
             return "refused", {"reason": "SPECIAL_VALUE", "index": 0}
+        if rest == ".nan" and any(b in options for b in BOUNDS):
+            # A NaN is never compared: under a bound or a step it is refused as the read refuses
+            # it without allow_special_values.
+            return "refused", {"reason": "NAN", "index": 0}
         value = float("nan") if rest == ".nan" else float("-inf") if negative else float("inf")
         broken = constraint(options, lambda: value)
         if broken:
@@ -3040,6 +3049,32 @@ def special_refusals(w: Writer, cases: list[dict]) -> None:
     for setting, given in [("off", JSON), ("on", SV)]:
         for fmt, text, options in SPECIAL_ORDER:
             w.case(cases, name, f"order.{setting}", fmt, text, {**options, **given})
+    for fmt in ("binary64", "binary32"):
+        for text, options in NAN_BOUNDED:
+            w.case(cases, name, f"nan-bounded.{fmt}", fmt, text, options)
+    for fmt in ("int64", "integer", "decimal", *HEX_FLOATS):
+        for text, options in NAN_BOUNDED[:2]:
+            w.case(cases, name, f"nan-bounded.{fmt}", fmt, text, options)
+
+
+# A NaN under a bound or a step, to each typed read: a float refuses it NAN at its start, as without
+# allow_special_values, and compares it with nothing; the length is judged first, and the bounds on
+# digits, refuse_overflow and the switches move nothing of it. An infinity is compared, as before.
+NAN_BOUNDED = [
+    (".nan", {**SV, "min": "0"}), (".nan", {"min": "0"}), (".nan", {**SV, "exclusive_min": "0"}),
+    (".nan", {**SV, "max": "10"}), (".nan", {**SV, "exclusive_max": "10"}),
+    (".nan", {**SV, "multiple_of": "1"}),
+    (".nan", {**SV, "min": "-10", "max": "10", "multiple_of": "1"}), (".nan", SV),
+    (".nan", {**SV, "min": "0", "min_length": 5}),
+    (".nan", {**SV, "max": "10", INTEGER_DIGITS: 1, FRACTION_DIGITS: 1}),
+    (".nan", {**SV, "max": "10", "refuse_overflow": True}),
+    (".nan", {**SV, **LP, "min": "0"}), (".nan", {**SV, **PLUS, "min": "0"}),
+    (".nan", {**ALL_ON, **LZ, **NE, "multiple_of": "1"}),
+    ("-.nan", {**SV, "min": "0"}), ("+.nan", {**SV, **PLUS, "min": "0"}),
+    (".NaN", {**SV, "min": "0"}), (".nanx", {**SV, "min": "0"}),
+    (".inf", {**SV, "min": "0"}), (".inf", {**SV, "max": "10"}), ("-.inf", {**SV, "min": "0"}),
+    (".infinity", {**SV, "exclusive_max": "10"}), (".inf", {**SV, "multiple_of": "1"}),
+]  # fmt: skip
 
 
 # Anchors: texts and the answers this hub states for them, written by hand and held before any
@@ -3106,6 +3141,29 @@ ANCHORS = [
         ("rational", ".nan", SV, ("CHARACTER", 0)), ("complex", ".infi", LP, ("CHARACTER", 1)),
         ("complex", ".infi", SV, ("CHARACTER", 0)),
     ]),
+    # A NaN under a bound or a step is refused NAN at its start by a float, and compared with
+    # nothing; after the length, whatever else is set. An infinity is compared.
+    ("binary64", ".nan", {**SV, "min": "0"}, ("NAN", 0)),
+    ("binary32", ".nan", {**SV, "max": "-1e400"}, ("NAN", 0)),
+    ("binary64", ".nan", {**SV, "multiple_of": "1"}, ("NAN", 0)),
+    ("binary32", ".nan", {**SV, "exclusive_min": "0", "exclusive_max": "1"}, ("NAN", 0)),
+    ("binary64", ".nan", {**SV, "max": "10", "refuse_overflow": True}, ("NAN", 0)),
+    ("binary64", ".nan", {**SV, "max": "10", INTEGER_DIGITS: 1}, ("NAN", 0)),
+    ("binary64", ".nan", {**SV, "min": "0", "min_length": 5}, ("min_length", None)),
+    ("binary32", ".nan", {**SV, "multiple_of": "1", "min_length": 6}, ("min_length", None)),
+    ("binary64", ".nan", SV, None), ("binary32", ".nan", SV, None),
+    ("binary64", "-.nan", {**SV, "min": "0"}, ("CHARACTER", 2)),
+    ("binary32", "+.nan", {**SV, **PLUS, "min": "0"}, ("CHARACTER", 2)),
+    ("binary64", ".NaN", {**SV, "max": "10"}, ("CHARACTER", 1)),
+    ("binary32", ".nanx", {**SV, "min": "0"}, ("CHARACTER", 4)),
+    ("int64", ".nan", {**SV, "min": "0"}, ("SPECIAL_VALUE", 0)),
+    ("integer", ".nan", {**SV, "max": "10"}, ("SPECIAL_VALUE", 0)),
+    ("decimal", ".nan", {**SV, "multiple_of": "1"}, ("SPECIAL_VALUE", 0)),
+    ("hex-float", ".nan", {**SV, "min": "0"}, ("CHARACTER", 0)),
+    ("binary64", ".inf", {**SV, "min": "0"}, None),
+    ("binary64", ".inf", {**SV, "max": "10"}, ("max", None)),
+    ("binary32", "-.inf", {**SV, "min": "0"}, ("min", None)),
+    ("binary64", "-.inf", {**SV, "max": "10"}, None),
 ]  # fmt: skip
 # The values the issue gives, and the texts of the issue's table, held by issue_table() as well.
 ANCHOR_VALUES = [("042", "42"), ("00", "0"), ("0_42", "42")]

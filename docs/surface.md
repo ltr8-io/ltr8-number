@@ -270,7 +270,7 @@ and not that of a binary256.
 | A text refused | `NumberSyntaxException` | `NumberSyntaxError` | `NumberParserError::Syntax` | `*SyntaxError` | `NumberSyntaxError` |
 | Why, and where | `reason()`, `index()` | `reason`, `index` | `reason`, `index` | `Reason`, `Index` | `reason`, `index` |
 | The reasons | `CHARACTER`, `END`, `DECIMAL`, `SPECIAL_VALUE` | the first four, as strings; `'RANGE'` is a limit | `Reason`: `Character`, `End`, `Decimal`, `SpecialValue`; `Range` is a limit | `ReasonCharacter`, `ReasonEnd`, `ReasonDecimal`, `ReasonSpecialValue`, whose text is the suite's; `RANGE` is a limit | the first four, as strings, whose type is `Reason`; `RANGE` is a limit |
-| The two reasons of a special value the switches leave out (below) | `NAN`, `INFINITY` | `'NAN'`, `'INFINITY'` | `Reason::Nan`, `Reason::Infinity` | `ReasonNaN`, `ReasonInfinity`, whose text is `NAN`, `INFINITY` | `NAN`, `INFINITY`, of `Reason` |
+| The two reasons of a special value the switches leave out, and `NAN` of a NaN under a bound (below) | `NAN`, `INFINITY` | `'NAN'`, `'INFINITY'` | `Reason::Nan`, `Reason::Infinity` | `ReasonNaN`, `ReasonInfinity`, whose text is `NAN`, `INFINITY` | `NAN`, `INFINITY`, of `Reason` |
 | A value the options refuse, or a text of a length they refuse | `NumberConstraintException` | `NumberConstraintError` | `NumberParserError::Constraint` | `*ConstraintError` | `NumberConstraintError` |
 | Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, `REFUSE_OVERFLOW`, and the bounds | `constraint`, the same names, as strings; `'REFUSE_OVERFLOW'` is a constraint, and `'EXPONENT'` is a limit | `constraint`, a `Constraint`: the option's name in the language's case, `ExclusiveMin`, `MinLength`, `MaxLength`, `RefuseOverflow`; `Exponent` is a limit | `Constraint`, whose text is the field's name: `ExclusiveMin`, `MinLength`, `MaxLength`, `RefuseOverflow`; `Exponent` is a limit | `constraint`: the option's name in upper case, as a string, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, `REFUSE_OVERFLOW`, whose type is `Constraint`; `EXPONENT` is a limit |
 | The length allowed, and what it counted | `bound()`, the figure of a length constraint, -1 where it has none | `error.bound?`, a `number`, the figure a length was held to, absent for every other constraint | `bound`, the figure a length was held to, an `Option<usize>`, `None` for every other constraint; and `digits`, whether it counts the digits of an integer's value | `Bound`, the figure a length was held to, or -1 for every other constraint; and `Digits` where it counts those of an integer's value | `error.bound`, the figure a length was held to, an `int`, or `None` for every other constraint |
@@ -312,6 +312,45 @@ Refusals of the grammar and `scan`, states it:
 The names in the table are those each port is to give the two reasons, and no port gives them yet.
 The suite of the commit each port pins asks `CHARACTER` of these texts; a port gives the new
 reasons once it moves its pin past the commit that holds them, in its next minor version.
+
+### A NaN under a bound
+
+A NaN is neither below a minimum nor above a maximum, nor a multiple of a step, so no bound is
+true or false of it. So a read of a float with `allow_special_values` and a bound or a step refuses
+a NaN as a NaN, and compares it with nothing. The owner, on being shown a NaN refused for whichever
+bound was set:
+
+> I don't care about breaking the ports. I consider this a bug right now that needs to be fixed. a
+> NaN should not be compared and really if bounds are set then the format should refuse NaN right?
+
+That "refuse" is the read's refusal, with the reason `NAN`, and not options that make no parser, is
+the manager's reading. A parser with `allow_special_values` and a `min` still reads `.inf`, so the
+options do not contradict each other; only the NaN has no place under a bound.
+[`conformance/cases/README.md`](../conformance/cases/README.md), The options, states it:
+
+1. Where any of `min`, `exclusive_min`, `max`, `exclusive_max` or `multiple_of` is set, `binary64`
+   and `binary32` refuse a NaN `NAN` at the number's start, as the same read answers with the
+   switch off. A NaN is never compared with a bound or a step.
+2. It is refused with the text's other refusals of its form: after the length, and before
+   `refuse_overflow`, the bounds and the step. The bounds on digits hold no special value.
+3. An infinity is compared: it breaks the bound on its side, and is no multiple.
+4. `int64`, `integer` and `decimal` refuse `.nan` with the switch `SPECIAL_VALUE`, and `hex-float`
+   and `hex-float32` hold no special value. A NaN with no bound and no step is read.
+5. The rule is of `.nan`, the one text the grammar reads as a NaN. A text the grammar with the
+   switch refuses is refused as it is with no bound: `-.nan` is `CHARACTER` at 2, as with the
+   switch and no bound, and not `CHARACTER` at 1, as without the switch.
+6. `number`, `scan`, `rational` and `complex` take no bound. No format of the suite writes under a
+   bound, so no case states a write of a NaN by one.
+
+The names are those of the table above: no new reason, constraint or option. Every port released
+the old answer at 1.0.0, so this changes a released answer in all five, each in its next minor
+version, once it moves its pin past the commit that holds the change. No port gives it yet.
+
+What stays open: the judgement of a value. The TypeScript's `parser.violation(value)` judges `NaN`
+as `.nan` is read, and as released it answers the first bound set, so it still compares a NaN. No
+case states what it answers for a NaN, since the contract asks no judgement of a case refused with a
+reason, and no constraint names a NaN. Whether it answers none, or refuses a NaN as an argument, is
+the TypeScript's to propose here, in the pull request that moves its pin past this change.
 
 ## The values
 

@@ -23,7 +23,8 @@ are released, and the version is to be determined when ready (`docs/surface.md`,
 The reasons `NAN` and `INFINITY`, of a special value the switches leave out, are in the suite, and
 no port gives them yet (`docs/surface.md`, A special value the switches leave out).
 A `complex` reads a real alone, in the suite, and no port reads it yet (`docs/surface.md`, A real
-alone).
+alone). A NaN under a bound or a step is refused `NAN` by a read of a float, in the suite, and no
+port refuses it so yet (`docs/surface.md`, A NaN under a bound).
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.
