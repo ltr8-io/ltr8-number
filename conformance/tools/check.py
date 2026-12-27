@@ -5,12 +5,16 @@ table of choices names, row by row, exactly the cases ``write_cases.choices`` fi
 It works out each read of a float a second way, with none of the writer's arithmetic: the overflow,
 the bounds and the nearest float; and each read of ``.nan`` to a binary64 or a binary32 with
 ``allow_special_values``: refused for its length where its length is broken, refused ``NAN`` at 0
-under a bound or a step, and read as the NaN otherwise. It works out each case of an integer's size,
-and each of ``uint64``, of ltr8-io/ltr8-number#84, a second way, from the text and the options
-alone: whether the options make a parser, and the length, the form, ``SPECIAL_VALUE``,
-``DECIMAL``, the size, an integer's digits, ``RANGE``, the bounds and the step, in that order; and
-it holds the README's count of the cases of a ``bits`` below zero. Exits 1 on any fault, naming
-each.
+under a bound or a step, and read as the NaN otherwise. It works out each read of ``rational``,
+``complex``, ``hex-float`` and ``hex-float32``, of ltr8-io/ltr8-number#90, a second way: refused for
+its length where its length is broken; a special value whole that ``number`` would read with
+``allow_special_values``, refused ``NAN`` or ``INFINITY`` at 0 with the switch off and
+``SPECIAL_VALUE`` at 0 with it on; and every other text refused for none of the three. It works out
+each case of an integer's size, and each of ``uint64``, of ltr8-io/ltr8-number#84, a second way,
+from the text and the options alone: whether the options make a parser, and the length, the form,
+``SPECIAL_VALUE``, ``DECIMAL``, the size, an integer's digits, ``RANGE``, the bounds and the step,
+in that order; and it holds the README's count of the cases of a ``bits`` below zero. Exits 1 on
+any fault, naming each.
 
 usage: check.py [--cases DIR]
 
@@ -54,9 +58,18 @@ SYNTAX = {"CHARACTER": True, "END": True}
 # A special value that the grammar of number would read with allow_special_values, which is off.
 SPECIAL = {"NAN": True, "INFINITY": True}
 NUMBER = {**SYNTAX, **SPECIAL}
+# The reasons of rational, complex and the hexadecimal floats, which hold no special value: one
+# that number would read whole is named, NAN or INFINITY with the switch off and SPECIAL_VALUE with
+# it on.
+HELD = {**NUMBER, "SPECIAL_VALUE": True}
 TYPED = {**NUMBER, "DECIMAL": True, "SPECIAL_VALUE": True, "RANGE": True}
 UNRANGED = {reason: at for reason, at in TYPED.items() if reason != "RANGE"}
 FLOAT_RULES = frozenset({"refuse_overflow"})
+HEX_FLOATS = ("hex-float", "hex-float32")
+# The reads that hold no special value, and the capability a read of them lacks that has no switch
+# for the special values, of ltr8-io/ltr8-number#90.
+HOLDS_NONE = ("rational", "complex", *HEX_FLOATS)
+SWITCH_CAPABILITY = "special_values_switch"
 SIZED = frozenset(SIZE)
 NATURAL = r"0|[1-9][0-9]*"
 SIGN = lc.a_string(r"[+-]")
@@ -184,7 +197,8 @@ def marks(case: dict) -> list[str]:
     whose options give a bound of ltr8-io/ltr8-number#72, digit_bounds; and every case of the
     writer of #72, decimal_writer, and of those each whose value's exponent is past an int32,
     exponent_past_int32; and, of ltr8-io/ltr8-number#84, a case whose options give a size, size,
-    and every case of uint64, uint64."""
+    and every case of uint64, uint64; and, of ltr8-io/ltr8-number#90, a case of rational, complex,
+    hex-float or hex-float32 whose options give allow_special_values, special_values_switch."""
     if case.get("format") == "uint64":
         return ["uint64", *marks({**case, "format": None})]
     if case.get("format") == write_cases.WRITER:
@@ -201,6 +215,8 @@ def marks(case: dict) -> list[str]:
         found.append("digit_bounds")
     if "size" in options:
         found.append("size")
+    if case.get("format") in HOLDS_NONE and isinstance(options.get("allow_special_values"), bool):
+        found.append(SWITCH_CAPABILITY)
     return found
 
 
@@ -217,11 +233,11 @@ SPEC = lc.Spec(
             value=lc.an_object({"end": lc.an_int()}),
             options_refused=True,
         ),
-        "rational": formed("rational", A_RATIONAL),
-        "complex": formed("complex", A_COMPLEX),
-        "hex-float": typed("hex-float", lc.a_string(BITS), "refuse_overflow", SYNTAX, FLOAT_RULES),
+        "rational": formed("rational", A_RATIONAL, HELD),
+        "complex": formed("complex", A_COMPLEX, HELD),
+        "hex-float": typed("hex-float", lc.a_string(BITS), "refuse_overflow", HELD, FLOAT_RULES),
         "hex-float32": typed(
-            "hex-float32", lc.a_string(BITS32), "refuse_overflow", SYNTAX, FLOAT_RULES
+            "hex-float32", lc.a_string(BITS32), "refuse_overflow", HELD, FLOAT_RULES
         ),
         "binary32": typed("binary32", lc.a_string(BITS32), "refuse_overflow", NUMBER, FLOAT_RULES),
         "int64": typed("int64", lc.a_string(INTEGER), "allow_integral_decimals", rules=SIZED),
@@ -450,12 +466,56 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
             if (
                 case["format"] not in CODES
                 or refused.get("reason") in NUMBER
+                or (case["format"] in HEX_FLOATS and refused.get("reason") == "SPECIAL_VALUE")
                 or refused.get("constraint") in LENGTHS
                 or "options" in refused
             ):
                 continue
             count += 1
             fault = float_fault(case)
+            if fault:
+                faults.append(f"{path.name}: {case['id']}: {fault}")
+    return count, faults
+
+
+# A special value whole to rational, complex and the hexadecimal floats, of ltr8-io/ltr8-number#90,
+# worked out a second way, from the text and the options alone.
+
+
+def held_fault(case: dict) -> str | None:
+    """What is wrong with a read of a production that holds no special value: a text its length
+    breaks is refused for that; a text that is, whole, a special value that number would read with
+    the switch on, the sign under ``allow_plus_sign`` and ``.nan`` unsigned, is refused ``NAN`` or
+    ``INFINITY`` at 0 with the switch off and ``SPECIAL_VALUE`` at 0 with it on, before the bounds,
+    the step and ``refuse_overflow``; and every other text is refused for none of those three."""
+    options, text = case.get("options", {}), case["input"]
+    if len(text) < options.get("min_length", 0):
+        wanted = {"constraint": "min_length"}
+    elif len(text) > options.get("max_length", MOST_LENGTH):
+        wanted = {"constraint": "max_length"}
+    else:
+        read = recognized(text, options)
+        if read[0] != "special":
+            reason = case.get("refused", {}).get("reason")
+            return f"{reason} of no special value whole" if reason in HELD.keys() - SYNTAX else None
+        wanted = {"reason": read[1], "index": 0}
+    return None if case.get("refused") == wanted else f"not refused {wanted}"
+
+
+def held_faults(cases: Path) -> tuple[int, list[str]]:
+    """How many reads of rational, complex and the hexadecimal floats were worked out, and the
+    faults found in them."""
+    count, faults = 0, []
+    for path in lc.family_files(cases):
+        for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
+            if (
+                case["format"] not in HOLDS_NONE
+                or not isinstance(case.get("input"), str)
+                or "options" in case.get("refused", {})
+            ):
+                continue
+            count += 1
+            fault = held_fault(case)
             if fault:
                 faults.append(f"{path.name}: {case['id']}: {fault}")
     return count, faults
@@ -821,7 +881,10 @@ def main() -> None:
     sized, size_found = size_faults(cases, cases / "README.md")
     print(*size_found[:200], f"{sized:,} cases of a size or of uint64 worked out:"
           f" {len(size_found)} faults", sep="\n")  # fmt: skip
-    sys.exit(1 if faults or size_found else 0)
+    held, held_found = held_faults(cases)
+    print(*held_found[:200], f"{held:,} reads of a production that holds no special value worked"
+          f" out: {len(held_found)} faults", sep="\n")  # fmt: skip
+    sys.exit(1 if faults or size_found or held_found else 0)
 
 
 if __name__ == "__main__":

@@ -394,7 +394,8 @@ Refusals of the grammar and `scan`, states it:
    as `.NaN`, are refused as before.
 4. Every typed read of a number gives them, the floats among them. `SPECIAL_VALUE` stays the reason
    of a special value the grammar reads, to `int64`, `integer` or `decimal`. `rational`, `complex`,
-   `hex-float` and `hex-float32` hold no special value, and nothing of theirs changes.
+   `hex-float` and `hex-float32` hold no special value, and name one as the other reads do, by
+   ltr8-io/ltr8-number#90 (A special value to a read that holds none, below).
 5. The grammar keeps the one switch, `allow_special_values`. The two reasons serve a form that
    admits NaN apart from the infinities as well, should one be added: its NaN refused would be
    `NAN` and its infinity refused `INFINITY`. Whether the hub states such a form is open, and is the
@@ -403,6 +404,78 @@ Refusals of the grammar and `scan`, states it:
 The names in the table are those each port is to give the two reasons, and no port gives them yet.
 The suite of the commit each port pins asks `CHARACTER` of these texts; a port gives the new
 reasons once it moves its pin past the commit that holds them, in its next minor version.
+
+### A special value to a read that holds none
+
+`rational`, `complex`, `hex-float` and `hex-float32` hold no special value under any switch. The
+suite before ltr8-io/ltr8-number#90 asks them to refuse one as `CHARACTER`, at the end of their own
+production's longest prefix, where `number` and its typed reads name it: there `.nan` is `NAN` at 0
+to `number` and to `integer`, and `CHARACTER` at 0 to `complex`, with the switch or without it. So
+one text is refused for two reasons, by which read is asked. The manager asked the owner whether to
+raise ltr8-io/ltr8-number#90, to name a special value as `NAN`, `INFINITY` or `SPECIAL_VALUE` in
+the rational, complex and hex-float reads too. The owner:
+
+> yes.. raise the hub issue and start the hub changes.
+
+This hub reads the issue so, and [`conformance/cases/README.md`](../conformance/cases/README.md),
+Refusals of the grammar, states it:
+
+1. A text that is, whole, a `special` that the grammar of `number` would read with
+   `allow_special_values` on and every other option as it is, is refused by each of the four `NAN`
+   or `INFINITY` where the switch is off, and `SPECIAL_VALUE` where it is on, as `integer` refuses
+   it. The index is the special value's first character, its sign where it has one: 0, or the
+   range's start.
+2. Every other text is refused as before: a text that only begins like one, goes on past one, the
+   switch would refuse too, or is of another case, and a special value as a part, `.inf+1i`,
+   `1+.nani` and `.inf/2`.
+3. No read gains a value. The length is judged first. To the hexadecimal floats the form is judged
+   before `refuse_overflow`, the bounds and the step, as to `integer`. So a special value whole is
+   refused for what it is and never for `refuse_overflow`, and a finite text that rounds to an
+   infinity is refused for `refuse_overflow` under every switch (A finite text that rounds to an
+   infinity, below): the switch changes only the reason a special value whole is refused for.
+4. No name is new: the reasons are those of the table above. `scan` is of `number`, and does not
+   change.
+
+It changes answers that every port released at 1.0.0, so each port gives them in its next minor
+version, released by every port together, once it moves its pin past the commit that holds them.
+No version is set here. What each port answers today is in [`differences.md`](differences.md),
+Capability declarations.
+
+Two questions the issue left to the hub, and the hub's answer to each, for the owner:
+
+- A port whose read of one of the four has no switch for the special values. The Java's
+  `RationalFormat` and `ComplexFormat` on its `main` build their grammar with no such switch, and
+  the formats are the surface a port's reader is to ask. So the hub adds a capability of its own in
+  this change, `special_values_switch`: a case of one of the four formats whose options give
+  `allow_special_values` marks it, and a port whose read of that format has no switch for the
+  special values lacks it. Such a read answers as with the switch off, is asked every case of the
+  four whose options do not give the switch, and skips the 1,848 cases the capability marks
+  ([`conformance/cases/README.md`](../conformance/cases/README.md), The capabilities). The reads
+  that would declare it are in [`differences.md`](differences.md), Capability declarations.
+- Other reads that end in `CHARACTER` at or after a special value's start, listed and not changed.
+  Each index is the same under no switch, `allow_special_values`, `allow_plus_sign` and
+  `allow_separators`, unless it is said otherwise:
+  - a scan where a scan with the switch on would refuse too: `.infin,` and `.infi` at 0 without
+    the switch, and `.infin,` at 6 with it;
+  - a text that opens with a special value and goes on, to `number` and every typed read: `.infx`,
+    `.nanx` and `.infe5` at 0, at 1 under `allow_leading_point`, and at 4 with
+    `allow_special_values`;
+  - a special value after another character: ` .inf` and `x.inf` at 0 to every read, and `..inf`
+    at 0, but at 1 to `number` under `allow_leading_point` or `allow_special_values`, and to
+    `complex` under `allow_leading_point`;
+  - a special value as a part of a `rational`: `.inf/2` at 0 and `1/.inf` at 2, under every
+    setting;
+  - a special value as a part of a `complex`: `.inf+1i` at 0 and `1+.nani` at 2, and at 1 and 3
+    under `allow_leading_point`;
+  - a special value as a part of a `hex-float`: `0x1p.inf` at 4;
+  - a special value as a part of a `number`: `1e.inf` at 2 to `number` and `complex`, at 1 to
+    `rational`, and at 0 to `hex-float`; and `0x.inf` under `allow_radix_prefixes`, with the switch
+    or without it, at 2 to `number` and `integer`, at 1 to `rational` and `complex`, and at 3 to
+    `hex-float`;
+  - one under a sign the grammar refuses: `+.inf` at 0 without `allow_plus_sign`; and `-.nan`, to
+    `number` at 1, and at 2 under `allow_leading_point` or `allow_special_values`, to `complex` at
+    1, and at 2 under `allow_leading_point`, and to `rational`, `hex-float` and `hex-float32` at 1
+    under every setting.
 
 ### A NaN under a bound
 
@@ -425,8 +498,9 @@ options do not contradict each other; only the NaN has no place under a bound.
 2. It is refused with the text's other refusals of its form: after the length, and before
    `refuse_overflow`, the bounds and the step. The bounds on digits hold no special value.
 3. An infinity is compared: it breaks the bound on its side, and is no multiple.
-4. `int64`, `integer` and `decimal` refuse `.nan` with the switch `SPECIAL_VALUE`, and `hex-float`
-   and `hex-float32` hold no special value. A NaN with no bound and no step is read.
+4. `int64`, `integer` and `decimal` refuse `.nan` with the switch `SPECIAL_VALUE`, and so do
+   `hex-float` and `hex-float32`, which hold no special value (A special value to a read that holds
+   none, above). A NaN with no bound and no step is read.
 5. The rule is of `.nan`, the one text the grammar reads as a NaN. A text the grammar with the
    switch refuses is refused as it is with no bound: `-.nan` is `CHARACTER` at 2, as with the
    switch and no bound, and not `CHARACTER` at 1, as without the switch.
@@ -468,7 +542,10 @@ it:
    values, as the Java's `FloatFormat` does with `allowHexFloats` and `allowInfinity`, reads an
    infinity, and there a hexadecimal text that overflows reads as one by the same rule.
 3. A text that rounds to a finite value or a zero is read, the one below the point halfway among
-   them, which rounds to the greatest finite float. A special value is no overflow.
+   them, which rounds to the greatest finite float. A special value is no overflow: to `hex-float`
+   and `hex-float32`, `.inf` is refused by its form, `INFINITY` at 0 without the switch and
+   `SPECIAL_VALUE` at 0 with it, under `refuse_overflow` or without it (A special value to a read
+   that holds none, above).
 4. The order is the length, the form, the overflow, then the bounds and the step. So `1e999` under
    a `max` of 10 is refused for `refuse_overflow` without the switch, and for `max` with it, and
    `0x1p1100` under it for `refuse_overflow` by `hex-float` under any switch.
