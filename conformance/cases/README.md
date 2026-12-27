@@ -1270,11 +1270,12 @@ marks `uint64`, and one of them under a size marks both. A port without the size
 and one without the read `uint64`; both are of ltr8-io/ltr8-number#84.
 
 A case of `rational`, `complex`, `hex-float` or `hex-float32` whose `options` give
-`allow_special_values` marks `special_values_switch`, and a port whose read of one of those formats
-has no switch for the special values lacks it. Such a read answers as with the switch off: it
-refuses a special value whole `NAN` or `INFINITY` (Refusals of the grammar), and is asked every case
-of the four whose options do not give the switch. Its reader skips the cases the capability marks,
-since it cannot give the option they give. The capability is of ltr8-io/ltr8-number#90.
+`allow_special_values`, `true` or `false`, marks `special_values_switch`, and a port whose read of
+one of those formats has no switch for the special values lacks it. Such a read answers as with the
+switch off: it refuses a special value whole `NAN` or `INFINITY` (Refusals of the grammar), and is
+asked every case of the four whose options do not give the switch. Its reader skips the cases the
+capability marks, since it cannot give the option they give. The capability is of
+ltr8-io/ltr8-number#90.
 
 ## The choices
 
