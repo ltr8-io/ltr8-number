@@ -1069,19 +1069,20 @@ end, 2^(N-1) - 1, is 128 at 426 bits and 129 at 427. A caller who reads the ends
 raises the length: under a `max_length` of 129 the ends of 426 bits unsigned and of 423 bits signed
 are read. The group `choice-integer-size.length-edges` states each.
 
-The size's readings that the twelve points leave unstated are this hub's own, and the owner has not
-ruled on any of them. Each is stated by cases above, and a port that reads otherwise raises it at
-this hub:
+The twelve points leave nine readings of the size unstated. The hub made each, and cases above
+state each. The owner kept readings 1 and 2 on 2026-12-27, in a comment on ltr8-io/ltr8-number#84
+(https://github.com/ltr8-io/ltr8-number/issues/84#issuecomment-8113357141). Readings 3 to 9 are this hub's own, and the owner has not ruled on them. A port that reads
+one otherwise raises it at this hub:
 
 1. An exclusive bound one past a size's end lies outside its range, whatever the bound's kind: an
    `exclusive_max` of 256 under an unsigned size of 8 bits makes no parser, though it refuses no
    value that a `max` of 255 does not. This goes past the letter of point 6, which names a bound
-   outside the size's range, and not what the bound admits.
+   outside the size's range, and not what the bound admits. The owner has kept it.
 2. Bounds and a size that leave no value between them make no parser, as bounds that leave none
    with no size make none: under an unsigned size of 8 bits an `exclusive_max` of 0, or an
    `exclusive_min` of 255. This goes past the letter of point 6 too, which names no multiple of the
-   step within both, and not an empty range. A range that holds a fraction and no integer makes a
-   parser, as it does with no size.
+   step within both, and not an empty range. The owner has kept it. A range that holds a fraction
+   and no integer makes a parser, as it does with no size.
 3. The step is held to no size; its multiples are. 0 is a multiple within every size, so a
    `multiple_of` of 256 makes a parser under an unsigned size of 8 bits.
 4. `-0` is 0, which every size holds, unsigned ones of 1 bit among them, and which `uint64` reads.
