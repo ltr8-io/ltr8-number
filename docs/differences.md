@@ -91,7 +91,9 @@ marks: [`conformance/cases/README.md`](../conformance/cases/README.md) lists the
 
 The reasons `NAN` and `INFINITY` of a special value the switches leave out mark no capability.
 Their cases ask a grammar every port has, of a text every port refuses today, so a port gives them
-once it reads a commit that holds them, and declares nothing.
+once it reads a commit that holds them, and declares nothing. Nor does a NaN under a bound or a
+step, refused `NAN` by a read of a float: its cases ask a read every port has, so a port gives `NAN`
+once it reads a commit that holds them, and declares nothing. It is no difference between ports.
 
 The capabilities `allow_leading_zeros` and `refuse_exponent` mark the cases of the two switches of
 ltr8-io/ltr8-number#71. The capabilities `digit_bounds` and `decimal_writer` mark the cases of the
