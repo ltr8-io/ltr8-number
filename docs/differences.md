@@ -15,13 +15,19 @@ Ten are listed, and five change an answer.
   one. JavaScript's `Math.fround` is its only conversion to a binary32. A text just below the point
   a binary32 overflows at is so read as an infinity by `parseBinary32` where `allowSpecialValues` is
   set, and refused for `refuseOverflow` under that option or without the switch, and by
-  `parseHexFloat32` always, where the other ports read the greatest finite value. A bound and a step
-  judge the text's exact value in this port too. One answer about them differs, since the range is
-  judged first: where the overflow is refused, a text just below that point that also breaks a bound
-  or the step is refused here for `refuseOverflow`, and in the other ports for the bound or the
-  step. `340282356779733661637539395458142568447` under a `max` of
-  340282346638528859811704183484516925440 is one, read to a binary32. The difference holds until the
-  port carries its own conversion. The rule is in
+  `parseHexFloat32` always, where the other ports read the greatest finite value. A bound of a
+  binary32 read is rounded twice too, to the binary32 nearest the binary64 nearest it, and judges
+  the binary32 the text rounds to (`conformance/cases/README.md`, A float's bound). So under a `max`
+  of `1.0000000596046447753906251`, just above the point halfway between 1 and the next binary32,
+  the bound is 1 in this port and that next binary32 in the others, and `1.00000006`, and
+  `0x1.000002p0` to `parseHexFloat32`, are refused here for `max` and read in the others:
+  `at-a-bound.binary32.rounded.34` and `at-a-bound.hex-float32.rounded.25`. Its step judges the
+  text's exact value, as every port's does. The range is judged first: where the overflow is
+  refused, a text just below that point that also breaks a bound or the step is refused here for
+  `refuseOverflow`. Under a `max` of the greatest binary32, 340282346638528859811704183484516925440,
+  and a `min` of its negative, `340282356779733661637539395458142568447` and its negative are
+  refused so here, and read in the other ports as the greatest binary32 and its negative, within the
+  bounds. The difference holds until the port carries its own conversion. The rule is in
   [`conformance/cases/README.md`](../conformance/cases/README.md), Allowed differences.
 - **The Go port reads a `max_length` of 0 as one not set**, and so makes a grammar of the default,
   128. The other ports refuse to make one, since no number has a length of 0. A Go program states
@@ -107,30 +113,6 @@ Ten are listed, and five change an answer.
   holds 2^64 - 1. There the figure of a value past `uint64`'s upper end is the end's raw bits, -1.
   The TypeScript's `bigint` and the Python's `int` hold the end itself. At the lower end every
   port's figure is 0. No case states a figure, so no answer of the suite differs.
-
-## Where a port's `main` parts from the suite, to be corrected
-
-These are no differences on purpose. Each is a fault of a port's `main`, unreleased, which the
-suite does not expect, listed so that it is not lost until the port corrects it.
-
-- **The Java's formats build a `min` with an `exclusive_min`, and a `max` with an
-  `exclusive_max`.** Each format of the Java that has bounds builds them and judges each, where
-  the suite makes no parser of the pair (`conformance/cases/README.md`, The options). The Java is
-  to follow the suite and refuse the pair at `build()`, of ltr8-io/ltr8-number#93, point 3: the
-  two cases `choice-constraints.*.refused.1` and `.2` of each of `int64`, `integer`, `binary32`,
-  `binary64`, `decimal`, `hex-float` and `hex-float32`, fourteen in all.
-- **The Java's `FloatFormat` takes a bound past the size of a bound.** A bound has at most 1,024
-  digits and a power of ten of -8,192 to 8,192, and a read of a float makes no parser past it as
-  every read does (A float's bound). The `FloatFormat` on the Java's `main` takes any
-  `BigDecimal`, so a `min` of `-1e-8193` or of `-1.0e-8192`, and a `min` of `0e8193`, make a format
-  whose bound is 0: ten cases of `binary64`, `choice-constraints.binary64.bound-size.6`, `.8`,
-  `.14`, `.16`, `.22`, `.24`, `.30` and `.32`, and `choice-constraints.binary64.zero-bound.2` and
-  `.3`.
-- **The Java's `FloatFormat` reads an infinity from a finite text where it reads none.** It
-  refuses an overflow only under `refuseOverflow`, whatever `allowInfinity` is
-  ([`surface.md`](surface.md), A finite text that rounds to an infinity), so under a bound the
-  infinity is judged against it, and refused for the bound, where the suite refuses
-  `refuse_overflow` first.
 
 The Java's own `FloatFormat` judges a float's bound as the suite does since
 ltr8-io/ltr8-number#93 ([`surface.md`](surface.md), A float's bound). Its released 1.0.0, and the

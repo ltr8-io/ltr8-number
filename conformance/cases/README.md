@@ -971,15 +971,37 @@ port. So:
   `exclusive_min` of 1 and an `exclusive_max` of `1.0000000000000002`, the next binary64, to
   `binary64`; and an `exclusive_min` of 1 and a `max` of `1.00000000000000000001`, which rounds to
   1. An infinity is a value of the width there, so an `exclusive_min` of the greatest finite float
-  makes a parser, which with `allow_special_values` reads `1e999` and `.inf`. This follows from the
-  coherence rule of The options, judged on the rounded bounds.
+  makes a parser, which with `allow_special_values` reads `1e999` and `.inf`, and without it refuses
+  `1e999` for `refuse_overflow` and the greatest float for `exclusive_min`; so too of `hex-float`,
+  which refuses `0x1p1024` for `refuse_overflow`, and of the `exclusive_max` of the negative
+  greatest. This follows from the coherence rule of The options, judged on the rounded bounds.
 - An infinity read under `allow_special_values` is compared with the rounded bound: it breaks the
   bound on its side. A NaN is compared with none and refused `NAN` (The options).
 - The overflow is judged before the bounds (the order above): `1e999` under a `max` of the
   greatest float is refused for `refuse_overflow` without the switch.
 - `multiple_of` is not rounded, and judges the text's exact value, as before: under a `multiple_of`
-  of 1, `1.00000000000000000000000001` is refused, though it rounds to 1. The ruling names the four
-  bounds alone. The coherence of a step with the bounds is judged on the exact bounds.
+  of 1, `1.00000000000000000000000001` is refused, though it rounds to 1. The owner's ruling names
+  the four bounds alone.
+- **A step with two bounds makes no parser where no multiple of it has a float within the rounded
+  bounds.** The exact values that round to a float within them are one interval, from halfway below
+  the least such float to halfway above the greatest, each end held where a value at it rounds into
+  the range, ties going to the even float; the test is whether a multiple lies in it. Under a `min`
+  of `0.9999999999999999999` and a `max` of `0.99999999999999999995`, both of which round to 1, no
+  multiple of 1 lies between the exact bounds, but `1` is one whose float is within the rounded
+  bounds, so a `multiple_of` of 1 makes a parser, and `binary64` reads `1`. Under an
+  `exclusive_min` of `0.99999999999999999999`, which rounds to 1, a `max` of 1.5 and a `multiple_of`
+  of 1, `1` lies above the exact bound but its float does not, and no parser is made. At the ends:
+  a `multiple_of` of 2 - 2^-53, halfway below 2, makes a parser under two bounds that round to 2,
+  and one of 1 + 2^-53 none under two bounds that round to the float above 1, whose word is odd.
+  This is the manager's reading, and not a ruling of the owner's (ltr8-io/ltr8-number#93).
+- **What the step leaves.** Since the step judges the text's exact value and the bounds the float,
+  two texts of one float may part on the step: under a `multiple_of` of 1,
+  `1.00000000000000000000000001` is refused and `1` read, each the binary64 1
+  (`at-a-bound.binary64.rounded.68` and `.69`). And a value read as a multiple may not be one as it
+  is written: under a `multiple_of` of 3, `9007199254740993`, a multiple, is read as the binary64
+  9007199254740992, whose own text is no multiple, and is refused (`.91` and `.92`). The suite
+  states it as the rule leaves it; whether the step is to judge the float too is a question for the
+  owner (ltr8-io/ltr8-number#93), whose ruling named the four bounds only.
 - The size of a bound, at most 1,024 digits and a power of ten of -8,192 to 8,192, holds as for
   every read (The options): a `min` of `1e-8193` makes no parser, though it would round to 0.
 - `decimal`, `int64`, `uint64` and `integer` judge the exact value against the exact bound, and
@@ -1052,14 +1074,14 @@ The typed reads take five bounds, each a decimal string of RFC 8259's form:
 
 `decimal`, `int64`, `uint64` and `integer` judge the exact value the text writes against the exact
 bound: `0.30000000000000001` is above a `max` of `0.3` to `decimal`. A read of a float judges the
-float the text rounds to against each bound rounded to its width, so `0.30000000000000001` is
-within a `max` of `0.3` to `binary64`, whose binary64 is `0.3`'s, and its step judges the exact
-value (A float's bound). Where a port judges a value already read, a reader gives it the value read:
-the float, of a read of a float. A text refused for its length, by the
-grammar, by its type or for a `decimal`'s `exponent` is refused for that first: the limit
-`exponent` is judged after `max_length` and before `min`. Of the bounds, the lower is judged first,
-then the upper, then the step. An infinity breaks the bound on its side and is no multiple: `.inf`
-breaks a `max` and is within a `min`, and `-.inf` breaks a `min` and is within a `max`.
+float the text rounds to against each bound rounded to its width, so `0.30000000000000001` is within
+a `max` of `0.3` to `binary64`, whose binary64 is `0.3`'s, and its step judges the exact value (A
+float's bound). Where a port judges a value already read, a reader of a float gives it the float for
+the bounds and the text's exact value for the step. A text refused for its length, by the grammar,
+by its type or for a `decimal`'s `exponent` is refused for that first: the limit `exponent` is
+judged after `max_length` and before `min`. Of the bounds, the lower is judged first, then the
+upper, then the step. An infinity breaks the bound on its side and is no multiple: `.inf` breaks a
+`max` and is within a `min`, and `-.inf` breaks a `min` and is within a `max`.
 
 A NaN is compared with no bound and no step: it is neither below a minimum nor above a maximum.
 Where any of the five is set, `binary64` and `binary32` refuse a NaN for what it is, `NAN` at the
@@ -1101,12 +1123,15 @@ the power of ten beside them is -8,192 to 8,192: `0.1e8193` is within it.
 A parser is not built, and the case is the same, where a bound or the step is past either of those;
 where `min` and `exclusive_min` are both set, or `max` and `exclusive_max`; where `multiple_of` is
 not above zero; where the lower bound is above the upper, or equal to it with either exclusive; or
-where no multiple of `multiple_of` lies between them. To a read of a float, a parser is not built
-either where a bound rounds to an infinity of its width, or where the bounds, each rounded to it,
-leave no value of it between them (A float's bound). Whether options are coherent is otherwise
-judged apart from the read they are given to: a `min` of `1e30` builds a parser whose `int64` read
-refuses every text, and a `max` of `1e400` one whose `decimal` reads, while the same options make no
-parser of `binary64`.
+where no multiple of `multiple_of` lies between them. To a read of a float, the bounds and the step
+are judged so on the bounds rounded to its width, not the exact ones: a parser is not built where a
+bound rounds to an infinity of the width, where the rounded bounds leave no value of it between
+them, or where no multiple of the step has a float within them; and a `min` of
+`1.00000000000000000002` with a `max` of `1.00000000000000000001`, both 1 to `binary64`, makes a
+parser that reads `1` (A float's bound). Whether options are coherent is otherwise judged apart from
+the read they are given to: a `min` of `1e30` builds a parser whose `int64` read refuses every text,
+and a `max` of `1e400` one whose `decimal` reads, while the same options make no parser of
+`binary64`.
 
 ### The size of an integer
 
@@ -1306,14 +1331,15 @@ binary32 is an infinity the text does not say, and the read reads no infinity or
 `340282356779733661637539395458142568447` is one below the point halfway, and its nearest binary64
 is that point. Its bounds are rounded so too, each to the binary32 nearest the binary64 nearest it,
 and judge that binary32 (A float's bound); its step judges the exact value, as every port's does. So
-under a `max` of `1.0000000596046447753906251` it refuses `1.00000006` for `max`, where the others
-read it, and it is held to that on `at-a-bound.binary32.rounded.34` and
-`at-a-bound.hex-float32.rounded.25`. The overflow is judged first, so a text that it refuses so and
-that breaks a bound or the step as well is `refuse_overflow` to it too. The four cases
-`choice-overflow.binary32.at-greatest.3` and `.4`, the text above and its negative under a `max` of
-the greatest binary32 and a `min` of its negative, and `choice-overflow.hex-float32.at-greatest.3`
-and `.4`, `0x1.fffffefffffffffffffffp127` and its negative under the same, each accept the greatest
-binary32, which such a port gives as `refuse_overflow`.
+under a `max` of `1.0000000596046447753906251` it refuses `1.00000006`, and `0x1.000002p0` to
+`hex-float32`, for `max`, where the others read it, and it is held to that on
+`at-a-bound.binary32.rounded.34` and `at-a-bound.hex-float32.rounded.25`. The overflow is judged
+first, so a text that it refuses so and that breaks a bound or the step as well is `refuse_overflow`
+to it too. The four cases `choice-overflow.binary32.at-greatest.3` and `.4`, the text above and its
+negative under a `max` of the greatest binary32 and a `min` of its negative, and
+`choice-overflow.hex-float32.at-greatest.3` and `.4`, `0x1.fffffefffffffffffffffp127` and its
+negative under the same, each accept the greatest binary32, which such a port gives as
+`refuse_overflow`.
 
 A port whose entry there says that a `max_length` of 0 is one not set makes a grammar of the default
 from it. Eleven cases refuse that option, one a format that takes it and each with no other option.
@@ -1418,7 +1444,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 
 | Family | Cases | What it aims at | Answers from |
 |---|---:|---|---|
-| [`at-a-bound`](at-a-bound.json) | 947 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
+| [`at-a-bound`](at-a-bound.json) | 978 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal texts and based integers read to the nearest binary32, rounded once, those that two roundings get wrong among them, and hexadecimal floats, which it refuses | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
 | [`choice-complex`](choice-complex.json) | 1,072 | The complex form, with every switch off and every one on; and a real alone, an integer or a decimal, beside each text that is none, under each switch that changes a magnitude, the two of ltr8-io/ltr8-number#71, all five on and two bounds on digits, each beside its read by `number` | the library's grammar, this README, A real alone |
@@ -1447,7 +1473,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 29,988 | | |
+| Total | 30,019 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros`, `choice-digit-bounds` and `choice-integer-size`, each of which asks the
@@ -1544,8 +1570,10 @@ option. A float's bound is held so too: `check.py` rounds each bound and each te
 search of the floats' own bits, read by `struct`, which shares nothing with the writer's rounding,
 judges the float against the rounded bounds and the step against the exact value, and holds each
 case of a read of a float to whether its options make a parser, a bound that rounds to an infinity
-and bounds that leave no float among them. The reason and the index are the writer's, by the rules
-above; RFC 8259 names neither.
+and bounds that leave no float among them. Of a step with two bounds, it finds by halving the least
+multiple whose float is at or above the lower bound, and asks whether that float is within the
+upper, where the writer works out the interval's ends. The reason and the index are the writer's, by
+the rules above; RFC 8259 names neither.
 
 ## Disputed cases
 

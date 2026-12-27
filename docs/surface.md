@@ -597,14 +597,121 @@ in every language, as a recorded break in 1.1.0?", the owner answered:
    point 5 of the issue, and not a ruling of the owner's.
 3. Bounds that once rounded leave no float between them make no parser of the read: the coherence
    rule of the options, on the rounded bounds. This is the writer's reading of the rule, as the
-   Java's `FloatFormat` builds.
+   Java's `FloatFormat` builds. So two bounds are ordered as they round: a `min` above a `max` that
+   both round to 1 makes a parser.
 4. Two zeros are equal as bounds, as IEEE 754 compares them. A bound that rounds to a zero is a
    zero, and one among the subnormals a subnormal.
-5. `multiple_of` judges the exact value still, and its coherence with the bounds is judged on the
-   exact bounds. The ruling names the four bounds alone.
-6. The size of a bound, 1,024 digits and a power of ten of -8,192 to 8,192, holds for a read of a
+5. `multiple_of` judges the exact value still. The ruling names the four bounds alone. So two texts
+   of one float may part on the step, and a value read as a multiple may be one whose own text is
+   none: under a `multiple_of` of 3, `9007199254740993` is read, as the binary64 whose text is
+   `9007199254740992`, which is refused. Whether the step is to judge the float is a question for
+   the owner, and the suite does not move it.
+6. A step with two bounds makes no parser where no multiple of it has a float within the rounded
+   bounds. This is the manager's reading, and not a ruling of the owner's.
+7. The size of a bound, 1,024 digits and a power of ten of -8,192 to 8,192, holds for a read of a
    float as for every read.
-7. `decimal`, `int64`, `uint64` and `integer` judge the exact value, and no case of theirs changes.
+8. `decimal`, `int64`, `uint64` and `integer` judge the exact value, and no case of theirs changes.
+
+The names are those of the table above: no new reason, constraint or option. Every port released
+the old answer at 1.0.0, so this changes a released answer in all five, each in its next minor
+version, once it moves its pin past the commit that holds the change. No port gives it yet.
+
+What stays open: the judgement of a value. The TypeScript's `parser.violation(value)` judges `NaN`
+as `.nan` is read, and as released it answers the first bound set, so it still compares a NaN. No
+case states what it answers for a NaN, since the contract asks no judgement of a case refused with a
+reason, and no constraint names a NaN. Whether it answers none, or refuses a NaN as an argument, is
+the TypeScript's to propose here, in the pull request that moves its pin past this change.
+
+### A finite text that rounds to an infinity
+
+A read that does not read an infinity does not answer one. So a read of a float that reads no
+infinity refuses a finite text that rounds to one, for the constraint `refuse_overflow`, whatever
+that option is: the parser of no option refuses `1e999` and `-1e999`, and its `binary32` refuses
+`1e40`, as it refuses `.inf`. The manager recommended it, and the owner
+agreed, of ltr8-io/ltr8-number#89:
+
+> "Recommendation: a float format that does not read an infinity refuses a finite text that rounds to one" agree.
+
+[`conformance/cases/README.md`](../conformance/cases/README.md), A float and The options, states
+it:
+
+1. `binary64` and `binary32` without `allow_special_values` refuse a finite text that rounds to an
+   infinity for `refuse_overflow`, the option unset, `true` or `false`. With the switch, the text
+   reads as the infinity of its sign, and is refused for `refuse_overflow` only where that is set.
+2. `hex-float` and `hex-float32` read no infinity under any switch, since their grammar holds no
+   special value. So they refuse such a text for `refuse_overflow` always: `0x1p1024` to
+   `hex-float` is `refuse_overflow` with `allow_special_values` or without it, whatever
+   `refuse_overflow` is given. That is the manager's reading of the owner's words above, and no
+   ruling of its own: a hexadecimal float that reads no infinity is a read that does not read one.
+   A port whose one read of a float takes a hexadecimal float by a switch beside the special
+   values, as the Java's `FloatFormat` does with `allowHexFloats` and `allowInfinity`, reads an
+   infinity, and there a hexadecimal text that overflows reads as one by the same rule.
+3. A text that rounds to a finite value or a zero is read, the one below the point halfway among
+   them, which rounds to the greatest finite float. A special value is no overflow: to `hex-float`
+   and `hex-float32`, `.inf` is refused by its form, `INFINITY` at 0 without the switch and
+   `SPECIAL_VALUE` at 0 with it, under `refuse_overflow` or without it (A special value to a read
+   that holds none, above).
+4. The order is the length, the form, the overflow, then the bounds and the step. So `1e999` under
+   a `max` of 10 is refused for `refuse_overflow` without the switch, and for `max` with it, and
+   `0x1p1100` under it for `refuse_overflow` by `hex-float` under any switch.
+5. The constraint keeps its name, `refuse_overflow`, though the case may not set the option: the
+   option has a default, off, which a read that reads no infinity overrides. Against the other
+   course, a reason of the syntax kind, `INFINITY` at the number's start: the text is of the
+   grammar, and it is its value that is refused. The case format allows it, since a constraint names
+   an option that the case sets or that has a default. A reader asks no judgement of a value on such
+   a case, since no read of the port gives the value.
+6. A port's conversion of a form to its nearest float takes no option and reads every special
+   value, so it answers an infinity past the greatest float. No format of the suite reads a part of
+   a `complex` to a float.
+
+The names are those of the table above: no new reason, constraint or option. What each port
+answers at its `main`: every one refuses the overflow only where its option is set, and its option
+is off unless set, so the parser of no option reads `1e999` as an infinity. Its hexadecimal float
+is read the same way, by the same test of the option, so the parser of no option reads `0x1p1024`
+as an infinity too, with `allow_special_values` or without it.
+
+| Port | Where the overflow is refused, at its `main` | Its hexadecimal float, at its `main` |
+|---|---|---|
+| Java | `NumberParser.java` lines 235, 289, 326 and 361, at `6c694ae`: `overflowRefused && ...isInfinite(value)`, the builder's `overflowRefused` off unless given; its `FloatFormat` refuses an overflow only under `refuseOverflow`, whatever `allowInfinity` is (`FloatFormat.java` lines 534 to 535), so a format that admits no infinity still reads one from a text that overflows, hexadecimal or decimal; the README's rule is what it is to do | `parseHexFloat` and `parseHexFloat32`, lines 318 and 354, test `overflowRefused` alone, at lines 326 and 361, and answer the infinity without it; `FloatFormat` reads a hexadecimal float with `allowHexFloats` through them |
+| TypeScript | `src/parser.ts` line 409, at `760e733`: `by.refuseOverflow && !Number.isFinite(value)` | `readHexadecimal`, line 438, tests the same `overflows`, at line 450, and answers the infinity without the option |
+| Rust | `src/read.rs` line 107, at `1ca287a`: `refuse && value.is_infinite()`, the builder's `refuse_overflow` false unless given (`src/parser.rs` line 55) | `hex_float`, `src/parser.rs` line 130, calls the same `check_overflow` with `self.refuse_overflow`, at line 132 |
+| Go | `parser.go` line 216, at `44f8f96`: `p.refuseOverflow && math.IsInf(value, 0) && f.Kind() != KindInfinity` | `ParseHexFloat` and `ParseHexFloat32`, lines 199 and 205, read through the same `float`, and so the same test at line 216 |
+| Python | `src/ltr8/number/_parser.py` line 311, at `4569d15`: `self._refuse_overflow and math.isinf(value)`, the option `False` unless given (line 104) | `_hex_float`, line 291, reads through the same `_nearest`, at line 298, and so the same test at line 311 |
+
+Every port released that answer at 1.0.0, so this changes a released answer in all five, each in
+its next minor version, once it moves its pin past the commit that holds the change. No port gives
+it yet. In the Java it also closes the exception to the rule that a format writes what it reads: a
+format that reads no infinity no longer reads one from `-1e999`.
+
+### A float's bound
+
+A bound of a read of a float is rounded once to the read's width when the parser is made, and the
+float the text rounds to is judged against it. The issue, ltr8-io/ltr8-number#93, asked whether
+the suite moves to it. Asked "Do you want the suite moved to judge a float's bound after rounding,
+in every language, as a recorded break in 1.1.0?", the owner answered:
+
+> yes.. the Java reading is the right approach for every language.
+
+[`conformance/cases/README.md`](../conformance/cases/README.md), A float's bound, states it:
+
+1. `min`, `exclusive_min`, `max` and `exclusive_max` of `binary64`, `binary32`, `hex-float` and
+`hex-float32` are each rounded once to the read's width, to the nearest value, ties to the even one,
+and judge the float the text rounds to. Under an `exclusive_min` of 1,
+`1.00000000000000000000000001` is refused for `exclusive_min`. 2. A bound that rounds to an infinity
+makes no parser of the read. This is the manager's reading, point 5 of the issue, and not a ruling
+of the owner's. 3. Bounds that once rounded leave no float between them make no parser of the read:
+the coherence rule of the options, on the rounded bounds. This is the writer's reading of the rule,
+as the Java's `FloatFormat` builds. 4. Two zeros are equal as bounds, as IEEE 754 compares them. A
+bound that rounds to a zero is a zero, and one among the subnormals a subnormal. 5. `multiple_of`
+judges the exact value still. The ruling names the four bounds alone. So two texts of one float may
+part on the step, and a value read as a multiple may be written as a text that is none: under a
+`multiple_of` of 3, `9007199254740993` is read as the binary64 whose text is `9007199254740992`,
+which is refused. Whether the step is to judge the float is a question for the owner, and the suite
+does not move it. A step with two bounds makes no parser where no multiple of it has a float within
+the rounded bounds, and two bounds are ordered as they round: the manager's reading, not the
+owner's. 6. The size of a bound, 1,024 digits and a power of ten of -8,192 to 8,192, holds for a
+read of a float as for every read. 7. `decimal`, `int64`, `uint64` and `integer` judge the exact
+value, and no case of theirs changes.
 
 The names are those of the table above: no new reason, constraint or option. What each port does at
 its `main`:

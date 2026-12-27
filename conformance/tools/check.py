@@ -733,6 +733,38 @@ def float_range(options: dict, code: tuple) -> bool:
     return low <= high
 
 
+def float_of(code: tuple, value: Fraction) -> Fraction | float:
+    """The float an exact value rounds to, an infinity as a ``float``."""
+    got = to_float(code, value)
+    return (-math.inf if value < 0 else math.inf) if got == "inf" else got
+
+
+def multiple_within(options: dict, code: tuple, step: Fraction) -> bool:
+    """Whether some multiple of the step rounds to a float within a read of a float's two bounds,
+    each rounded to the width. Rounding keeps order, so the least multiple whose float is at or
+    above the lower bound is found by halving, and the answer is whether its float is within the
+    upper: no midpoint and no tie is worked out."""
+    given = {
+        n: to_float(code, Fraction(options[n]))
+        for n in ("min", "exclusive_min", "max", "exclusive_max")
+        if n in options
+    }
+    low = given["min"] if "min" in given else float_neighbour(code, given["exclusive_min"], True)
+    high = given["max"] if "max" in given else float_neighbour(code, given["exclusive_max"], False)
+    if math.isinf(low) or math.isinf(high):
+        return True
+    below = float_neighbour(code, low, False)
+    lo = math.floor(below / step) if not math.isinf(below) else -(10**400)
+    hi = math.ceil(low / step)  # its multiple is at or above the bound, and so is its float
+    while lo < hi:
+        middle = (lo + hi) // 2
+        if float_of(code, middle * step) >= low:
+            hi = middle
+        else:
+            lo = middle + 1
+    return float_of(code, hi * step) <= high
+
+
 def made(options: dict, fmt: str | None = None) -> bool:
     """Whether a parser is made with the options, by the README's rules of the options that make
     none, the size's among them. To a read of a float, its bounds are rounded to its width first."""
@@ -755,6 +787,13 @@ def made(options: dict, fmt: str | None = None) -> bool:
         return False
     if fmt in CODES and not float_range(options, CODES[fmt]):
         return False
+    lower = "min" in options or "exclusive_min" in options
+    upper = "max" in options or "exclusive_max" in options
+    if fmt in CODES and lower and upper and "size" not in options:
+        step = options.get("multiple_of")
+        if step is not None and Fraction(step) <= 0:
+            return False
+        return step is None or multiple_within(options, CODES[fmt], Fraction(step))
     if "size" in options and not 1 <= options["size"]["bits"] <= CEILING:
         return False
     span = size_span(options)
