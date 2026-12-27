@@ -183,7 +183,9 @@ def typed(
         options=options,
         reasons=reasons,
         constraints=LENGTHS | frozenset(BOUNDS) | rules,
-        defaults=LIMIT,
+        # refuse_overflow holds a default, off, which a read of a float without
+        # allow_special_values overrides: a case names it where it does not set it.
+        defaults=LIMIT | (rules & FLOAT_RULES),
         value=value,
         options_refused=True,
     )
@@ -339,14 +341,63 @@ def broken(options: dict, value: str | Fraction, negative: bool) -> str | None:
     return None
 
 
+def hex_float(text: str, options: dict) -> bool:
+    """Whether the grammar reads the text as a ``hex-float`` under the options, by the README's
+    production: no digit bound and no ``refuse_exponent`` changes it."""
+    sep = "_?" if options.get("allow_separators") is True else ""
+    hexdigits, digits = f"[0-9a-fA-F](?:{sep}[0-9a-fA-F])*", f"[0-9](?:{sep}[0-9])*"
+    lead = "[+-]?" if options.get("allow_plus_sign") is True else "-?"
+    exp = f"[pP][+-]?{digits}"
+    form = f"{lead}0x(?:{hexdigits}(?:\\.{hexdigits})?|\\.{hexdigits}){exp}"
+    return re.fullmatch(form, text) is not None
+
+
+def reads_infinity(case: dict) -> bool:
+    """Whether the read answers an infinity for a finite text that rounds to one: a read of a
+    number with ``allow_special_values`` and without ``refuse_overflow``. A hexadecimal float holds
+    no special value under any switch, and reads none."""
+    options = case.get("options", {})
+    if case["format"] in ("hex-float", "hex-float32"):
+        return False
+    return (
+        options.get("allow_special_values") is True and options.get("refuse_overflow") is not True
+    )
+
+
+def overflow_fault(case: dict) -> str | None:
+    """What is wrong with a case refused ``refuse_overflow``: it is a text of a length the options
+    admit, which the grammar reads under them, whose exact value rounds to an infinity, under a
+    read that reads none."""
+    text, options = case["input"], case.get("options", {})
+    if not options.get("min_length", 0) <= len(text) <= options.get("max_length", MOST_LENGTH):
+        return "refused refuse_overflow where its length is refused first"
+    if case["format"] in ("hex-float", "hex-float32"):
+        if not hex_float(text, options):
+            return "refused refuse_overflow where the grammar reads no hex-float"
+    elif numeral(text, options)[0] != "number":
+        return "refused refuse_overflow where the grammar reads no number"
+    if WRITTEN.fullmatch(text.replace("_", "").lower()) is None:
+        return "refused refuse_overflow where the text is written in no form worked out here"
+    code = CODES[case["format"]]
+    special = isinstance(written(text)[1], str)
+    if special or not is_nearest(code, code[2], written(text)[1]):
+        return "refused refuse_overflow where the value rounds to no infinity"
+    if reads_infinity(case):
+        return "refused refuse_overflow where the read answers the infinity"
+    return None
+
+
 def float_fault(case: dict) -> str | None:
     """What is wrong with the answer of a read of a float, once its length and its form are read."""
     code, options = CODES[case["format"]], case.get("options", {})
     if ("p" in case["input"].lower()) != case["format"].startswith("hex-float"):
         return "a hexadecimal float read as a number, or a number as one"
+    if WRITTEN.fullmatch(case["input"].replace("_", "").lower()) is None:
+        return "a text that is no number, and is not refused for its form"
     negative, value = written(case["input"])
     special = isinstance(value, str)
-    if not special and options.get("refuse_overflow") and is_nearest(code, code[2], value):
+    # A read that reads no infinity refuses a finite text that rounds to one, the option set or not.
+    if not special and not reads_infinity(case) and is_nearest(code, code[2], value):
         wanted = {"constraint": "refuse_overflow"}
         return None if case.get("refused") == wanted else "an overflow that is not refused"
     name = broken(options, value if special else -value if negative else value, negative)
@@ -402,6 +453,13 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
             ):
                 count += 1
                 fault = nan_fault(case)
+                if fault:
+                    faults.append(f"{path.name}: {case['id']}: {fault}")
+                continue
+            if case["format"] in CODES and refused == {"constraint": "refuse_overflow"}:
+                # Every case refused for the overflow is worked out, whatever refuses it first.
+                count += 1
+                fault = overflow_fault(case)
                 if fault:
                     faults.append(f"{path.name}: {case['id']}: {fault}")
                 continue

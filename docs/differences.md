@@ -13,14 +13,16 @@ Eight are listed, and three change an answer.
   number and of a hexadecimal float alike: a text such as `0x1.000001000000001p0`, just above the
   point halfway between two binary32 values, is first rounded to that point and then to the even
   one. JavaScript's `Math.fround` is its only conversion to a binary32. A text just below the point
-  a binary32 overflows at is so read as an infinity, and refused under `refuseOverflow`, where the
-  other ports read the greatest finite value. A bound and a step judge the text's exact value in
-  this port too. One answer about them differs, since the range is judged first: under
-  `refuseOverflow`, a text just below that point that also breaks a bound or the step is refused
-  here for `refuseOverflow`, and in the other ports for the bound or the step.
-  `340282356779733661637539395458142568447` under a `max` of 340282346638528859811704183484516925440
-  is one, read to a binary32. The difference holds until the port carries its own conversion. The
-  rule is in [`conformance/cases/README.md`](../conformance/cases/README.md), Allowed differences.
+  a binary32 overflows at is so read as an infinity by `parseBinary32` where `allowSpecialValues` is
+  set, and refused for `refuseOverflow` under that option or without the switch, and by
+  `parseHexFloat32` always, where the other ports read the greatest finite value. A bound and a step
+  judge the text's exact value in this port too. One answer about them differs, since the range is
+  judged first: where the overflow is refused, a text just below that point that also breaks a bound
+  or the step is refused here for `refuseOverflow`, and in the other ports for the bound or the
+  step. `340282356779733661637539395458142568447` under a `max` of
+  340282346638528859811704183484516925440 is one, read to a binary32. The difference holds until the
+  port carries its own conversion. The rule is in
+  [`conformance/cases/README.md`](../conformance/cases/README.md), Allowed differences.
 - **The Go port reads a `max_length` of 0 as one not set**, and so makes a grammar of the default,
   128. The other ports refuse to make one, since no number has a length of 0. A Go program states
   its options in a struct, whose fields are 0 until they are set, and Go's own packages read a 0
@@ -106,13 +108,19 @@ marks: [`conformance/cases/README.md`](../conformance/cases/README.md) lists the
 | Go | `lone_surrogates`: its text is bytes, and the three that UTF-8 would give a surrogate are no UTF-8 |
 | Python | `octets`: every read takes a `str`, and none takes `bytes` |
 
-The reasons `NAN` and `INFINITY` of a special value the switches leave out mark no capability.
-Their cases ask a grammar every port has, of a text every port refuses today, so a port gives them
-once it reads a commit that holds them, and declares nothing. Nor does a NaN under a bound or a
-step, refused `NAN` by a read of a float: its cases ask a read every port has, so a port gives `NAN`
-once it reads a commit that holds them, and declares nothing. It is no difference between ports.
+The reasons `NAN` and `INFINITY` of a special value the switches leave out mark no capability. Their
+cases ask a grammar every port has, of a text every port refuses today, so a port gives them once it
+reads a commit that holds them, and declares nothing. Nor does a NaN under a bound or a step,
+refused `NAN` by a read of a float: its cases ask a read every port has, so a port gives `NAN` once
+it reads a commit that holds them, and declares nothing. It is no difference between ports. No
+capability of their own marks the cases of a finite text that rounds to an infinity, refused for
+`refuse_overflow` by a read without `allow_special_values`; those that give the switch to a
+hexadecimal float mark `special_values_switch` (below). They ask a read every port has, so a port
+gives the answer once it reads a commit that holds them. Every port reads such a text as an infinity
+today ([`surface.md`](surface.md), A finite text that rounds to an infinity). It is no difference
+between ports.
 
-Nor does the answer to a special value whole to `rational`, `complex`, `hex-float` and
+Nor does the answer itself to a special value whole to `rational`, `complex`, `hex-float` and
 `hex-float32`, of ltr8-io/ltr8-number#90, refused `NAN` or `INFINITY` without `allow_special_values`
 and `SPECIAL_VALUE` with it ([`surface.md`](surface.md), A special value to a read that holds none).
 Every port's reader asks the four through a read made from a grammar of the five switches,
@@ -129,18 +137,19 @@ asks, and gives the new answers once it reads a commit that holds them:
 | Python | `grammar.parse_rational` and `grammar.parse_complex`, whose `_read` refuses a text no expression matches at its stop (`src/ltr8/number/_grammar.py`, lines 246 to 248) | `parser.parse_hex_float` and `parse_hex_float32`, through the same `_read` (`src/ltr8/number/_parser.py`, line 293) |
 
 The capability `special_values_switch` marks the cases of the four whose options give
-`allow_special_values`, and a port whose read of one of the four has no switch for the special
-values declares it. The Java's `RationalFormat` and `ComplexFormat`, on its `main` and not
-released, are such reads: each builds its grammar with no switch for the special values
-(`RationalFormat.java`, line 856; `ComplexFormat.java`, line 825), and so answers `CHARACTER`
-today, and `NAN` or `INFINITY` under the rule, as with the switch off. The formats are the surface
-the Java's reader is to ask; when it asks them for `rational` and `complex`, the Java declares
+`allow_special_values`, 1,848 of them, those of `choice-overflow` that give the switch to a
+hexadecimal float among them, and a port whose read of one of the four has no switch for the special
+values declares it. The Java's `RationalFormat` and `ComplexFormat`, on its `main` and not released,
+are such reads: each builds its grammar with no switch for the special values
+(`RationalFormat.java`, line 856; `ComplexFormat.java`, line 825), and so answers `CHARACTER` today,
+and `NAN` or `INFINITY` under the rule, as with the switch off. The formats are the surface the
+Java's reader is to ask; when it asks them for `rational` and `complex`, the Java declares
 `special_values_switch` and skips the cases it marks. Its reader asks `NumberGrammar` today, so at
 the commit it pins it declares nothing. The Java's `FloatFormat` reads a hexadecimal float under
 `allowHexFloats` beside a `number`, and reads `.nan` and the infinities as a `number`, under
 `allowNan` and `allowInfinity`: no format of the suite is it, and the Java's `hex-float` and
-`hex-float32` are read by `NumberParser`, which has the switch. The TypeScript, the Rust, the Go
-and the Python read the four only through a grammar of the five switches, and declare nothing.
+`hex-float32` are read by `NumberParser`, which has the switch. The TypeScript, the Rust, the Go and
+the Python read the four only through a grammar of the five switches, and declare nothing.
 
 The capabilities `allow_leading_zeros` and `refuse_exponent` mark the cases of the two switches of
 ltr8-io/ltr8-number#71. The capabilities `digit_bounds` and `decimal_writer` mark the cases of the

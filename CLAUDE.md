@@ -18,17 +18,20 @@ here.
 Every port has released 1.0.0, on 2026-12-17. The conformance suite's stated cases are written, in
 `conformance/cases/`, and each port's own test asks them. The comparison of ports is not written.
 The switches of #71 and the bounds and the writer of #72 are in the suite; the Java has them on its
-`main`, not released, at `23a81ee`, and no other port has them. Both issues stay open until they
-are released, and the version is to be determined when ready (`docs/surface.md`, What stays open).
-The reasons `NAN` and `INFINITY`, of a special value the switches leave out, are in the suite, and
-no port gives them yet (`docs/surface.md`, A special value the switches leave out).
-A `complex` reads a real alone, in the suite, and no port reads it yet (`docs/surface.md`, A real
-alone). A NaN under a bound or a step is refused `NAN` by a read of a float, in the suite, and no
-port refuses it so yet (`docs/surface.md`, A NaN under a bound). A special value whole is refused
-`NAN`, `INFINITY` or `SPECIAL_VALUE` by `rational`, `complex` and the hexadecimal floats too, of
-#90, in the suite, and no port refuses it so yet (`docs/surface.md`, A special value to a read that
-holds none). An integer's size and the read `uint64`, of #84, are in the suite, and no port has them
-yet (`docs/surface.md`, The size of an integer, and an unsigned read).
+`main`, not released, at `23a81ee`, and no other port has them. Both issues stay open until they are
+released, and the version is to be determined when ready (`docs/surface.md`, What stays open). The
+reasons `NAN` and `INFINITY`, of a special value the switches leave out, are in the suite, and no
+port gives them yet (`docs/surface.md`, A special value the switches leave out). A `complex` reads a
+real alone, in the suite, and no port reads it yet (`docs/surface.md`, A real alone). A NaN under a
+bound or a step is refused `NAN` by a read of a float, in the suite, and no port refuses it so yet
+(`docs/surface.md`, A NaN under a bound). A special value whole is refused `NAN`, `INFINITY` or
+`SPECIAL_VALUE` by `rational`, `complex` and the hexadecimal floats too, of #90, in the suite, and
+no port refuses it so yet (`docs/surface.md`, A special value to a read that holds none). An
+integer's size and the read `uint64`, of #84, are in the suite, and no port has them yet
+(`docs/surface.md`, The size of an integer, and an unsigned read). A read of a float that reads no
+infinity, a hexadecimal float or a read without `allow_special_values`, refuses a finite text that
+rounds to one for `refuse_overflow`, in the suite, and no port refuses it so yet (`docs/surface.md`,
+A finite text that rounds to an infinity).
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.

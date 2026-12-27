@@ -243,7 +243,7 @@ the port makes it.
 |---|---|---|---|---|---|
 | A parser made from a grammar and options | `NumberParser.builder(grammar)` ... `.longRefusal(r)`, `doubleRefusal`, `floatRefusal`, `bigIntegerRefusal`, `bigDecimalRefusal` ... `.build()` | `numberParser(options)` | `NumberParser::builder(grammar)` ... `.build()`; `NumberParser::new(grammar)` of no option | `NewParser(grammar, ParserOptions{...})`, and an `error`; `Parser{}` of no option | `NumberParser(grammar, ...)`, every option by keyword; `NumberParser()` of none |
 | Whether a decimal that is an integer reads as one | `allowIntegralDecimals` | `allowIntegralDecimals` | `allow_integral_decimals` | `AllowIntegralDecimals`, a field of `ParserOptions` | `allow_integral_decimals` |
-| Whether a text that rounds to an infinity is refused, for the four reads of a float | `refuseOverflow` | `refuseOverflow` | `refuse_overflow` | `RefuseOverflow`, a field of `ParserOptions` | `refuse_overflow` |
+| Whether a text that rounds to an infinity is refused, for the reads of a `number` to a float, where `allow_special_values` is set; without it, and always for a hexadecimal float, it is refused whatever this is (below) | `refuseOverflow` | `refuseOverflow` | `refuse_overflow` | `RefuseOverflow`, a field of `ParserOptions` | `refuse_overflow` |
 | The bounds and the step | `min`, `exclusiveMin`, `max`, `exclusiveMax`, `multipleOf` | the same five names, fields of `NumberConstraintOptions`, which `NumberParserOptions` extends, each a `Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each given a `NumberBound`: an integer, a `BigInt` or a `BigDecimal` | `Min`, `ExclusiveMin`, `Max`, `ExclusiveMax`, `MultipleOf`, each a `*Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each an `int` or a `Decimal` |
 | Options that make no parser | `IllegalArgumentException` from `build()` | `RangeError` from `numberParser`; `numberOptionViolations(options)`, a list of `NumberOptionViolation`, each of a `NumberOptionRule`, `'OUT_OF_RANGE'` or `'CONFLICT'` | `BuildError` from `build()` | the `error` of `NewParser` | `ValueError`, or `TypeError` for a wrong type |
 | `int64` | `parseLong` | `parseInt64`, `tryParseInt64` | `parser.parse::<i64>` | `parser.ParseInt64` | `parser.parse_int64`, `parser.try_parse_int64`, an `int` |
@@ -429,7 +429,10 @@ Refusals of the grammar, states it:
    switch would refuse too, or is of another case, and a special value as a part, `.inf+1i`,
    `1+.nani` and `.inf/2`.
 3. No read gains a value. The length is judged first. To the hexadecimal floats the form is judged
-   before `refuse_overflow`, the bounds and the step, as to `integer`.
+   before `refuse_overflow`, the bounds and the step, as to `integer`. So a special value whole is
+   refused for what it is and never for `refuse_overflow`, and a finite text that rounds to an
+   infinity is refused for `refuse_overflow` under every switch (A finite text that rounds to an
+   infinity, below): the switch changes only the reason a special value whole is refused for.
 4. No name is new: the reasons are those of the table above. `scan` is of `number`, and does not
    change.
 
@@ -446,7 +449,7 @@ Two questions the issue left to the hub, and the hub's answer to each, for the o
   this change, `special_values_switch`: a case of one of the four formats whose options give
   `allow_special_values` marks it, and a port whose read of that format has no switch for the
   special values lacks it. Such a read answers as with the switch off, is asked every case of the
-  four whose options do not give the switch, and skips the 1,714 cases the capability marks
+  four whose options do not give the switch, and skips the 1,848 cases the capability marks
   ([`conformance/cases/README.md`](../conformance/cases/README.md), The capabilities). The reads
   that would declare it are in [`differences.md`](differences.md), Capability declarations.
 - Other reads that end in `CHARACTER` at or after a special value's start, listed and not changed.
@@ -513,6 +516,67 @@ as `.nan` is read, and as released it answers the first bound set, so it still c
 case states what it answers for a NaN, since the contract asks no judgement of a case refused with a
 reason, and no constraint names a NaN. Whether it answers none, or refuses a NaN as an argument, is
 the TypeScript's to propose here, in the pull request that moves its pin past this change.
+
+### A finite text that rounds to an infinity
+
+A read that does not read an infinity does not answer one. So a read of a float that reads no
+infinity refuses a finite text that rounds to one, for the constraint `refuse_overflow`, whatever
+that option is: the parser of no option refuses `1e999` and `-1e999`, and its `binary32` refuses
+`1e40`, as it refuses `.inf`. The manager recommended it, and the owner
+agreed, of ltr8-io/ltr8-number#89:
+
+> "Recommendation: a float format that does not read an infinity refuses a finite text that rounds to one" agree.
+
+[`conformance/cases/README.md`](../conformance/cases/README.md), A float and The options, states
+it:
+
+1. `binary64` and `binary32` without `allow_special_values` refuse a finite text that rounds to an
+   infinity for `refuse_overflow`, the option unset, `true` or `false`. With the switch, the text
+   reads as the infinity of its sign, and is refused for `refuse_overflow` only where that is set.
+2. `hex-float` and `hex-float32` read no infinity under any switch, since their grammar holds no
+   special value. So they refuse such a text for `refuse_overflow` always: `0x1p1024` to
+   `hex-float` is `refuse_overflow` with `allow_special_values` or without it, whatever
+   `refuse_overflow` is given. That is the manager's reading of the owner's words above, and no
+   ruling of its own: a hexadecimal float that reads no infinity is a read that does not read one.
+   A port whose one read of a float takes a hexadecimal float by a switch beside the special
+   values, as the Java's `FloatFormat` does with `allowHexFloats` and `allowInfinity`, reads an
+   infinity, and there a hexadecimal text that overflows reads as one by the same rule.
+3. A text that rounds to a finite value or a zero is read, the one below the point halfway among
+   them, which rounds to the greatest finite float. A special value is no overflow: to `hex-float`
+   and `hex-float32`, `.inf` is refused by its form, `INFINITY` at 0 without the switch and
+   `SPECIAL_VALUE` at 0 with it, under `refuse_overflow` or without it (A special value to a read
+   that holds none, above).
+4. The order is the length, the form, the overflow, then the bounds and the step. So `1e999` under
+   a `max` of 10 is refused for `refuse_overflow` without the switch, and for `max` with it, and
+   `0x1p1100` under it for `refuse_overflow` by `hex-float` under any switch.
+5. The constraint keeps its name, `refuse_overflow`, though the case may not set the option: the
+   option has a default, off, which a read that reads no infinity overrides. Against the other
+   course, a reason of the syntax kind, `INFINITY` at the number's start: the text is of the
+   grammar, and it is its value that is refused. The case format allows it, since a constraint names
+   an option that the case sets or that has a default. A reader asks no judgement of a value on such
+   a case, since no read of the port gives the value.
+6. A port's conversion of a form to its nearest float takes no option and reads every special
+   value, so it answers an infinity past the greatest float. No format of the suite reads a part of
+   a `complex` to a float.
+
+The names are those of the table above: no new reason, constraint or option. What each port
+answers at its `main`: every one refuses the overflow only where its option is set, and its option
+is off unless set, so the parser of no option reads `1e999` as an infinity. Its hexadecimal float
+is read the same way, by the same test of the option, so the parser of no option reads `0x1p1024`
+as an infinity too, with `allow_special_values` or without it.
+
+| Port | Where the overflow is refused, at its `main` | Its hexadecimal float, at its `main` |
+|---|---|---|
+| Java | `NumberParser.java` lines 235, 289, 326 and 361, at `6c694ae`: `overflowRefused && ...isInfinite(value)`, the builder's `overflowRefused` off unless given; its `FloatFormat` refuses an overflow only under `refuseOverflow`, whatever `allowInfinity` is (`FloatFormat.java` lines 534 to 535), so a format that admits no infinity still reads one from a text that overflows, hexadecimal or decimal; the README's rule is what it is to do | `parseHexFloat` and `parseHexFloat32`, lines 318 and 354, test `overflowRefused` alone, at lines 326 and 361, and answer the infinity without it; `FloatFormat` reads a hexadecimal float with `allowHexFloats` through them |
+| TypeScript | `src/parser.ts` line 409, at `760e733`: `by.refuseOverflow && !Number.isFinite(value)` | `readHexadecimal`, line 438, tests the same `overflows`, at line 450, and answers the infinity without the option |
+| Rust | `src/read.rs` line 107, at `1ca287a`: `refuse && value.is_infinite()`, the builder's `refuse_overflow` false unless given (`src/parser.rs` line 55) | `hex_float`, `src/parser.rs` line 130, calls the same `check_overflow` with `self.refuse_overflow`, at line 132 |
+| Go | `parser.go` line 216, at `44f8f96`: `p.refuseOverflow && math.IsInf(value, 0) && f.Kind() != KindInfinity` | `ParseHexFloat` and `ParseHexFloat32`, lines 199 and 205, read through the same `float`, and so the same test at line 216 |
+| Python | `src/ltr8/number/_parser.py` line 311, at `4569d15`: `self._refuse_overflow and math.isinf(value)`, the option `False` unless given (line 104) | `_hex_float`, line 291, reads through the same `_nearest`, at line 298, and so the same test at line 311 |
+
+Every port released that answer at 1.0.0, so this changes a released answer in all five, each in
+its next minor version, once it moves its pin past the commit that holds the change. No port gives
+it yet. In the Java it also closes the exception to the rule that a format writes what it reads: a
+format that reads no infinity no longer reads one from `-1e999`.
 
 ## The values
 
