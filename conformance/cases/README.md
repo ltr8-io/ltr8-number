@@ -459,7 +459,10 @@ Without `allow_special_values` a special value is refused for what it is, `NAN` 
 (Refusals of the grammar).
 `rational`, `complex` and `hex-float` are read under the same switches. `allow_plus_sign` and
 `allow_separators` change all three, and `allow_leading_point` changes `complex` alone: `0x.8p1` is
-a `hex-float` under no switch, and no `rational` has a point. `hex-float` needs no
+a `hex-float` under no switch, and no `rational` has a point. None of the three holds a special
+value under any switch: `allow_special_values` changes only the reason a special value whole is
+refused for, `NAN` or `INFINITY` without it and `SPECIAL_VALUE` with it, and the sign and the
+point change which text is one (Refusals of the grammar). `hex-float` needs no
 `allow_radix_prefixes`. A hexadecimal float has no suffix: `0x1p0f` and `0x1p0d` are refused.
 
 ### A real alone
@@ -471,8 +474,8 @@ real alone is read under the same switches as they are: a plus sign with `allow_
 leading point with `allow_leading_point`, separators with `allow_separators`, leading zeros with
 `allow_leading_zeros`, and no exponent with `refuse_exponent`. A based integer, a hexadecimal
 float, a special value and a rational are no `magnitude`, and so no `complex`: `0x1F`, `0x1p3`,
-`.inf` and `1/2` are refused, as before. The unit is `i` or `j`, as before, and a real alone has
-none.
+`.inf` and `1/2` are refused, `.inf` for what it is (Refusals of the grammar). The unit is `i` or
+`j`, as before, and a real alone has none.
 
 Every text that `number` reads to an integer or a float form, under the same switches and no bound
 on digits, `complex` reads as a real alone, and `complex` reads no other real alone. So the read
@@ -649,10 +652,33 @@ above:
 Neither reason holds the sign: a caller who needs it has the character at the index. The two
 reasons are of `number`, of `scan` and of every typed read of a number. A read of a float gives
 `NAN` with the switch on too, where a bound or a step is set (The options). A text of a length the
-options refuse is refused for that first, as every text is. `rational`, `complex`, `hex-float` and
-`hex-float32` hold no special value under any switch, and refuse such a text by the rule above:
-`.inf` is `CHARACTER` at 0 to `hex-float`, with `allow_special_values` or without it. The groups of
-`choice-special-values` state each answer, beside the same texts with the switch on.
+options refuse is refused for that first, as every text is. The groups of `choice-special-values`
+state each answer, beside the same texts with the switch on.
+
+`rational`, `complex`, `hex-float` and `hex-float32` hold no special value under any switch, and
+name one as the other reads do, by ltr8-io/ltr8-number#90. A text that is, whole, a `special` that
+the grammar of `number` would read with `allow_special_values` on and every other option as it is,
+is refused `NAN` or `INFINITY` where the switch is off, and `SPECIAL_VALUE` where it is on, as
+`integer` refuses it. The index is the special value's first character, its sign where it has one:
+0, or the range's start where a range of a larger text is read. With no switch set `.nan` is `NAN`
+at 0 to `complex`, `-.inf` is `INFINITY` at 0 to `rational`, and `.infinity` is `INFINITY` at 0 to
+`hex-float`. With `allow_leading_point` `.inf` is `INFINITY` at 0 to `complex`, not `CHARACTER` at
+1. With `allow_special_values` `.nan` is `SPECIAL_VALUE` at 0 to `complex`, and `.inf` to
+`hex-float32`. No read gains a value. Every other text is refused by the rule above, each at its
+production's own index:
+
+- a text that only begins like a special value, goes on past one, the switch would refuse too, or
+  is of another case, as to `number`: `.in`, `.nanx`, `-.nan` and `.NaN` are `CHARACTER`, and
+  `+.inf` is `CHARACTER` at 0 without `allow_plus_sign`;
+- a special value as a part, which is no special value whole: `.inf+1i`, `1+.nani`, `.inf/2` and
+  `0x.infp0` are refused as they are without the rule.
+
+The length is judged first. To `hex-float` and `hex-float32` the form is judged before
+`refuse_overflow`, the bounds and the step, as to `integer`: under a `min` of 0, `.nan` is
+`SPECIAL_VALUE` at 0 with `allow_special_values` and `NAN` at 0 without it. The groups
+`choice-special-values.named.*` state each answer, under the settings of the groups of `number`, a
+special value as a part, the length, and of the hexadecimal floats the bounds, the step and
+`refuse_overflow`.
 
 ### `scan`
 
@@ -775,8 +801,11 @@ reads:
 `SPECIAL_VALUE` is of a special value the grammar reads, with `allow_special_values`. Without the
 switch such a text is refused by the grammar first, `NAN` or `INFINITY` (Refusals of the grammar),
 in every typed read of a number, the floats among them: `.nan` is `NAN` at 0 to `int64` and to
-`binary64` alike. With the switch, `binary64` and `binary32` read `.nan`, but not where a bound or a
-step is set: there it is `NAN` at 0, as without the switch (The options).
+`binary64` alike. `hex-float` and `hex-float32` read no special value under any switch, and refuse
+one whole by their grammar with the answers `int64` gives it: `NAN` or `INFINITY` at 0 without the
+switch, and `SPECIAL_VALUE` at 0 with it. With the switch, `binary64` and `binary32` read `.nan`,
+but not where a bound or a step is set: there it is `NAN` at 0, as without the switch (The
+options).
 
 `RANGE` is a limit and no reason of syntax (The limits). A case states it as a reason, as
 `{"reason": "RANGE"}`, at index 0, which the list of limits maps onto a port's limit kind.
@@ -957,9 +986,9 @@ production, so a text the grammar with the switch refuses is refused as it is wi
 takes no sign, so `-.nan` is `CHARACTER` at 2, and `+.nan` with `allow_plus_sign` too; a special
 value is lower case, so `.NaN` is `CHARACTER` at 1; and `.nanx` is `CHARACTER` at 4. `int64`,
 `uint64`, `integer` and `decimal` refuse `.nan` with the switch `SPECIAL_VALUE`, bound or not,
-and `hex-float` and `hex-float32` hold no special value, so their answers do not move. `number`,
-`scan`, `rational` and `complex` take no bound. No case states what a port's judgement of a value
-answers for a NaN (`docs/surface.md`, A NaN under a bound). The groups
+and so do `hex-float` and `hex-float32`, which hold no special value (Refusals of the grammar).
+`number`, `scan`, `rational` and `complex` take no bound. No case states what a port's judgement of
+a value answers for a NaN (`docs/surface.md`, A NaN under a bound). The groups
 `choice-special-values.nan-bounded.*` state each answer, beside an infinity under the same bounds;
 they hold no `uint64` case, and `choice-integer-size.uint64.nan-bounded.*` holds those of `uint64`.
 
@@ -1202,9 +1231,9 @@ port reads it as unset.
 |---|---:|---|
 | `octets` | 779 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
-| `allow_leading_zeros` | 9,274 | its grammar has no switch for leading zeros |
-| `refuse_exponent` | 9,238 | its grammar has no switch that refuses an exponent |
-| `digit_bounds` | 7,014 | its grammar has no bound on digits |
+| `allow_leading_zeros` | 9,406 | its grammar has no switch for leading zeros |
+| `refuse_exponent` | 9,370 | its grammar has no switch that refuses an exponent |
+| `digit_bounds` | 7,146 | its grammar has no bound on digits |
 | `decimal_writer` | 884 | it has no writer of an exact decimal to places |
 | `exponent_past_int32` | 14 | it cannot build a decimal of an exponent past an `int32` |
 | `size` | 986 | it has no size of an integer |
@@ -1278,7 +1307,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-refuse-exponent`](choice-refuse-exponent.json) | 3,572 | Texts with an exponent and without, under `refuse_exponent` and `allow_leading_zeros` each unset and set, alone and together, beside the five switches: an exponent after an integer, a fraction and a leading point, of `e` and `E`, of each sign, with digits and without, at the end and before another character; in each magnitude of a complex; a hexadecimal float's binary exponent and its digit `e`; each typed read but `uint64`, and the order of its refusals; the texts `-` and `1.` of the issue's table in every format | the library's grammar and its switch `refuse_exponent`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-reads`](choice-reads.json) | 587 | Each typed read but `uint64` and those of a binary32 and of a hexadecimal float: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
-| [`choice-special-values`](choice-special-values.json) | 869 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise; and without `allow_special_values`, refused `NAN` or `INFINITY` at their start where the switch would read them, and as before where it would not: each spelling, signed and not, the near misses, under the switches that move the sign, the point and the digits, by `number`, `scan`, each typed read but `uint64` and the other productions, and the order of the refusals, each beside the switch on; and a NaN under each bound and the step, refused `NAN` by a float with the switch on and compared with none, after the length and before `refuse_overflow`, beside the texts that are no NaN, the other typed reads and an infinity under the same bounds | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity`; this README, Refusals of the grammar and The options |
+| [`choice-special-values`](choice-special-values.json) | 2,485 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise; and without `allow_special_values`, refused `NAN` or `INFINITY` at their start where the switch would read them, and as before where it would not: each spelling, signed and not, the near misses, under the switches that move the sign, the point and the digits, by `number`, `scan`, each typed read but `uint64` and the other productions, and the order of the refusals, each beside the switch on; and a NaN under each bound and the step, refused `NAN` by a float with the switch on and compared with none, after the length and before `refuse_overflow`, beside the texts that are no NaN, the other typed reads and an infinity under the same bounds; and to `rational`, `complex`, `hex-float` and `hex-float32`, which hold none, a special value whole refused `NAN` or `INFINITY` at its start without the switch and `SPECIAL_VALUE` with it, under the settings of the groups of `number`, beside the texts that are none, a special value as a part, the length, and of the hexadecimal floats the bounds, the step and `refuse_overflow` | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity`; this README, Refusals of the grammar and The options |
 | [`choice-switches`](choice-switches.json) | 280 | The texts each switch admits, under no switch, each alone and all | the library's grammar, wider than RFC 8259 |
 | [`exact-values`](exact-values.json) | 48 | Forms and exact values: zeros, the edges of 64 bits, long runs, every scale | RFC 8259 section 6; Python's `int` |
 | [`module-tables`](module-tables.json) | 306 | Texts first stated as one port's grammar tests; no port is the reference | as each case's format |
@@ -1290,7 +1319,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 28,413 | | |
+| Total | 30,029 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros`, `choice-digit-bounds` and `choice-integer-size`, each of which asks the
@@ -1319,6 +1348,11 @@ hand, which shares nothing with the expressions, and a disagreement stops the wr
 value that the switches leave out is found twice too: by an expression of `special` under the
 grammar's sign, and by the walk of the grammar with `allow_special_values` on, which names the value
 it read; the anchors hold a text for each answer of Refusals of the grammar and `scan` about it. A
+special value whole to `rational`, `complex`, `hex-float` and `hex-float32` is found the same two
+ways, and `check.py` works out each read of the four a second way, from the text and the options
+alone: refused for its length where its length is broken, refused `NAN` or `INFINITY` at 0 without
+the switch and `SPECIAL_VALUE` at 0 with it where the text is a special value whole that `number`
+would read with the switch on, and refused for none of the three otherwise. A
 NaN under a bound or a step is refused before any bound is judged, and the writer stops where one is
 judged. `check.py` works out each read of `.nan` to `binary64` or `binary32` with the switch a
 second way, from the text and the options alone: refused for its length where its length is broken,

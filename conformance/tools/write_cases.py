@@ -13,9 +13,10 @@ regular expressions built from its ABNF, and from Python's own exact arithmetic,
   whole text and ``CHARACTER`` otherwise. A rational's denominator of zeros alone, a whole run, is
   refused ``CHARACTER`` at its first character instead. A special value that the grammar would read
   with ``allow_special_values``, where that switch is off, is refused ``NAN`` or ``INFINITY`` at 0
-  instead, by ``number`` whole and by a scan that would end after it. A NaN that a read of a float
-  reads, with the switch on, is refused ``NAN`` at 0 where a bound or a step is set, and is never
-  compared with one.
+  instead, by ``number`` whole and by a scan that would end after it. ``rational``, ``complex`` and
+  ``hex-float``, which hold none, refuse such a text whole for it too, ``NAN`` or ``INFINITY`` with
+  the switch off and ``SPECIAL_VALUE`` with it on. A NaN that a read of a float reads, with the
+  switch on, is refused ``NAN`` at 0 where a bound or a step is set, and is never compared with one.
 - Before any family is made, ``ANCHORS``, texts with the answers stated for them by hand, stop the
   writer where the grammar answers otherwise: a fault made in the expressions and the walk at once.
 - Under every setting of the seven switches, each verdict and each such prefix is held to a walk of
@@ -260,7 +261,7 @@ class Grammar:
         """``None`` where ``rule`` reads ``text`` whole, otherwise the refusal."""
         if self.matches(rule, text):
             refused = None
-        elif rule == "number" and (reason := self.special_of(text)):
+        elif reason := self.special_of(text) if rule == "number" else self.special_held(text):
             refused = {"reason": reason, "index": 0}
         elif (j := self.zeros_at(rule, text)) is not None:
             refused = {"reason": "CHARACTER", "index": j}
@@ -277,6 +278,17 @@ class Grammar:
         otherwise None. A text that only begins like one is no special value."""
         if SPECIAL in self.switches or not self.special.fullmatch(text):
             return None
+        return "NAN" if text.endswith("nan") else "INFINITY"
+
+    def special_held(self, text: str) -> str | None:
+        """Of a rational, a complex or a hex-float, none of which holds a special value: where
+        ``text`` is, whole, one that number's grammar would read with allow_special_values and the
+        other switches as they are, ``NAN`` or ``INFINITY`` with that switch off, and
+        ``SPECIAL_VALUE`` with it on, as a typed read that holds none answers; otherwise None."""
+        if not self.special.fullmatch(text):
+            return None
+        if SPECIAL in self.switches:
+            return "SPECIAL_VALUE"
         return "NAN" if text.endswith("nan") else "INFINITY"
 
     def zeros_at(self, rule: str, text: str) -> int | None:
@@ -507,6 +519,12 @@ def walk_judge(
         wide = walked(switches | {SPECIAL}, rule, text, bounds)
         if wide.whole and wide.special:
             return {"reason": wide.special, "index": 0}
+    if rule != "number":
+        # A production that holds no special value names one that number would read whole.
+        wide = walked(switches | {SPECIAL}, "number", text, bounds)
+        if wide.whole and wide.special:
+            reason = "SPECIAL_VALUE" if SPECIAL in switches else wide.special
+            return {"reason": reason, "index": 0}
     if w.zeros is not None:
         return {"reason": "CHARACTER", "index": w.zeros}
     return {"reason": "END" if w.i == len(text) else "CHARACTER", "index": w.i}
@@ -3101,6 +3119,48 @@ def special_refusals(w: Writer, cases: list[dict]) -> None:
     for fmt in ("int64", "integer", "decimal", *HEX_FLOATS):
         for text, options in NAN_BOUNDED[:2]:
             w.case(cases, name, f"nan-bounded.{fmt}", fmt, text, options)
+    named(w, cases)
+
+
+# A special value whole to rational, complex and the hexadecimal floats, of ltr8-io/ltr8-number#90:
+# none holds one, and each refuses one that number's grammar would read whole, with the switch on and
+# every other option as it is, NAN or INFINITY with the switch off and SPECIAL_VALUE with it on, at
+# its start; every other text as before. Each spelling and near miss of number's groups, under the
+# same settings; a special value as a part; the length first; the form before refuse_overflow, the
+# bounds and the step, as a typed read that holds no special value answers.
+NAMED = ("rational", "complex", *HEX_FLOATS)
+NAMED_PARTS = {
+    "rational": [".inf/2", ".nan/1", "-.inf/2", ".infinity/1", "1/.inf", "1/.nan"],
+    "complex": [".inf+1i", "-.inf-1i", "1+.nani", "1-.infinityj", ".infi", ".nanj", ".inf+.infi"],
+    "hex-float": [".infp0", ".nanp0", "0x.infp0", "-0x.nanp0", "0x1p.inf"],
+}
+NAMED_LENGTHS = [(".infinity", {"min_length": 10}), (".infinity", {"max_length": 8}),
+                 (".nan", {"max_length": 4}), ("-.inf", {"min_length": 5})]  # fmt: skip
+NAMED_BOUNDED = [
+    (".nan", {"min": "0"}), (".nan", {"max": "10"}), (".nan", {"multiple_of": "1"}),
+    (".inf", {"max": "10"}), ("-.inf", {"min": "0"}), (".infinity", {"exclusive_max": "10"}),
+    (".inf", {"min": "-10", "max": "10", "multiple_of": "1"}), ("-.inf", {"refuse_overflow": True}),
+    (".nan", {"max": "10", "refuse_overflow": True}), (".nan", {"min": "0", "min_length": 5}),
+]  # fmt: skip
+
+
+def named(w: Writer, cases: list[dict]) -> None:
+    name = "choice-special-values"
+    for fmt in NAMED:
+        for setting, options in SPECIAL_OFF:
+            for text in SPECIAL_TEXTS:
+                w.case(cases, name, f"named.{fmt}.off.{setting}", fmt, text, options)
+        for setting, options in [("strict", SV), *SPECIAL_ON]:
+            for text in SPECIAL_TEXTS:
+                w.case(cases, name, f"named.{fmt}.on.{setting}", fmt, text, options)
+        for setting, options in [("strict", JSON), ("leading-point", LP), ("on", SV),
+                                 ("all-on", ALL_ON)]:  # fmt: skip
+            for text in NAMED_PARTS["hex-float" if fmt in HEX_FLOATS else fmt]:
+                w.case(cases, name, f"named.{fmt}.parts.{setting}", fmt, text, options)
+        held = NAMED_LENGTHS + (NAMED_BOUNDED if fmt in HEX_FLOATS else [])
+        for setting, given in [("off", JSON), ("on", SV)]:
+            for text, options in held:
+                w.case(cases, name, f"named.{fmt}.order.{setting}", fmt, text, {**options, **given})
 
 
 # A NaN under a bound or a step, to each typed read: a float refuses it NAN at its start, as without
@@ -3181,11 +3241,49 @@ ANCHORS = [
         ("decimal", "-.inf", JSON, ("INFINITY", 0)), ("binary64", ".inf", JSON, ("INFINITY", 0)),
         ("binary32", ".nan", JSON, ("NAN", 0)), ("binary64", ".inf", SV, None),
         ("int64", ".infinity", {"min_length": 10}, ("min_length", None)),
-        # No other production holds a special value, with the switch or without.
-        ("hex-float", ".inf", JSON, ("CHARACTER", 0)), ("hex-float", ".inf", SV, ("CHARACTER", 0)),
-        ("hex-float32", ".nan", JSON, ("CHARACTER", 0)), ("rational", ".nan", JSON, ("CHARACTER", 0)),
-        ("rational", ".nan", SV, ("CHARACTER", 0)), ("complex", ".infi", LP, ("CHARACTER", 1)),
+        # No other production holds a special value, and each names one that number would read
+        # whole, NAN or INFINITY with the switch off and SPECIAL_VALUE with it on, at its start.
+        ("hex-float", ".inf", JSON, ("INFINITY", 0)), ("hex-float", ".inf", SV, ("SPECIAL_VALUE", 0)),
+        ("hex-float32", ".nan", JSON, ("NAN", 0)), ("rational", ".nan", JSON, ("NAN", 0)),
+        ("rational", ".nan", SV, ("SPECIAL_VALUE", 0)), ("complex", ".infi", LP, ("CHARACTER", 1)),
         ("complex", ".infi", SV, ("CHARACTER", 0)),
+        # The table of ltr8-io/ltr8-number#90.
+        ("complex", ".nan", JSON, ("NAN", 0)), ("rational", "-.inf", JSON, ("INFINITY", 0)),
+        ("hex-float", ".infinity", JSON, ("INFINITY", 0)),
+        ("complex", ".nan", SV, ("SPECIAL_VALUE", 0)),
+        ("hex-float32", ".inf", SV, ("SPECIAL_VALUE", 0)),
+        ("complex", ".nanx", JSON, ("CHARACTER", 0)), ("complex", ".inf+1i", JSON, ("CHARACTER", 0)),
+        # Each spelling, signed each way, under the sign and the point.
+        ("rational", "-.infinity", JSON, ("INFINITY", 0)), ("complex", "-.inf", LP, ("INFINITY", 0)),
+        ("complex", ".infinity", LP, ("INFINITY", 0)), ("hex-float", "+.inf", PLUS, ("INFINITY", 0)),
+        ("hex-float32", "+.infinity", {**PLUS, **SV}, ("SPECIAL_VALUE", 0)),
+        ("rational", ".nan", {**LP, **PLUS}, ("NAN", 0)),
+        ("complex", ".inf", {**LZ, **NE}, ("INFINITY", 0)),
+        ("rational", ".nan", {INTEGER_DIGITS: 3}, ("NAN", 0)),
+        ("complex", "-.infinity", ALL_ON, ("SPECIAL_VALUE", 0)),
+        # What number's grammar with the switch would not read whole stays as it is.
+        ("rational", "+.inf", JSON, ("CHARACTER", 0)), ("complex", "+.inf", LP, ("CHARACTER", 0)),
+        ("hex-float", "+.inf", SV, ("CHARACTER", 0)), ("rational", "-.nan", JSON, ("CHARACTER", 1)),
+        ("complex", "-.nan", LP, ("CHARACTER", 2)), ("hex-float", "-.nan", SV, ("CHARACTER", 1)),
+        ("complex", "+.nan", {**PLUS, **SV}, ("CHARACTER", 1)),
+        ("rational", ".NaN", JSON, ("CHARACTER", 0)), ("complex", ".INF", LP, ("CHARACTER", 1)),
+        ("hex-float32", ".in", JSON, ("CHARACTER", 0)), ("complex", ".infinit", LP, ("CHARACTER", 1)),
+        ("rational", ".nanx", SV, ("CHARACTER", 0)), ("hex-float", ".infx", SV, ("CHARACTER", 0)),
+        # A special value as a part is no special value whole.
+        ("complex", "1+.nani", JSON, ("CHARACTER", 2)), ("complex", "1+.nani", SV, ("CHARACTER", 2)),
+        ("complex", ".inf+1i", SV, ("CHARACTER", 0)), ("rational", ".inf/2", JSON, ("CHARACTER", 0)),
+        ("rational", "1/.inf", SV, ("CHARACTER", 2)), ("hex-float", "0x.infp0", SV, ("CHARACTER", 3)),
+        # The length first; then the form, before refuse_overflow, the bounds and the step.
+        ("hex-float", ".infinity", {"min_length": 10}, ("min_length", None)),
+        ("hex-float32", ".infinity", {**SV, "max_length": 8}, ("max_length", None)),
+        ("hex-float", ".nan", {"max_length": 4}, ("NAN", 0)),
+        ("hex-float", ".nan", {**SV, "min": "0"}, ("SPECIAL_VALUE", 0)),
+        ("hex-float32", ".nan", {"min": "0"}, ("NAN", 0)),
+        ("hex-float", ".inf", {**SV, "max": "10"}, ("SPECIAL_VALUE", 0)),
+        ("hex-float32", "-.inf", {"multiple_of": "1"}, ("INFINITY", 0)),
+        ("hex-float", "-.inf", {**SV, "refuse_overflow": True}, ("SPECIAL_VALUE", 0)),
+        ("integer", ".inf", {**SV, "max": "10"}, ("SPECIAL_VALUE", 0)),
+        ("integer", ".inf", {"max": "10"}, ("INFINITY", 0)),
     ]),
     # A NaN under a bound or a step is refused NAN at its start by a float, and compared with
     # nothing; after the length, whatever else is set. An infinity is compared.
@@ -3205,7 +3303,7 @@ ANCHORS = [
     ("int64", ".nan", {**SV, "min": "0"}, ("SPECIAL_VALUE", 0)),
     ("integer", ".nan", {**SV, "max": "10"}, ("SPECIAL_VALUE", 0)),
     ("decimal", ".nan", {**SV, "multiple_of": "1"}, ("SPECIAL_VALUE", 0)),
-    ("hex-float", ".nan", {**SV, "min": "0"}, ("CHARACTER", 0)),
+    ("hex-float", ".nan", {**SV, "min": "0"}, ("SPECIAL_VALUE", 0)),
     ("binary64", ".inf", {**SV, "min": "0"}, None),
     ("binary64", ".inf", {**SV, "max": "10"}, ("max", None)),
     ("binary32", "-.inf", {**SV, "min": "0"}, ("min", None)),

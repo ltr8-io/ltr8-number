@@ -112,6 +112,32 @@ once it reads a commit that holds them, and declares nothing. Nor does a NaN und
 step, refused `NAN` by a read of a float: its cases ask a read every port has, so a port gives `NAN`
 once it reads a commit that holds them, and declares nothing. It is no difference between ports.
 
+Nor does a special value whole to `rational`, `complex`, `hex-float` and `hex-float32`, of
+ltr8-io/ltr8-number#90, refused `NAN` or `INFINITY` without `allow_special_values` and
+`SPECIAL_VALUE` with it ([`surface.md`](surface.md), A special value to a read that holds none).
+Every port's reader asks the four through a read made from a grammar of the five switches,
+`allow_special_values` among them, so each can give every case's options as stated. Each answers
+`CHARACTER` today, at its production's own stop, with the switch or without it, as the suite it
+pins asks, and gives the new answers once it reads a commit that holds them:
+
+| Port | `rational` and `complex` | `hex-float` and `hex-float32` |
+|---|---|---|
+| Java | `NumberGrammar.parseRational` and `parseComplex`; `NumberGrammar.refusal` names a special value for `Rule.NUMBER` alone (`src/main/java/io/ltr8/number/NumberGrammar.java`, line 390) | `NumberParser.parseHexFloat` and `parseHexFloat32`, by `Rule.HEX_FLOAT` of the same method (`NumberParser.java`, line 320) |
+| TypeScript | `grammar.parseRational` and `grammar.parseComplex`, of the grammar's settings (`src/grammar.ts`, lines 296 to 303) | `parser.parseHexFloat` and `parseHexFloat32`, by the grammar's settings (`src/parser.ts`, line 443) |
+| Rust | `grammar.parse_rational` and `grammar.parse_complex` (`src/grammar.rs`, lines 72 to 89) | `parser.parse_hex_float` and `parse_hex_float32`, through the grammar's `parse_hex_float` (`src/parser.rs`, line 131) |
+| Go | `grammar.ParseRational` and `grammar.ParseComplex` (`grammar.go`, lines 168 to 193) | `parser.ParseHexFloat` and `ParseHexFloat32`, through the grammar's `parse` (`parser.go`, line 211) |
+| Python | `grammar.parse_rational` and `grammar.parse_complex`, whose `_read` refuses a text no expression matches at its stop (`src/ltr8/number/_grammar.py`, lines 246 to 248) | `parser.parse_hex_float` and `parse_hex_float32`, through the same `_read` (`src/ltr8/number/_parser.py`, line 293) |
+
+The Java's `RationalFormat` and `ComplexFormat`, on its `main` and not released, have no switch
+for the special values: each builds its grammar with none (`RationalFormat.java`, line 856;
+`ComplexFormat.java`, line 825), and so answers `CHARACTER` today, and `NAN` or `INFINITY` under
+the rule, as with the switch off. Its reader asks neither, so no case is skipped. Should a port's
+reader come to ask a read of the four that has no such switch, the hub adds the capability that
+[`surface.md`](surface.md) proposes in the same change, and the port declares it. The Java's
+`FloatFormat` reads a hexadecimal float under `allowHexFloats` beside a `number`, and reads `.nan`
+and the infinities as a `number`, under `allowNan` and `allowInfinity`: no format of the suite is
+it.
+
 The capabilities `allow_leading_zeros` and `refuse_exponent` mark the cases of the two switches of
 ltr8-io/ltr8-number#71. The capabilities `digit_bounds` and `decimal_writer` mark the cases of the
 bounds on digits and of the writer of ltr8-io/ltr8-number#72. The capability `exponent_past_int32`
