@@ -1055,8 +1055,10 @@ def read(target: str, options: dict, text: str):
     if target in FLOATS:
         value = nearest_float(target, text, g)
         # A read that reads no infinity refuses a finite text that rounds to one, the option set or
-        # not; with allow_special_values the option alone refuses it.
-        overflow = options.get("refuse_overflow") or not options.get(SPECIAL)
+        # not: a read of a number without allow_special_values, and a hexadecimal float, which
+        # holds no special value under any switch. Otherwise the option alone refuses it.
+        reads_infinity = options.get(SPECIAL) and target not in HEX_FLOATS
+        overflow = options.get("refuse_overflow") or not reads_infinity
         if overflow and value in INFINITIES:
             return "refused", {"constraint": "refuse_overflow"}
         broken = constraint(options, lambda: exact(text, g))
@@ -1859,8 +1861,9 @@ def choice_overflow(w: Writer) -> None:
     cases = w.family(
         name,
         "A finite text past the greatest float, read to a binary64, a binary32 and a hexadecimal"
-        " float: refused for refuse_overflow without allow_special_values, whatever that option is;"
-        " with the switch, the infinity it rounds to, or its refusal under the option; either side of"
+        " float: refused for refuse_overflow by a hexadecimal float always, and by the others without"
+        " allow_special_values, whatever that option is; with the switch, the infinity it rounds to"
+        " in a binary64 and a binary32, or its refusal under the option; either side of"
         " the point halfway to the next power of two; the zeros and the special values, which the"
         " option does not refuse; and the bounds, which judge the text's exact value.",
     )
@@ -1932,6 +1935,12 @@ def choice_overflow(w: Writer) -> None:
         for text, sign in itertools.product((under[1], at_half, past_half), ("", "-")):
             w.case(cases, name, f"{target}.refuse-false", target, sign + text,
                    {"refuse_overflow": False}, keep_false=("refuse_overflow",))  # fmt: skip
+        # The switch with the option given false: the option is off, and a read of a number answers
+        # the infinity; a hexadecimal float reads none, and refuses.
+        for text, sign in itertools.product(over, ("", "-")):
+            needs = based if re.fullmatch("0x[0-9a-f]*", text) else {}
+            w.case(cases, name, f"{target}.special-false", target, sign + text,
+                   {**needs, **SV, "refuse_overflow": False}, keep_false=("refuse_overflow",))  # fmt: skip
         for text, sign in itertools.product(ZEROS[target], ("", "-")):
             add("zero-unset", sign + text, JSON)
         # Without the switch the overflow is judged before the bounds, as under the option; with
@@ -2346,6 +2355,13 @@ def choice_length_limit(w: Writer) -> None:
     for fmt, text in [("binary64", "1e999"), ("binary32", "1e999"), ("hex-float", "0x1p9999")]:
         overflow(add, fmt, text)
     hex_float32(w, cases, add)
+    # The length before the overflow where allow_special_values is off, and the overflow refused
+    # where the length admits the text.
+    for fmt, text in [("binary64", "1e999"), ("binary32", "1e999"), ("hex-float", "0x1p9999"),
+                      ("hex-float32", "0x1p9999")]:  # fmt: skip
+        for options in [{"max_length": len(text) - 1}, {"min_length": len(text) + 1},
+                        {"max_length": len(text)}]:  # fmt: skip
+            add("overflow-unset", fmt, text, options)
     # Octets that are no UTF-8, each maximal subpart one of the length, as the U+FFFD that replaces it.
     e_acute = "\u00e9".encode()
     for fmt, options, text in of_length(n):
@@ -3267,9 +3283,23 @@ ANCHORS = [
         ("binary32", HALF32, JSON, ("refuse_overflow", None)), ("binary32", below(HALF32), JSON, None),
         ("binary32", "-" + HALF32 + ".000000000000000000001", JSON, ("refuse_overflow", None)),
         ("hex-float", "0x1.fffffffffffff8p1023", JSON, ("refuse_overflow", None)),
-        ("hex-float", "0x1.fffffffffffffp1023", JSON, None), ("hex-float", "0x1p1024", SV, None),
+        ("hex-float", "0x1.fffffffffffffp1023", JSON, None),
         ("hex-float32", "-0x1p128", JSON, ("refuse_overflow", None)),
         ("hex-float32", "0x1.fffffep127", JSON, None),
+        # A hexadecimal float reads no infinity under any switch, so it refuses the overflow always.
+        ("hex-float", "0x1p1024", SV, ("refuse_overflow", None)),
+        ("hex-float", "-0x1p1024", {**SV, "refuse_overflow": False}, ("refuse_overflow", None)),
+        ("hex-float32", "0x1p128", {**ALL_ON, "max_length": UPPER}, ("refuse_overflow", None)),
+        ("hex-float", "0x1p1100", {**SV, "max": "1e400"}, ("refuse_overflow", None)),
+        ("hex-float", "0x1p1100", {**SV, "max": "10"}, ("refuse_overflow", None)),
+        ("hex-float", "0x1.fffffffffffffp1023", SV, None),
+        # The option given false with the switch: the infinity is read.
+        ("binary64", "1e999", {**SV, "refuse_overflow": False}, None),
+        ("binary32", "-1e40", {**SV, "refuse_overflow": False}, None),
+        # The length before the overflow, in each format, without the switch.
+        ("binary32", "1e40", {"min_length": 5}, ("min_length", None)),
+        ("hex-float", "0x1p1024", {"max_length": 7}, ("max_length", None)),
+        ("hex-float32", "0x1p128", {"min_length": 8}, ("min_length", None)),
         # The length and the form come first, and the overflow before the bounds and the step.
         ("binary64", "1e999", {"min_length": 6}, ("min_length", None)),
         ("binary64", "1e999x", JSON, ("CHARACTER", 5)), ("binary64", "0x1p9999", JSON, ("CHARACTER", 1)),
@@ -3278,7 +3308,6 @@ ANCHORS = [
         ("binary32", "1e60", {"multiple_of": "3"}, ("refuse_overflow", None)),
         ("binary64", "1e999", {**SV, "max": "10"}, ("max", None)),
         ("binary64", "1e999", {**SV, "max": "1e8192"}, None),
-        ("hex-float", "0x1p1100", {**SV, "max": "1e400"}, None),
         # No exponent: a long run of digits overflows as an exponent does.
         ("binary64", "1" + "0" * 309, {**NE, "max_length": UPPER}, ("refuse_overflow", None)),
         ("binary64", "1" + "0" * 308, {**NE, "max_length": UPPER}, None),
