@@ -4,7 +4,7 @@ A difference between two ports is a defect in one of them unless it is listed he
 what differs, why, and whether it changes an answer: one that does has a rule in the conformance
 suite, named in the entry, so that the suite expects it and nothing else.
 
-Five are listed, and three change an answer.
+Eight are listed, and three change an answer.
 
 ## Ones that change an answer
 
@@ -75,6 +75,23 @@ Five are listed, and three change an answer.
   Python's `Decimal` of a tuple take wider exponents still. This is the Go as it stands, and no
   ruling: whether its surface gains a constructor of a wider exponent is open, on
   ltr8-io/ltr8-number#72.
+- **The Java's `uint64` answers a `long` of the raw bits.** The Java has no unsigned 64-bit type.
+  Its read to `uint64` answers a `long` that holds the value's 64 bits, which read as signed are
+  another number: `18446744073709551615` is the `long` whose bits are all ones, -1 as a `long`, as
+  the JDK's `Long.parseUnsignedLong("18446744073709551615")` answers, and `9223372036854775808` is
+  `Long.MIN_VALUE`. What is lost is the signed reading of the `long`. A caller holds it as unsigned
+  from then on, with the JDK's unsigned methods, `Long.compareUnsigned` and `Long.divideUnsigned`
+  among them, and one who wants the number as such reads `integer`, a `BigInteger`. The Rust and the
+  Go answer their own unsigned types, and the TypeScript and the Python the value itself, a `bigint`
+  and an `int`, and lose nothing. The answer is the same number in every port: a reader of the Java
+  compares the `long`'s unsigned text, as `Long.toUnsignedString` writes it, with the case's. This
+  is of ltr8-io/ltr8-number#84, and no port has the read yet ([`surface.md`](surface.md), The size
+  of an integer, and an unsigned read).
+- **The figure of `uint64`'s `RANGE` at its upper end.** A limit's figure is a signed 64-bit
+  integer in the Java, the Rust and the Go: `long bound()`, an `i64` and an `int64`, none of which
+  holds 2^64 - 1. There the figure of a value past `uint64`'s upper end is the end's raw bits, -1.
+  The TypeScript's `bigint` and the Python's `int` hold the end itself. At the lower end every
+  port's figure is 0. No case states a figure, so no answer of the suite differs.
 
 ## Capability declarations
 
@@ -107,6 +124,11 @@ the suite that each other port pins holds none of these cases, so none declares 
 port whose grammar lacks a switch, or without the bounds or the writer, declares that capability
 when it reads a commit that holds their cases. The Go lacks `exponent_past_int32`, as above, and
 declares it then too.
+
+The capabilities `size` and `uint64` mark the cases of the size of an integer and of the read to an
+unsigned integer of 64 bits, of ltr8-io/ltr8-number#84. No port has either, and the commit of the
+suite that each port pins holds none of their cases, so none declares them. A port without them
+declares each when it reads a commit that holds their cases.
 
 No capability marks the cases of a real alone read as a `complex`. They ask a read every port has,
 of a text every port refuses today, so a port reads them once it reads a commit that holds them, and

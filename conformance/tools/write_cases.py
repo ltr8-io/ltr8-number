@@ -24,6 +24,10 @@ regular expressions built from its ABNF, and from Python's own exact arithmetic,
   cases is missing, where a cell of the issue's table is not what is derived, or where an accepted
   value is not the one ``Decimal`` reads from the text.
 - A text of a length the options refuse is refused for that before any of this.
+- An integer's size, of ltr8-io/ltr8-number#84, is judged by the integer reads after the form,
+  ``SPECIAL_VALUE`` and ``DECIMAL``, and before an integer's digits, ``RANGE``, the bounds and the
+  step, from the value's digits where they are more than its ends have. ``SIZE_ANCHORS`` and
+  ``SIZE_BUILD_ANCHORS``, written by hand, hold each answer the cases README states of a size.
 - A value is ``int``'s and ``fractions.Fraction``'s. A binary64 or binary32 is rounded here from
   the exact value, to nearest with ties to even, as IEEE 754 does, and the binary64 of a decimal
   text is held to ``float``'s and of a hexadecimal text to ``float.fromhex``'s; a binary32 is held
@@ -90,10 +94,18 @@ FAR = BOUND_EXPONENT + 4 * UPPER
 # factors of two at most, and a significand of 1,024 digits is below 2^4096.
 FAR_TWOS = 40000
 TARGETS = ("int64", "binary64", "integer", "decimal")
+# The read to an unsigned integer of 64 bits, of ltr8-io/ltr8-number#84, and its range.
+UINT64, ULONG_MAX = "uint64", 2**64 - 1
 # The reads that answer the nearest float, and every read a parser makes.
 HEX_FLOATS = ("hex-float", "hex-float32")
 FLOATS = ("binary64", "binary32", *HEX_FLOATS)
-TYPED = (*TARGETS, "binary32", *HEX_FLOATS)
+TYPED = (*TARGETS, "binary32", *HEX_FLOATS, UINT64)
+# The size of an integer, of ltr8-io/ltr8-number#84: an object of bits and signedness, unset unless
+# given. The integer reads alone judge it, and a parser's other reads take it and read as with none.
+# 2^3401 has 1,024 digits, a bound's most, and 2^3402 has 1,025: so 3,401 bits, signed or not.
+SIZE, SIZE_CEILING = "size", 3401
+INTEGER_READS = ("int64", "integer", UINT64)
+PAST_SIZE = {"constraint": SIZE}
 # Cases on which a port answers otherwise than the suite: id -> what it answers, and the clause.
 DISPUTED: dict[str, str] = {}
 
@@ -949,12 +961,29 @@ def sized(bound: str) -> bool:
     return len(digits) <= UPPER and abs(exponent) <= BOUND_EXPONENT
 
 
+def size_range(options: dict) -> tuple[int, int] | None:
+    """The least and the greatest integer of the options' size, or None where none is given:
+    two's complement's range where it is signed, and the raw bits' where it is not."""
+    if SIZE not in options:
+        return None
+    n = options[SIZE]["bits"]
+    return (-(2 ** (n - 1)), 2 ** (n - 1) - 1) if options[SIZE]["signed"] else (0, 2**n - 1)
+
+
 def builds(options: dict) -> bool:
     """Whether a grammar and a parser are made with the options: whether they admit anything."""
     least = options.get("min_length", 0)
     if least < 0 or not max(least, 1) <= most_of(options) <= UPPER:
         return False
     if not all(sized(options[b]) for b in BOUNDS if b in options):
+        return False
+    if SIZE in options and not 1 <= options[SIZE]["bits"] <= SIZE_CEILING:
+        return False
+    span = size_range(options)
+    # A bound outside the size's range makes no parser, whichever its kind.
+    if span and not all(
+        span[0] <= Fraction(Decimal(options[b])) <= span[1] for b in BOUNDS[:4] if b in options
+    ):
         return False
     if not all(1 <= options[b] <= UPPER for b in DIGIT_BOUNDS if b in options):
         return False
@@ -969,8 +998,10 @@ def builds(options: dict) -> bool:
         return False
     lo = next((b for b in ("min", "exclusive_min") if b in options), None)
     hi = next((b for b in ("max", "exclusive_max") if b in options), None)
-    if lo and hi:
-        low, high = Fraction(Decimal(options[lo])), Fraction(Decimal(options[hi]))
+    # The range the bounds and the size leave: a size's end stands for a bound not given.
+    low = Fraction(Decimal(options[lo])) if lo else span and Fraction(span[0])
+    high = Fraction(Decimal(options[hi])) if hi else span and Fraction(span[1])
+    if low is not None and high is not None:
         if low > high or (low == high and (lo == "exclusive_min" or hi == "exclusive_max")):
             return False
         if step is not None:
@@ -1041,7 +1072,10 @@ def read(target: str, options: dict, text: str):
         if broken:
             return "refused", {"constraint": broken}
         return "accepted", {"exponent": str(-scale), "unscaled": str(unscaled)}
-    # int64 and integer
+    # int64, uint64 and integer. A size is judged after the form, SPECIAL_VALUE and DECIMAL, and
+    # before the type's range, an integer's digits and the bounds; from the value's digits where
+    # they are more than its ends have, so that no vast value is built.
+    span = size_range(options)
     if is_decimal(text, g):
         if not options.get("allow_integral_decimals"):
             return "refused", {"reason": "DECIMAL", "index": marker(text)}
@@ -1050,17 +1084,25 @@ def read(target: str, options: dict, text: str):
             return "refused", {"reason": "DECIMAL", "index": marker(text)}
         if unscaled == 0:
             value = 0
-        elif target == "int64":
-            if len(str(abs(unscaled))) - scale > 19:
-                return "refused", {"reason": "RANGE", "index": 0}
-            value = unscaled * 10**-scale
         else:
-            if len(str(abs(unscaled))) - scale > most_of(options):
+            digits = len(str(abs(unscaled))) - scale
+            if span and (
+                digits > len(str(max(-span[0], span[1])))
+                or not span[0] <= unscaled * 10**-scale <= span[1]
+            ):
+                return "refused", PAST_SIZE
+            if target != "integer" and digits > (19 if target == "int64" else 20):
+                return "refused", {"reason": "RANGE", "index": 0}
+            if target == "integer" and digits > most_of(options):
                 return "refused", TOO_LONG
             value = unscaled * 10**-scale
     else:
         value = int(exact(text, g))
+    if span and not span[0] <= value <= span[1]:
+        return "refused", PAST_SIZE
     if target == "int64" and not LONG_MIN <= value <= LONG_MAX:
+        return "refused", {"reason": "RANGE", "index": 0}
+    if target == UINT64 and not 0 <= value <= ULONG_MAX:
         return "refused", {"reason": "RANGE", "index": 0}
     broken = constraint(options, lambda: Fraction(value))
     return ("refused", {"constraint": broken}) if broken else ("accepted", str(value))
@@ -1084,7 +1126,9 @@ EXPONENT_FAMILY = "choice-decimal-exponent"
 # too, its leading zeros counted.
 ZEROS_FAMILY, NO_EXPONENT_FAMILY = "choice-leading-zeros", "choice-refuse-exponent"
 # The family of ltr8-io/ltr8-number#72's bounds asks the default too, a bound beside it.
-ASKS_LIMIT = (LIMIT_FAMILY, EXPONENT_FAMILY, ZEROS_FAMILY, "choice-digit-bounds")
+# The family of the size of ltr8-io/ltr8-number#84 asks it too, beside the digits of an integer.
+SIZE_FAMILY = "choice-integer-size"
+ASKS_LIMIT = (LIMIT_FAMILY, EXPONENT_FAMILY, ZEROS_FAMILY, "choice-digit-bounds", SIZE_FAMILY)
 
 # The ids that are retired, by group: no case takes one.
 RETIRED = {
@@ -1230,6 +1274,8 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     rfc_9651(w)
     choice_decimal_text(w)
     complete_72(w.families)
+    anchors_84()
+    choice_integer_size(w)
     disputed = [lc.Family(name, f"The cases of {name} on which a port and the suite differ.", cases)
                 for name, cases in w.disputed.items()]  # fmt: skip
     return w.families, disputed
@@ -4766,6 +4812,337 @@ def complete_72(families: list[lc.Family]) -> None:
         found = sum(g.split(".")[1] == prefix for g in groups)
         if found != count:
             raise SystemExit(f"{RFC_9651_FAMILY}: {found} groups of {prefix}, not {count}")
+
+
+# The size of an integer, and the read to an unsigned integer of 64 bits, of ltr8-io/ltr8-number#84.
+
+
+def size_of(bits: int, signed: bool) -> dict:
+    """The options of a size alone."""
+    return {SIZE: {"bits": bits, "signed": signed}}
+
+
+U1, S1, U8, S8 = size_of(1, False), size_of(1, True), size_of(8, False), size_of(8, True)
+S32, U64, S64 = size_of(32, True), size_of(64, False), size_of(64, True)
+U3401, S3401 = size_of(SIZE_CEILING, False), size_of(SIZE_CEILING, True)
+# The sizes whose ends and the integers one past them each integer read is asked, signed and not.
+EDGE_BITS = (1, 8, 16, 32, 63, 64, 65, 128, 256, SIZE_CEILING)
+
+
+def hexed(value: int) -> str:
+    """An integer as a based integer of radix 16, its sign before the prefix."""
+    return ("-" if value < 0 else "") + "0x" + format(abs(value), "x")
+
+
+def size_edges(bits: int, signed: bool) -> list[int]:
+    """One below the least integer of a size, the least, the greatest, and one above it."""
+    lo, hi = size_range(size_of(bits, signed))
+    return [lo - 1, lo, hi, hi + 1]
+
+
+# Texts read to uint64 with no size: each end of its range and one past it, those of int64 beside
+# them, integral decimals, exponents far past it, based integers of each radix, and the refusals.
+UINT64_TEXTS = ["0", "-0", "1", "-1", "42", "9223372036854775807", "9223372036854775808",
+                "18446744073709551615", "18446744073709551616", "-9223372036854775808",
+                "1" + "0" * 30, "1.0", "1.5", "-.5", "1e3", "100e-2", "1e19", "1e20",
+                "1.8446744073709551615e19", "1.8446744073709551616e19", "-1e0", "-0.0",
+                "18446744073709551615.0", "1e2147483648", "-1e2147483648", "0xffff_ffff_ffff_ffff",
+                "0x1_0000_0000_0000_0000", "-0x1", "-0x0", "0o" + format(ULONG_MAX, "o"),
+                "0o" + format(ULONG_MAX + 1, "o"), "0b" + "1" * 64, "0b1" + "0" * 64, ".nan",
+                ".inf", "+1", "", "x", "01", "1."]  # fmt: skip
+UINT64_BOUNDS = [{"min": "0"}, {"min": "1"}, {"max": "10"}, {"multiple_of": "3"}, {"min": "-1"},
+                 {"exclusive_max": str(ULONG_MAX + 1)}]  # fmt: skip
+UINT64_BOUND_TEXTS = ["0", "1", "9", "10", "11", "-1", str(ULONG_MAX), str(ULONG_MAX + 1)]
+# The order of a size's refusal: each text breaks the size and one neighbour of it in the order, and
+# beside it stands the neighbour alone, or the size alone.
+SIZE_ORDER = [
+    # The length of the text, its form and the bounds on digits come first.
+    ("int64", "300", {**U8, "min_length": 4}), ("integer", "1000", {**S8, "max_length": 3}),
+    ("uint64", "1000", {**U8, "max_length": 3}), ("int64", "1234", {**S8, INTEGER_DIGITS: 3}),
+    ("uint64", "1234", {**U8, INTEGER_DIGITS: 4}), ("integer", "01000", S8),
+    ("int64", ".nan", U8), ("uint64", ".inf", S8), ("integer", "-.inf", U8),
+    # Then SPECIAL_VALUE and DECIMAL.
+    ("integer", ".inf", {**S8, **SV}), ("uint64", "-.inf", {**U8, **SV}),
+    ("int64", ".nan", {**S8, **SV}), ("int64", "1e3", S8), ("int64", "1e3", {**S8, **INTEGRAL}),
+    ("integer", "1000.5", {**S8, **INTEGRAL}), ("uint64", "-1.5", {**U8, **INTEGRAL}),
+    ("uint64", "1.5", {**U8, **INTEGRAL}),
+    # After the size: an integer's max_length on its value's digits.
+    ("integer", "1e128", INTEGRAL), ("integer", "1e128", {**S64, **INTEGRAL}),
+    ("integer", "1e700000000", {**S64, **INTEGRAL}), ("integer", "1e200", {**U3401, **INTEGRAL}),
+    ("integer", "-1e200", {**S3401, **INTEGRAL}),
+    ("integer", "1e1100", {**U3401, **INTEGRAL, "max_length": UPPER}),
+    ("integer", "1e127", {**U3401, **INTEGRAL}),
+    # RANGE.
+    ("int64", "9223372036854775808", S32), ("int64", "9223372036854775808", U64),
+    ("int64", "-1", U64), ("int64", "1e19", {**S32, **INTEGRAL}),
+    ("int64", "1e19", {**U64, **INTEGRAL}), ("int64", "1e700000000", {**U64, **INTEGRAL}),
+    ("uint64", "18446744073709551616", S64), ("uint64", "18446744073709551616", U64),
+    ("uint64", "-1", S8), ("uint64", "-129", S8), ("uint64", "1e20", {**U64, **INTEGRAL}),
+    ("uint64", "1e2147483648", {**U64, **INTEGRAL}),
+    ("int64", "9223372036854775808", size_of(128, True)),
+    ("uint64", "18446744073709551616", size_of(65, False)),
+    # The bounds and the step.
+    ("int64", "-200", {**S8, "min": "-100"}), ("int64", "-101", {**S8, "min": "-100"}),
+    ("integer", "-200", {**S8, "exclusive_min": "-100"}),
+    ("integer", "-100", {**S8, "exclusive_min": "-100"}),
+    ("uint64", "300", {**U8, "max": "100"}), ("uint64", "101", {**U8, "max": "100"}),
+    ("int64", "256", {**U8, "exclusive_max": "100"}), ("int64", "100", {**U8, "exclusive_max": "100"}),
+    ("integer", "301", {**U8, "multiple_of": "2"}), ("integer", "201", {**U8, "multiple_of": "2"}),
+    ("uint64", "-1", {**U8, "min": "0", "max": "100", "multiple_of": "7"}),
+    ("int64", "300", {**U8, "min": "0", "max": "100", "multiple_of": "7"}),
+    # The value's digits, not those written.
+    ("int64", "0000000000000000000000001", {**U8, **LZ}),
+    ("integer", "0000000000000000000000256", {**U8, **LZ}),
+    ("uint64", "000000000000000000000000255", {**U8, **LZ}),
+]  # fmt: skip
+# Based integers at each end of a size of 8 bits and past it, under allow_radix_prefixes.
+SIZE_BASED = ["0xff", "0x7f", "0x80", "-0x80", "-0x81", "0x100", "-0x1", "-0x0", "0b11111111",
+              "-0b10000000", "-0b10000001", "0o377", "0o400", "0o177", "0x0"]  # fmt: skip
+# Integral decimals at the same ends, under allow_integral_decimals.
+SIZE_INTEGRAL = ["255.0", "2.55e2", "25500e-2", "256.0", "-128.0", "-1.28e2", "-129.0", "127.000",
+                 "1.27e2", "1.28e2", "-0.0", "0e5", "-1e0", "2.555e2"]  # fmt: skip
+# The other switches that write a number at the same ends.
+SIZE_SPELLED = [("+255", PLUS), ("+256", PLUS), ("+127", PLUS), ("2_5_5", SEP), ("2_5_6", SEP),
+                ("-1_2_8", SEP), ("000255", LZ), ("000256", LZ), ("-000128", LZ),
+                ("-000129", LZ)]  # fmt: skip
+# The reads that take a size and read as with none.
+SIZE_NONE_TEXTS = ["300", "-1", "1.5", "256", "-129", "1e3", "0", "255"]
+SIZE_NONE_HEX = ["0x1p9", "-0x1p0", "0x1.8p0", "0x1.fep7"]
+SIZE_NONE_OTHER = [
+    ("binary64", ".nan", {**SV, **U8}), ("binary32", ".nan", {**SV, **S8}),
+    ("binary64", ".inf", {**SV, **U8}), ("binary64", "-.inf", {**SV, **U8}),
+    ("binary64", ".nan", {**SV, **U8, "max": "100"}), ("binary32", ".nan", {**SV, **U8, "min": "0"}),
+    ("binary64", "300", {**U8, "max": "100"}), ("decimal", "-1", {**U8, "min": "0"}),
+    ("decimal", "300", {**U8, "multiple_of": "7"}), ("binary32", "1e40", U8),
+    ("decimal", "1e6145", U8), ("binary64", "1e999", {**U8, "refuse_overflow": True}),
+    ("decimal", "0x100", {**U8, **RADIX}), ("binary64", "-0x81", {**S8, **RADIX}),
+]  # fmt: skip
+# The texts of the ends of a size beside the default length: the unsigned upper end has 128 digits
+# at 425 bits and 129 at 426; the signed lower end, with its sign, 128 code points at 422 bits and 129
+# at 423; the signed upper end 128 digits at 426 bits and 129 at 427.
+SIZE_LENGTH_EDGES = [
+    ("integer", str(2**425 - 1), size_of(425, False)), ("integer", str(2**426 - 1), size_of(426, False)),
+    ("integer", str(-(2**421)), size_of(422, True)), ("integer", str(-(2**422)), size_of(423, True)),
+    ("integer", str(2**425 - 1), size_of(426, True)), ("integer", str(2**426 - 1), size_of(427, True)),
+    ("integer", str(2**426 - 1), {**size_of(426, False), "max_length": 129}),
+    ("integer", str(-(2**422)), {**size_of(423, True), "max_length": 129}),
+]  # fmt: skip
+# Texts read under bounds within a size that leave a fraction and no integer.
+FRACTION_RANGE_TEXTS = [("int64", "254"), ("int64", "255"), ("uint64", "254"), ("decimal", "254.5")]
+# Options that make no parser: a size of no bits or past the ceiling, a bound outside the size's
+# range, whichever its kind, and bounds and a size that leave no value or no multiple of the step.
+NO_SIZE_PARSER = [
+    size_of(0, False), size_of(0, True), size_of(-1, False), size_of(-1, True), size_of(-64, True),
+    size_of(SIZE_CEILING + 1, False), size_of(SIZE_CEILING + 1, True), size_of(4096, False),
+    size_of(INT_MAX, True),
+    {**U8, "min": "-1"}, {**U8, "exclusive_min": "-1"}, {**U8, "max": "256"},
+    {**U8, "exclusive_max": "256"}, {**U8, "min": "-0.5"}, {**U8, "max": "255.5"},
+    {**S8, "min": "-129"}, {**S8, "max": "128"}, {**S8, "exclusive_max": "128"},
+    {**U64, "max": str(ULONG_MAX + 1)}, {**S64, "min": str(LONG_MIN - 1)},
+    {**U3401, "max": str(2**SIZE_CEILING)}, {**S3401, "min": str(-(2 ** (SIZE_CEILING - 1)) - 1)},
+    {**U8, "exclusive_max": "0"}, {**U8, "exclusive_min": "255"},
+    {**U8, "min": "1", "multiple_of": "256"}, {**U8, "min": "201", "multiple_of": "100"},
+    {**S8, "max": "-1", "multiple_of": "200"}, {**U1, "exclusive_min": "0", "multiple_of": "2"},
+    # A bound written with an exponent, at a size's end and past it.
+    {**U8, "max": "2.56e2"}, {**U8, "min": "-1e0"},
+]  # fmt: skip
+# Options of a size that make a parser: each edge of the rules above, on its other side.
+SIZE_PARSER = [
+    U1, S1, U3401, S3401, {**U8, "min": "0", "max": "255"}, {**S8, "min": "-128", "max": "127"},
+    {**U8, "multiple_of": "256"}, {**U8, "min": "200", "multiple_of": "100"},
+    {**U8, "exclusive_max": "255"}, {**U8, "exclusive_min": "254"}, {**U8, "max": "10.5"},
+    {**U64, "max": str(ULONG_MAX)}, {**U3401, "max": str(2**SIZE_CEILING - 1)},
+    {**S3401, "min": str(-(2 ** (SIZE_CEILING - 1)))}, {**S8, "multiple_of": "1000"},
+    {**S8, "max": "-1", "multiple_of": "100"},
+    # A bound written with an exponent at a size's end, and bounds within a size that leave a
+    # fraction and no integer, which make a parser, as they do with no size.
+    {**U8, "max": "2.55e2"}, {**U8, "exclusive_min": "254", "exclusive_max": "255"},
+    {**U8, "min": "254.25", "max": "254.75"},
+]  # fmt: skip
+
+
+def choice_integer_size(w: Writer) -> None:
+    f = SIZE_FAMILY
+    cases = w.family(
+        f,
+        "An integer's size, of bits and signedness, judged by the integer reads alone: each end of"
+        " a size and one past it, signed and unsigned, from 1 bit to the ceiling of 3,401; based"
+        " integers, integral decimals and the other switches at those ends; the order of its"
+        " refusal against the length, the form, SPECIAL_VALUE, DECIMAL, an integer's digits,"
+        " RANGE, the bounds and the step; the other reads, which read as with none; options that"
+        " make no parser; and the read to an unsigned integer of 64 bits, with no size and under"
+        " one.",
+    )
+    for fmt in INTEGER_READS:
+        for signed, bits in itertools.product((False, True), EDGE_BITS):
+            size = size_of(bits, signed)
+            group = f"{fmt}.{'signed' if signed else 'unsigned'}-{bits}"
+            edges = size_edges(bits, signed)
+            if bits < SIZE_CEILING:
+                for value in edges:
+                    w.case(cases, f, group, fmt, str(value), size)
+                continue
+            # At the ceiling the ends have 1,024 digits, and a signed size's lower end its sign too,
+            # which the length refuses: each is read as a based integer as well.
+            for value in edges:
+                w.case(cases, f, group, fmt, str(value), {**size, "max_length": UPPER})
+            for value in edges:
+                w.case(cases, f, group, fmt, hexed(value), {**size, **RADIX, "max_length": UPPER})
+    for options, group in [(ALL_ON, "all-on"), ({**ALL_ON, **INTEGRAL}, "integral"),
+                           (JSON, "strict")]:  # fmt: skip
+        for text in UINT64_TEXTS:
+            if group == "strict" and not RFC_8259.fullmatch(text) and text not in ("", "+1"):
+                continue
+            w.case(cases, f, f"uint64.{group}", UINT64, text, options)
+    for bounds in UINT64_BOUNDS:
+        for text in UINT64_BOUND_TEXTS:
+            w.case(cases, f, "uint64.bounds", UINT64, text, bounds)
+    for text in ("000018446744073709551615", "000018446744073709551616", "-00"):
+        w.case(cases, f, "uint64.leading-zeros", UINT64, text, LZ)
+    for fmt, text, options in SIZE_ORDER:
+        w.case(cases, f, "order", fmt, text, options)
+    for fmt in INTEGER_READS:
+        for name, size in [("unsigned-8", U8), ("signed-8", S8)]:
+            for text in SIZE_BASED:
+                w.case(cases, f, f"{fmt}.based.{name}", fmt, text, {**size, **RADIX})
+            for text in SIZE_INTEGRAL:
+                w.case(cases, f, f"{fmt}.integral.{name}", fmt, text, {**size, **INTEGRAL})
+            for text, switch in SIZE_SPELLED:
+                w.case(cases, f, f"{fmt}.spelled.{name}", fmt, text, {**size, **switch})
+    for fmt in ("decimal", "binary64", "binary32", *HEX_FLOATS):
+        for name, size in [("unsigned-8", U8), ("signed-8", S8)]:
+            for text in SIZE_NONE_HEX if fmt in HEX_FLOATS else SIZE_NONE_TEXTS:
+                w.case(cases, f, f"{fmt}.no-size.{name}", fmt, text, size)
+    for fmt, text, options in SIZE_NONE_OTHER:
+        w.case(cases, f, "no-size", fmt, text, options)
+    for fmt in TYPED:
+        for options in NO_SIZE_PARSER:
+            w.refused(cases, f, f"{fmt}.options", fmt, options)
+    for fmt in (*INTEGER_READS, "decimal", "binary64"):
+        for options in SIZE_PARSER:
+            w.case(cases, f, f"{fmt}.parser", fmt, "200", options)
+    # A minus sign before a zero is no negative value: every size holds it.
+    for fmt in INTEGER_READS:
+        for size in (U8, U1):
+            w.case(cases, f, f"{fmt}.minus-zero", fmt, "-0", size)
+    # The ends whose text first passes the default length, 128 code points.
+    for fmt, text, size in SIZE_LENGTH_EDGES:
+        w.case(cases, f, "length-edges", fmt, text, size)
+    # Bounds within a size that leave a fraction and no integer: a parser is made.
+    for options in SIZE_PARSER[-2:]:
+        for fmt, text in FRACTION_RANGE_TEXTS:
+            w.case(cases, f, "fraction-range", fmt, text, options)
+    # A NaN to uint64 under a bound, with the switch and without it, as of int64.
+    for options in ({**SV, "max": "100"}, {**SV, "min": "0"}, {"max": "100"}, {**SV, **U8}):
+        w.case(cases, f, "uint64.nan-bounded", UINT64, ".nan", options)
+
+
+# Anchors of the size, held before its family is made: each answer that the cases README states of
+# a size, read under the options beside it. A string is the value read, a dict a decimal's, and
+# (reason or constraint, index) a refusal.
+SIZE_ANCHORS = [
+    # The text is no bit pattern: the size judges the value.
+    ("int64", "0xff", {**S8, **RADIX}, (SIZE, None)), ("uint64", "0xff", {**U8, **RADIX}, "255"),
+    ("integer", "-1", U8, (SIZE, None)), ("int64", "-0", U8, "0"), ("int64", "-1", S1, "-1"),
+    ("int64", "0", S1, "0"), ("int64", "1", S1, (SIZE, None)), ("int64", "1", U1, "1"),
+    ("int64", "2", U1, (SIZE, None)), ("int64", "0", U1, "0"), ("int64", "-1", U1, (SIZE, None)),
+    ("int64", "-128", S8, "-128"), ("int64", "127", S8, "127"),
+    ("int64", "-129", S8, (SIZE, None)), ("int64", "128", S8, (SIZE, None)),
+    ("uint64", "255", U8, "255"), ("uint64", "256", U8, (SIZE, None)),
+    # The other reads take it and read as with none.
+    ("decimal", "300", U8, {"exponent": "0", "unscaled": "300"}),
+    ("decimal", "-1", U8, {"exponent": "0", "unscaled": "-1"}),
+    ("binary64", "300", U8, "4072c00000000000"), ("binary64", "-1", U8, "bff0000000000000"),
+    ("binary32", "300", U8, "43960000"), ("binary32", "-1", U8, "bf800000"),
+    ("hex-float", "0x1p9", U8, "4080000000000000"),
+    ("binary64", ".nan", {**SV, **U8}, "7ff8000000000000"),
+    ("binary32", ".nan", {**SV, **U8}, "7fc00000"),
+    # The order.
+    ("int64", "1000", {**S8, "max_length": 3}, ("max_length", None)),
+    ("int64", "1234", {**S8, INTEGER_DIGITS: 3}, ("CHARACTER", 3)),
+    ("integer", ".inf", {**S8, **SV}, ("SPECIAL_VALUE", 0)),
+    ("integer", ".inf", {**U3401, **SV}, ("SPECIAL_VALUE", 0)),
+    ("int64", "1e3", S8, ("DECIMAL", 1)), ("int64", "1e3", {**S8, **INTEGRAL}, (SIZE, None)),
+    ("int64", "1000.5", {**S8, **INTEGRAL}, ("DECIMAL", 4)),
+    ("integer", "1e128", {**S64, **INTEGRAL}, (SIZE, None)),
+    ("integer", "1e128", INTEGRAL, ("max_length", None)),
+    ("integer", "1e200", {**U3401, **INTEGRAL}, ("max_length", None)),
+    ("int64", "9223372036854775808", S32, (SIZE, None)),
+    ("int64", "9223372036854775808", U64, ("RANGE", 0)), ("uint64", "-1", S8, ("RANGE", 0)),
+    ("uint64", "-129", S8, (SIZE, None)), ("int64", "300", {**U8, "max": "100"}, (SIZE, None)),
+    ("int64", "101", {**U8, "max": "100"}, ("max", None)),
+    # A refusal from the value's digits, and the value's digits, not those written.
+    ("integer", "1e700000000", {**S64, **INTEGRAL}, (SIZE, None)),
+    ("int64", "0000000000000000000000001", {**U8, **LZ}, "1"),
+    # A type narrower than the size.
+    ("int64", "9223372036854775808", size_of(128, True), ("RANGE", 0)),
+    # The ceiling: the signed size's lower end is past the length as decimal text.
+    ("integer", "-" + str(2**3400), {**S3401, "max_length": UPPER}, ("max_length", None)),
+    ("integer", "-0x1" + "0" * 850, {**S3401, **RADIX, "max_length": UPPER}, str(-(2**3400))),
+    # uint64 with no size.
+    ("uint64", "-1", JSON, ("RANGE", 0)), ("uint64", "-0", JSON, "0"),
+    ("uint64", "-0x0", RADIX, "0"), ("uint64", "1e20", INTEGRAL, ("RANGE", 0)),
+    ("uint64", "1e2147483648", INTEGRAL, ("RANGE", 0)),
+    ("uint64", "18446744073709551615", JSON, "18446744073709551615"),
+    ("uint64", "18446744073709551616", JSON, ("RANGE", 0)),
+    # A NaN to uint64 under a bound.
+    ("uint64", ".nan", {**SV, "max": "100"}, ("SPECIAL_VALUE", 0)),
+    ("uint64", ".nan", {"max": "100"}, ("NAN", 0)),
+    # A minus sign before a zero, under an unsigned size.
+    ("int64", "-0", U1, "0"), ("integer", "-0", U8, "0"), ("uint64", "-0", U1, "0"),
+    # The ends beside the default length of 128 code points.
+    ("integer", str(2**425 - 1), size_of(425, False), str(2**425 - 1)),
+    ("integer", str(2**426 - 1), size_of(426, False), ("max_length", None)),
+    ("integer", str(-(2**421)), size_of(422, True), str(-(2**421))),
+    ("integer", str(-(2**422)), size_of(423, True), ("max_length", None)),
+    ("integer", str(2**425 - 1), size_of(426, True), str(2**425 - 1)),
+    ("integer", str(2**426 - 1), size_of(427, True), ("max_length", None)),
+    # Bounds within a size that leave a fraction and no integer.
+    ("int64", "254", {**U8, "exclusive_min": "254", "exclusive_max": "255"}, ("exclusive_min", None)),
+    ("int64", "255", {**U8, "exclusive_min": "254", "exclusive_max": "255"}, ("exclusive_max", None)),
+]  # fmt: skip
+# Options of a size, and whether they make a parser, as the cases README states.
+SIZE_BUILD_ANCHORS = [
+    (size_of(0, False), False), (size_of(-1, True), False), (size_of(1, True), True),
+    (size_of(3401, True), True), (size_of(3401, False), True), (size_of(3402, False), False),
+    (size_of(3402, True), False), ({**U8, "min": "-1"}, False), ({**U8, "max": "256"}, False),
+    ({**U8, "exclusive_max": "256"}, False), ({**U8, "max": "255"}, True),
+    ({**U8, "exclusive_max": "0"}, False), ({**U8, "exclusive_min": "255"}, False),
+    ({**U8, "min": "201", "multiple_of": "100"}, False),
+    ({**U8, "min": "200", "multiple_of": "100"}, True), ({**U8, "multiple_of": "256"}, True),
+    ({**S8, "multiple_of": "1000"}, True), (size_of(INT_MAX, True), False),
+    ({**U8, "max": "2.55e2"}, True), ({**U8, "max": "2.56e2"}, False), ({**U8, "min": "-1e0"}, False),
+    ({**U8, "exclusive_min": "254", "exclusive_max": "255"}, True),
+    ({**U8, "min": "254.25", "max": "254.75"}, True),
+    ({**U8, "exclusive_max": "256"}, False), ({**U8, "exclusive_min": "-1"}, False),
+]  # fmt: skip
+
+
+def anchors_84() -> None:
+    """Stops the writer unless each anchor of the size is what the cases README states, and each
+    figure the README gives of its ends."""
+    for fmt, text, options, stated in SIZE_ANCHORS:
+        verdict, answer = read(fmt, options, text)
+        if verdict == "accepted":
+            got = answer
+        else:
+            got = (answer.get("reason") or answer.get("constraint"), answer.get("index"))
+        if got != stated:
+            raise SystemExit(f"the anchor {fmt} {text!r} under {options}: {got}, not {stated}")
+    for options, made in SIZE_BUILD_ANCHORS:
+        if builds(options) != made:
+            raise SystemExit(f"the anchor {options}: a parser made is {not made}")
+    figures = [
+        (len(str(2**SIZE_CEILING)), UPPER), (len(str(2 ** (SIZE_CEILING + 1))), UPPER + 1),
+        (len("-" + str(2 ** (SIZE_CEILING - 1))), UPPER + 1), (len("-0x1" + "0" * 850), 854),
+        (hexed(-(2 ** (SIZE_CEILING - 1))), "-0x1" + "0" * 850),
+        (len(str(2**425 - 1)), MAX_LENGTH), (len(str(2**426 - 1)), MAX_LENGTH + 1),
+        (len("-" + str(2**421)), MAX_LENGTH), (len("-" + str(2**422)), MAX_LENGTH + 1),
+        (len(str(ULONG_MAX)), 20),
+    ]  # fmt: skip
+    for got, stated in figures:
+        if got != stated:
+            raise SystemExit(f"a figure of the size is {got}, not {stated}")
 
 
 # The choices of #72 that the issue leaves open, each met within a family: the cases that another
