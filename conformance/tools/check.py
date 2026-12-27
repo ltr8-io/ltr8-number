@@ -49,7 +49,7 @@ GRAMMAR = {
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
 # The size of an integer, of ltr8-io/ltr8-number#84: an object of bits and signedness, which every
 # typed read takes, and the integer reads alone judge.
-SIZE = {"size": lc.an_object({"bits": lc.an_int(-lc.LARGEST), "signed": lc.a_bool})}
+SIZE = {"size": lc.an_object({"bits": lc.an_int(-(2**31), 2**31 - 1), "signed": lc.a_bool})}
 SYNTAX = {"CHARACTER": True, "END": True}
 # A special value that the grammar of number would read with allow_special_values, which is off.
 SPECIAL = {"NAN": True, "INFINITY": True}
@@ -433,12 +433,38 @@ def digit_count(run: str) -> int:
     return len(run.replace("_", ""))
 
 
+def stop(text: str, j: int, separators: bool) -> tuple:
+    """The refusal of a text the grammar reads no further than ``j``: ``END`` where the text ends
+    there, ``CHARACTER`` at ``j`` where it goes on. Where a separator stands at ``j`` and the
+    separators are on, the index is not worked out here, and the verdict alone is held."""
+    if j == len(text):
+        return ("syntax", "END", j)
+    if separators and text[j] == "_":
+        return ("syntax",)
+    return ("syntax", "CHARACTER", j)
+
+
 def numeral(text: str, options: dict):
-    """The text as the grammar reads it: ("syntax",) where it is no number; ("bound", index) where
-    an integer has more digits than ``max_integer_digits``, the index after the last it admits;
-    ("special", reason) of a special value; or ("number", negative, radix, whole, fraction,
-    exponent, marker), the runs as written and the index of the point or the exponent's letter, or
-    None where there is neither."""
+    """The text as the grammar reads it, held to the verdict alone where its index is not worked
+    out here: under a bound on digits, which may refuse before the grammar does, and after a sign
+    or at the start where a special value could begin, with the switch on."""
+    read = recognized(text, options)
+    if read[0] != "syntax" or len(read) == 1:
+        return read
+    unsigned = text[1:] if text[:1] in "+-" else text
+    if any(b in options for b in write_cases.DIGIT_BOUNDS) or (
+        options.get("allow_special_values") is True and unsigned[:1] == "."
+    ):
+        return ("syntax",)
+    return read
+
+
+def recognized(text: str, options: dict):
+    """The text as the grammar reads it: ("syntax", reason, index) where it is no number, or
+    ("syntax",) where the index is not worked out here; ("bound", index) where an integer has more
+    digits than ``max_integer_digits``, the index after the last it admits; ("special", reason) of
+    a special value; or ("number", negative, radix, whole, fraction, exponent, marker), the runs as
+    written and the index of the point or the exponent's letter, or None where there is neither."""
     on = {k for k, v in options.items() if v is True}
     i, negative = 0, False
     if text[:1] == "-" or (text[:1] == "+" and "allow_plus_sign" in on):
@@ -453,29 +479,32 @@ def numeral(text: str, options: dict):
         radix, alphabet = RADICES[rest[:2]]
         end = run_of(text, i + 2, alphabet, separators)
         if end == i + 2 or end != len(text):
-            return ("syntax",)
+            return stop(text, end, separators)
         return ("number", negative, radix, text[i + 2 :], "", None, None)
     whole_end = run_of(text, i, "0123456789", separators)
     whole = text[i:whole_end]
     if whole and whole[0] == "0" and digit_count(whole) > 1 and "allow_leading_zeros" not in on:
-        return ("syntax",)
+        # The grammar ends the integer at its zero, and the next character is no part of a number.
+        return stop(text, i + 1, separators)
     j, fraction, exponent, marker = whole_end, "", None, None
     if j < len(text) and text[j] == ".":
         marker, end = j, run_of(text, j + 1, "0123456789", separators)
         fraction, j = text[j + 1 : end], end
-        if not fraction or (not whole and "allow_leading_point" not in on):
-            return ("syntax",)
+        if not whole and "allow_leading_point" not in on:
+            return stop(text, marker, separators)
+        if not fraction:
+            return stop(text, end, separators)
     elif not whole:
-        return ("syntax",)
+        return stop(text, j, separators)
     if j < len(text) and text[j] in "eE" and "refuse_exponent" not in on:
         marker = j if marker is None else marker
         k = j + 1 + (text[j + 1 : j + 2] in ("+", "-"))
         end = run_of(text, k, "0123456789", separators)
         if end == k:
-            return ("syntax",)
+            return stop(text, k, separators)
         exponent, j = int(text[k:end].replace("_", "")) * (-1 if text[k - 1] == "-" else 1), end
     if j != len(text):
-        return ("syntax",)
+        return stop(text, j, separators)
     bounded = [b for b in write_cases.DIGIT_BOUNDS if b in options]
     if bounded and marker is not None:
         # A decimal under a bound on digits is held here to the grammar's verdict alone.
@@ -574,6 +603,8 @@ def integer_answer(fmt: str, text: str, options: dict) -> dict:
         return {"refused": {"constraint": "max_length"}}
     read = numeral(text, options)
     if read[0] == "syntax":
+        if len(read) == 3:
+            return {"refused": {"reason": read[1], "index": read[2]}}
         return {"syntax": True}
     if read[0] == "bound":
         return {"refused": {"reason": "CHARACTER", "index": read[1]}}
@@ -622,6 +653,8 @@ def decimal_answer(text: str, options: dict) -> dict | None:
         return {"refused": {"reason": read[1], "index": 0}}
     if read[0] == "bound":
         return {"refused": {"reason": "CHARACTER", "index": read[1]}}
+    if read[0] == "syntax" and len(read) == 3:
+        return {"refused": {"reason": read[1], "index": read[2]}}
     if read[0] != "number":
         return None
     _, negative, radix, whole, fraction, exponent, _ = read

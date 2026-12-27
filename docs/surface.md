@@ -247,6 +247,7 @@ the port makes it.
 | The bounds and the step | `min`, `exclusiveMin`, `max`, `exclusiveMax`, `multipleOf` | the same five names, fields of `NumberConstraintOptions`, which `NumberParserOptions` extends, each a `Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each given a `NumberBound`: an integer, a `BigInt` or a `BigDecimal` | `Min`, `ExclusiveMin`, `Max`, `ExclusiveMax`, `MultipleOf`, each a `*Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each an `int` or a `Decimal` |
 | Options that make no parser | `IllegalArgumentException` from `build()` | `RangeError` from `numberParser`; `numberOptionViolations(options)`, a list of `NumberOptionViolation`, each of a `NumberOptionRule`, `'OUT_OF_RANGE'` or `'CONFLICT'` | `BuildError` from `build()` | the `error` of `NewParser` | `ValueError`, or `TypeError` for a wrong type |
 | `int64` | `parseLong` | `parseInt64`, `tryParseInt64` | `parser.parse::<i64>` | `parser.ParseInt64` | `parser.parse_int64`, `parser.try_parse_int64`, an `int` |
+| `uint64`, of ltr8-io/ltr8-number#84, which no port has yet; the names are suggestions (The size of an integer, and an unsigned read) | `readUnsignedLong`, a `long` of the raw bits | `parseUint64`, `tryParseUint64`, a `bigint` | `parser.parse::<u64>` | `parser.ParseUint64`, a `uint64` | `parser.parse_uint64`, `parser.try_parse_uint64`, an `int` |
 | `integer` | `parseBigInteger` | `parseBigInt`, `tryParseBigInt` | `parser.parse::<BigInt>` | `parser.ParseBigInt`, a `*big.Int` | `parser.parse_int`, `parser.try_parse_int`, an `int` |
 | `binary64` | `parseDouble` | `parseNumber`, `tryParseNumber` | `parser.parse::<f64>` | `parser.ParseFloat64`, a `float64` | `parser.parse_float`, `parser.try_parse_float`, a `float` |
 | `binary32` | `parseBinary32`, a `float` | `parseBinary32`, `tryParseBinary32`, a `number` | `parser.parse::<f32>`, an `f32` | `parser.ParseFloat32`, a `float32` | `parser.parse_float32`, `parser.try_parse_float32`, a `float` |
@@ -300,6 +301,11 @@ This hub reads the twelve points so, as the issue recommended them:
     parser refuses nothing for it.
 12. The suite's cases and capabilities as the issue gives them, the size an object of two keys in
     a case's `options`.
+
+The readings that these points leave unstated are this hub's own, and the owner has not ruled on
+them: nine, listed at the end of [`conformance/cases/README.md`](../conformance/cases/README.md),
+The size of an integer. Two of them go past the letter of point 6: an exclusive bound one past a
+size's end makes no parser, and nor do bounds that leave no value inside the size.
 
 [`conformance/cases/README.md`](../conformance/cases/README.md), The size of an integer and Typed
 reads, states what each reads, and the capabilities `size` and `uint64` let a port without them
