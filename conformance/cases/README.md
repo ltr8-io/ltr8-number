@@ -22,6 +22,7 @@ this list onto its port's kind of refusal.
 |---|---|---|---|
 | `exponent` | `decimal` | the exponent of a decimal's leading digit, as decimal128 holds it | -6,176 to 6,144 |
 | `RANGE` | `int64` | a signed 64-bit integer | -2^63 to 2^63 - 1 |
+| `RANGE` | `uint64` | an unsigned 64-bit integer | 0 to 2^64 - 1 |
 
 `max_length` is a constraint, which a caller raises up to its ceiling. A text over a
 `max_length` at its ceiling can be moved no further. The digits of an `integer`'s value are held to
@@ -29,7 +30,7 @@ the same option, and need no row of their own.
 
 | `max_length` of | Default | Ceiling |
 |---|---:|---:|
-| `number`, `rational`, `complex`, `hex-float`, `hex-float32`, `binary32`, `binary64`, `int64`, `integer`, `decimal` | 128 | 1,024 |
+| `number`, `rational`, `complex`, `hex-float`, `hex-float32`, `binary32`, `binary64`, `int64`, `uint64`, `integer`, `decimal` | 128 | 1,024 |
 
 `refuse_overflow` is a constraint and no limit: the caller turns it off, and a float read answers
 an infinity.
@@ -355,6 +356,7 @@ case holds `written`. A format is named by what its value holds.
 | `hex-float32` | the `hex-float` read to the nearest binary32 | its bits |
 | `binary32` | the `number` read to the nearest IEEE 754 binary32 | its bits |
 | `int64` | the `number` read to a signed integer of 64 bits | its decimal string |
+| `uint64` | the `number` read to an unsigned integer of 64 bits | its decimal string |
 | `integer` | the `number` read to an integer of any size | its decimal string |
 | `binary64` | the `number` read to the nearest IEEE 754 binary64 | its bits |
 | `decimal` | the `number` read to a decimal, its digits as written | `{"exponent", "unscaled"}` |
@@ -711,7 +713,7 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   with a sign. A part not written is absent from the form. A magnitude is as written, exponent
   included; the unit, `i` or `j`, is not held. So the form of `42` is `real` `42`, and that of
   `42+0i` is `real` `42`, `imaginary_sign` `+` and `imaginary` `0`.
-- **An `int64` or `integer`** is the integer as a decimal string.
+- **An `int64`, `uint64` or `integer`** is the integer as a decimal string.
 - **A `binary64`** is the 16 lower-case hexadecimal digits of its IEEE 754 binary64 bits, sign bit
   first: `-0` is `8000000000000000`, and NaN is `7ff8000000000000`. A port that cannot tell one
   NaN from another holds every NaN as this one; the bits stated bind a port that can.
@@ -757,17 +759,18 @@ that.
 
 ### Typed reads
 
-`int64`, `integer`, `decimal`, `binary64`, `binary32`, `hex-float` and `hex-float32` are reads of a
-parser, made from a grammar and options. Each first reads the text as `number`, but `hex-float` and
-`hex-float32` as `hex-float`, and refuses it for its length or its form. So no read of a `number`
-takes a hexadecimal float, under any switch: to `binary64` and `binary32` alike, `0x1p0` is
-`CHARACTER` at 1, and at 3 with `allow_radix_prefixes`. Then, of a text the grammar reads:
+`int64`, `uint64`, `integer`, `decimal`, `binary64`, `binary32`, `hex-float` and `hex-float32` are
+reads of a parser, made from a grammar and options. Each first reads the text as `number`, but
+`hex-float` and `hex-float32` as `hex-float`, and refuses it for its length or its form. So no read
+of a `number` takes a hexadecimal float, under any switch: to `binary64` and `binary32` alike,
+`0x1p0` is `CHARACTER` at 1, and at 3 with `allow_radix_prefixes`. Then, of a text the grammar
+reads:
 
 | Reason | What is wrong | `index` |
 |---|---|---|
-| `SPECIAL_VALUE` | a special value, to `int64`, `integer` or `decimal` | 0 |
-| `DECIMAL` | a decimal to `int64` or `integer`, without `allow_integral_decimals`, or with it where its value is no integer | the point, or the exponent's letter where there is none |
-| `RANGE` | a value `int64` cannot hold | 0 |
+| `SPECIAL_VALUE` | a special value, to `int64`, `uint64`, `integer` or `decimal` | 0 |
+| `DECIMAL` | a decimal to `int64`, `uint64` or `integer`, without `allow_integral_decimals`, or with it where its value is no integer | the point, or the exponent's letter where there is none |
+| `RANGE` | a value `int64` or `uint64` cannot hold | 0 |
 
 `SPECIAL_VALUE` is of a special value the grammar reads, with `allow_special_values`. Without the
 switch such a text is refused by the grammar first, `NAN` or `INFINITY` (Refusals of the grammar),
@@ -781,10 +784,18 @@ step is set: there it is `NAN` at 0, as without the switch (The options).
 - `int64` holds -2^63 to 2^63 - 1. With `allow_integral_decimals`, a decimal whose value is an
   integer outside that range is `RANGE`, and one whose value is no integer is `DECIMAL` however
   many digits it has: `99999999999999999999.5` is `DECIMAL`.
+- `uint64` holds 0 to 2^64 - 1, of ltr8-io/ltr8-number#84, and is refused past either end as
+  `int64` is. `-1` is `RANGE`, and `-0` and, with `allow_radix_prefixes`, `-0x0` are 0. With
+  `allow_integral_decimals`, `1e20` and `1e2147483648` are `RANGE`, the second judged from its
+  digits. `18446744073709551615` is read, and `18446744073709551616` is `RANGE`. A `RANGE`
+  refusal's figure is the end of the type's range the value is past (`docs/surface.md`, A refusal).
+  The upper end of `uint64`'s, 2^64 - 1, has no place in a figure that is a signed 64-bit integer,
+  as the Java's, the Rust's and the Go's are, and there the figure is the end's raw bits, -1; the
+  TypeScript's and the Python's are the end itself. No case states a figure.
 - `integer` holds `max_length` on its value's digits too, those it has when written out with no
   exponent, sign or leading zero. A value of more is refused for `max_length`, whatever the bounds.
   It is judged from the digits and the exponent, before the value is built: after the form,
-  `SPECIAL_VALUE` and `DECIMAL`, and before the bounds. Of a decimal read with
+  `SPECIAL_VALUE`, `DECIMAL` and a size, and before the bounds. Of a decimal read with
   `allow_integral_decimals`, they are the integer's. By default `1e127` is read, `1e128` and
   `1e700000000` are refused, and `0e700000000` is 0. A text with no exponent never has more digits
   than code points, so this refuses none that its own length does not.
@@ -814,8 +825,10 @@ step is set: there it is `NAN` at 0, as without the switch (The options).
   points, so it does not say that the text is too long.
 - In judging order a typed read's refusals are the constraints `min_length` and `max_length`, then
   the limit `exponent` of a `decimal` or the constraint `refuse_overflow` of a float, and then the
-  bounds and the step. The form, and `SPECIAL_VALUE`, `DECIMAL`, `RANGE` and the `NAN` of a NaN
-  under a bound, are judged after the length and before those.
+  bounds and the step. The form, and `SPECIAL_VALUE`, `DECIMAL`, a size, `RANGE` and the `NAN` of
+  a NaN under a bound, are judged after the length and before those.
+- A size is judged after `SPECIAL_VALUE` and `DECIMAL`, and before an `integer`'s `max_length` on
+  its value's digits and `RANGE` (The size of an integer).
 - `RANGE` is judged before the bounds and the step.
 
 ### A float
@@ -894,12 +907,12 @@ a number. `rational`, `complex`, `hex-float` and `hex-float32` take them and rea
 Each is 1 to 1,024. A grammar is not built, and the case is `{"options": true}`, where one is
 outside that, or where `max_decimal_integer_digits` is above `max_integer_digits`: for `scan` as for
 the rest, and in each format. In a typed read a bound is of the form. It is judged after
-`min_length` and `max_length`, and before `SPECIAL_VALUE`, `DECIMAL`, `RANGE`, `integer`'s
+`min_length` and `max_length`, and before `SPECIAL_VALUE`, `DECIMAL`, a size, `RANGE`, `integer`'s
 `max_length` on its value's digits, the limit `exponent`, `refuse_overflow`, and the bounds and the
 step on the value. The groups `choice-digit-bounds.order.*` state the order.
 
-`int64` and `integer` take `allow_integral_decimals`, a boolean: a decimal whose value is an
-integer, `1.0`, `1e3`, `100e-2`, is read as that integer.
+`int64`, `uint64` and `integer` take `allow_integral_decimals`, a boolean: a decimal whose value is
+an integer, `1.0`, `1e3`, `100e-2`, is read as that integer.
 
 `binary64`, `binary32`, `hex-float` and `hex-float32` take `refuse_overflow`, a boolean, off until
 given `true`: a finite text that rounds to an infinity is refused for `refuse_overflow` (A float).
@@ -959,12 +972,91 @@ skipped, and asserts their number.
 A bound or a step has at most 1,024 digits, those of its unscaled value, the digits as written, and
 the power of ten beside them is -8,192 to 8,192: `0.1e8193` is within it.
 
-A parser is not built, and the case is the same, where a bound or the step is past either size;
+A parser is not built, and the case is the same, where a bound or the step is past either of those;
 where `min` and `exclusive_min` are both set, or `max` and `exclusive_max`; where `multiple_of` is
 not above zero; where the lower bound is above the upper, or equal to it with either exclusive; or
 where no multiple of `multiple_of` lies between them. Whether options are coherent is judged apart
 from the read they are given to: a `min` of `1e30` builds a parser whose `int64` read refuses every
 text.
+
+### The size of an integer
+
+The typed reads take `size`, of ltr8-io/ltr8-number#84, unset unless given. It is an object of two
+keys given together, `bits`, an integer, and `signed`, a boolean:
+`{"size": {"bits": 64, "signed": false}}` is an unsigned size of 64 bits. With N bits a signed size
+holds two's complement's range, -2^(N-1) to 2^(N-1) - 1, and an unsigned one the raw bits', 0 to
+2^N - 1. With no size an integer is held to none, which is RFC 8259's reading.
+
+The size judges the value read. Nothing in the text is a bit pattern: it is decimal digits with a
+sign, or a based integer under `allow_radix_prefixes`. So `0xff` is 255, which a signed size of 8
+bits refuses and an unsigned one holds, and `-1` under an unsigned size is refused, and is not
+2^N - 1. `-0` is 0, which every size holds. With 1 bit a signed size holds -1 and 0, and an
+unsigned one 0 and 1.
+
+The integer reads alone judge it: `int64`, `uint64` and `integer`. `decimal`, `binary64`,
+`binary32`, `hex-float` and `hex-float32` take it and read as with none: under an unsigned size of
+8 bits, `300` and `-1` are read by each that reads a `number`, and `0x1p9` by `hex-float`. A size
+is none of the five bounds, so with `allow_special_values` `.nan` is read by `binary64` and
+`binary32` under a size alone. `number`, `scan`, `rational` and `complex` take no size.
+
+A value outside the size is refused for the constraint `size`, as every constraint is named for its
+option, with no index. A port's refusal carries the bits as its figure, where it carries the figure
+of a length, and the signedness in a field of its own (`docs/surface.md`, A refusal). It names no
+end: a negative value is past the lower end, and any other past the upper. A case states the
+constraint's name alone, as the contract has a constraint, and the figure and the signedness are
+the case's own option, as the figure of a writer's `max_integer_digits` is (Writing).
+
+A size is judged after the text's length, its form, the bounds on digits, `SPECIAL_VALUE` and
+`DECIMAL`, and before an `integer`'s `max_length` on its value's digits, `RANGE`, the bounds and the
+step. So a value past a size and past the type it is read to, or past a size and a bound, is
+refused for the size:
+
+- under a signed size of 8 bits, `1000` is `max_length` under a `max_length` of 3, and `1234`
+  `CHARACTER` at 3 under a `max_integer_digits` of 3;
+- with `allow_special_values`, `.inf` is `SPECIAL_VALUE` at 0 to `integer` under any size;
+- `1e3` is `DECIMAL` at 1 under a signed size of 8 bits, and with `allow_integral_decimals` it is
+  `size`; `1000.5` is `DECIMAL` at 4 with it;
+- with `allow_integral_decimals`, `1e128` to `integer` is `max_length` with no size, and `size`
+  under a signed size of 64 bits; under an unsigned size of 3,401 bits, `1e200` is `max_length`;
+- `9223372036854775808` to `int64` is `size` under a signed size of 32 bits, and `RANGE` under an
+  unsigned one of 64; to `uint64`, under a signed size of 8 bits, `-1` is `RANGE` and `-129` `size`;
+- under an unsigned size of 8 bits and a `max` of 100, `300` is `size` and `101` is `max`, and so of
+  each bound and the step.
+
+A size bounds the digits a value can have. A read may count a value's digits from its digits and
+its exponent, and refuse one of more than its size's ends have before it builds it: that refusal is
+`size` still, whatever path a port takes to it. With `allow_integral_decimals`, `1e700000000` to
+`integer` under a signed size of 64 bits is `size`. It is the value's digits that are counted, and
+not the digits as written: with `allow_leading_zeros`, `0000000000000000000000001` to `int64` is 1,
+which an unsigned size of 8 bits holds.
+
+A read to a type narrower than the size meets `RANGE`, as with no size, and the parser is made:
+`9223372036854775808` to `int64` under a signed size of 128 bits is `RANGE`.
+
+A parser is not built, and the case is `{"options": true}`, where `bits` is 0 or below; where it is
+above 3,401; where a bound, `min`, `exclusive_min`, `max` or `exclusive_max`, lies outside the
+size's range, whichever its kind; or where the bounds and the size leave no value, or no multiple of
+`multiple_of`, between them. The rules of the bounds above are judged over the range the two leave,
+a size's end standing for a bound not given. So under an unsigned size of 8 bits, a `min` of -1, a
+`max` of 256 and an `exclusive_max` of 256 make none, and a `max` of 255 makes one; an
+`exclusive_max` of 0 makes none, and nor does an `exclusive_min` of 255; a `min` of 201 and a
+`multiple_of` of 100 make none, and a `min` of 200 and the same step make one. A `multiple_of` of
+256 with no bound makes one, as a `multiple_of` of 1,000 does under a signed size of 8 bits, since 0
+is a multiple within every size; the step itself is held to no size. As with every option, this is
+judged apart from the read the options are given to: a `bits` of 0 makes no parser for `binary64`
+either.
+
+A port whose type for `bits` holds no negative cannot be given one, and that is its refusal: its
+reader passes the 24 cases of a `bits` below zero, as cases run and not skipped, and asserts their
+number.
+
+The ceiling, 3,401 bits, signed and unsigned, is the most whose ends have no more digits than a
+bound may hold, 1,024: 2^3401 has 1,024 digits, and 2^3402 has 1,025, so 3,402 bits make no parser.
+At the ceiling the lower end of a signed size, -2^3400, is 1,025 code points as decimal text, with
+its sign, and a text the length refuses never reaches the size: it is `max_length` under a
+`max_length` of 1,024, and with `allow_radix_prefixes` it is read as a based integer of 854 code
+points. An unsigned size past 425 bits, and a signed one past 426, has an end of more than 128
+digits, the default `max_length`, so a caller who reads its ends raises the length.
 
 ## Writing
 
@@ -1068,11 +1160,13 @@ port reads it as unset.
 |---|---:|---|
 | `octets` | 779 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
-| `allow_leading_zeros` | 9,244 | its grammar has no switch for leading zeros |
+| `allow_leading_zeros` | 9,274 | its grammar has no switch for leading zeros |
 | `refuse_exponent` | 9,238 | its grammar has no switch that refuses an exponent |
-| `digit_bounds` | 7,012 | its grammar has no bound on digits |
+| `digit_bounds` | 7,014 | its grammar has no bound on digits |
 | `decimal_writer` | 884 | it has no writer of an exact decimal to places |
 | `exponent_past_int32` | 14 | it cannot build a decimal of an exponent past an `int32` |
+| `size` | 932 | it has no size of an integer |
+| `uint64` | 384 | it has no read to an unsigned integer of 64 bits |
 
 A case whose `options` give `allow_leading_zeros`, `true` or `false`, marks the capability of that
 name, and one whose `options` give `refuse_exponent` marks that one; a case that gives both marks
@@ -1091,6 +1185,11 @@ value that says it is unset, so no case gives one unset. A port has the three bo
 the writer or none, and declares the one capability it lacks. A case of `decimal-text` whose value's
 exponent is 2,147,483,648, one past an `int32`, marks `exponent_past_int32` as well: a port whose
 public decimal takes an exponent of an `int32` cannot build its value.
+
+A case whose `options` give `size` marks the capability of that name, whatever its figure: a size
+that makes no parser is still an option that a port without one cannot give. Every case of `uint64`
+marks `uint64`, and one of them under a size marks both. A port without the size declares `size`,
+and one without the read `uint64`; both are of ltr8-io/ltr8-number#84.
 
 ## The choices
 
@@ -1128,6 +1227,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`choice-decimal-text`](choice-decimal-text.json) | 851 | An exact decimal written as plain text to a number of places: each rounding at a tie and beside it, of either sign and each parity, to 0, 1 and 3 places; zeros, signed and rounded to; `min_fraction_digits` 0, 1 and 3; `max_integer_digits` at its figure, one past it after rounding and far past it; many places and large values under no option; trailing zeros dropped; options given at their defaults; the options that make no writer; and values of a vast scale, to the largest the value states, far below half a unit; at a tie, one digit either side of it far down, and where the places dropped equal the precision, at 0, 3 and 1,024 places; of a vast positive exponent; trailing zeros of a vast precision; and a zero of a positive exponent | the library's writer, ltr8-io/ltr8-number#72, this README, Writing |
 | [`choice-decimal-exponent`](choice-decimal-exponent.json) | 97 | The exponent of an exact decimal, held to IEEE 754 decimal128's, subnormals included: each end and one past it, of either sign and of several digits; values of more digits written out than the default length, read at it; exponents past an int64; zeros of any exponent, clamped; the rule under the switches, the length and the bounds, and after the length and the form; and an integer, which keeps its limit on digits written out | IEEE 754 decimal128's exponent range; this README, Typed reads |
 | [`choice-digit-bounds`](choice-digit-bounds.json) | 6,711 | Texts at, below and past each of `max_integer_digits`, `max_decimal_integer_digits` and `max_fraction_digits`, set alone and together, beside the switches of ltr8-io/ltr8-number#71 and the five: digits counted as written, leading and trailing zeros among them, and no separator, sign, prefix or digit of an exponent; a scan, which a bound refuses and does not end early; every typed read; what no bound holds; the order of the refusals; a bound of 1,024; the options that build no grammar; a separator after the last digit a bound admits; and separators within each run a bound holds, at the bound and one past it | the library's grammar and its bounds, ltr8-io/ltr8-number#72, this README, The bounds on digits |
+| [`choice-integer-size`](choice-integer-size.json) | 1,090 | An integer's size, of bits and signedness, judged by the integer reads alone: each end of a size and one past it, signed and unsigned, from 1 bit to the ceiling of 3,401, decimal and, at the ceiling, based; based integers, integral decimals, a plus sign, separators and leading zeros at the ends of 8 bits; the order of its refusal against the length, the form, `SPECIAL_VALUE`, `DECIMAL`, an integer's digits, `RANGE`, each bound and the step, each beside the other alone; a read to a type narrower than the size; the other reads, which read as with none; the options that make no parser and those beside them that make one; and `uint64`, with no size at both ends of its range and past them, with integral decimals, based integers, its bounds and leading zeros | the library's options, ltr8-io/ltr8-number#84, this README, The size of an integer |
 | [`choice-hex-float`](choice-hex-float.json) | 84 | C99's hexadecimal floating constant (section 6.4.4.2), narrowed, read to the nearest binary64: halfway points, overflow, underflow, exponents longer than any integer | the library's grammar: lower-case `0x`, no suffix, a sign; IEEE 754 rounding |
 | [`choice-leading-zeros`](choice-leading-zeros.json) | 6,112 | Texts with leading zeros and without, under `allow_leading_zeros` and `refuse_exponent` each unset and set, alone and together, beside the five switches: before each kind of part, of each sign, with separators, before a prefix and a special value, beside a digit of another script; each rational's numerator and denominator, a denominator of zeros alone among them; each magnitude of a complex; a hexadecimal float; the edges of each typed read; a length and one past it, every zero counted; the texts `-` and `1.` of the issue's table in every format; each switch given `false`, alone and beside the other set | the library's grammar and its switch `allow_leading_zeros`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-hex-float32`](choice-hex-float32.json) | 86 | The same texts, and those at and beside the points a binary32 rounds at, read to the nearest binary32, rounded once | the library's grammar; IEEE 754 rounding |
@@ -1148,11 +1248,12 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 27,266 | | |
+| Total | 28,356 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
-`choice-leading-zeros` and `choice-digit-bounds`, each of which asks the default maximum length,
-that the default would refuse states a `max_length` of 1,024, unless that would refuse it too.
+`choice-leading-zeros`, `choice-digit-bounds` and `choice-integer-size`, each of which asks the
+default maximum length, that the default would refuse states a `max_length` of 1,024, unless that
+would refuse it too.
 
 The family `rfc-9651` reads under RFC 9651's grammar, as The bounds on digits gives it, and writes
 under RFC 9651's setting: `max_fraction_digits` 3, `min_fraction_digits` 1, `half_even` and
@@ -1209,6 +1310,19 @@ of a value's scale: the integers round from the value's digits and its exponent,
 `decimal` makes the value from its sign, digits and exponent, with no arithmetic, and rounds it
 under a context of the host's widest exponents. The anchors hold a table of values of a vast scale
 and a zero of a positive exponent, each under both roundings, against both derivations.
+
+The size of ltr8-io/ltr8-number#84 is judged by the writer in its read, and `check.py` works out
+each case of a size, and each of `uint64`, a second time from the text and the options alone, by a
+reading of the grammar and of the order of its own: the length, the form, `SPECIAL_VALUE`,
+`DECIMAL`, the size, an integer's digits, `RANGE`, the bounds and the step, and whether the options
+make a parser. It holds a text that its reading finds no number to a refusal of the grammar,
+`CHARACTER` or `END`, and not to an index. A read of a float under a size is worked out with the
+other floats, as with no size, and a `decimal` as its text writes it. `check.py` holds the count of
+the cases of a `bits` below zero that The size of an integer states. Before the family is made, the
+writer holds anchors: a text for each answer that The size of an integer and Typed reads state of a
+size and of `uint64`, each set of options that section gives as making a parser or none, and each
+figure it gives of a size's ends. Every integer of a size, its ends and its bounds, is Python's
+`int` or `Fraction` in both, and never a float.
 
 Values are Python's `int` and `fractions.Fraction`. A binary64 and a binary32
 are rounded by the writer from the exact value, in integers; the binary64 of a decimal text is held

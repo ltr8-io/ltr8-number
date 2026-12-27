@@ -263,6 +263,89 @@ has the reasons. The form of a `number` holds a text past the greatest binary64 
 gives its exact value, its exponent held to decimal128's: that covers the range of a binary128,
 and not that of a binary256.
 
+### The size of an integer, and an unsigned read
+
+ltr8-io/ltr8-number#84 proposes two things in every port: a size of an integer, one option of two
+parts, `bits` and `signed`; and a read and a write of an unsigned 64-bit value to a host type. The
+owner, of the issue:
+
+> the issue #84 looks good and I agree with the limits.
+
+The manager then asked: "Do you take the recommendation on all twelve points of issue 84, including
+points 6 and 10?" The owner:
+
+> yes.. take the recommendation on all twelve points
+
+This hub reads the twelve points so, as the issue recommended them:
+
+1. One option, `size`, of `bits` and `signed`, unset where not given. The names below are
+   suggestions, settled in each port's pull request.
+2. The integer reads alone judge it, `int64`, `uint64` and `integer`; a parser's other reads take
+   it and read as with none.
+3. A value outside the size is refused as a constraint of its own, `SIZE`.
+4. The refusal carries the bits as its figure, and the signedness in a field of its own, and names
+   no end.
+5. The order: after the text's refusals, `SPECIAL_VALUE` and `DECIMAL`; before an `integer`'s
+   `max_length` on its value's digits, `RANGE`, the bounds and the step.
+6. No parser is made for `bits` of 0 or below, `bits` past the ceiling, a bound outside the size's
+   range, or no multiple of the step within both.
+7. The ceiling is 3,401 bits, signed and unsigned: 2^3401 has 1,024 digits, a bound's most.
+8. A refusal made early, from the value's digits, is still `SIZE`.
+9. Every port reads and writes an unsigned 64-bit value to a host type by a read and a write of its
+   own name, and the suite has a format `uint64`. The Java answers a `long` of the raw bits, stated
+   in [`differences.md`](differences.md). No size changes what a signed read or write answers.
+10. The figure of an unsigned read's `RANGE` at its upper end, where a limit's figure is a signed
+    64-bit integer, is its raw bits, -1.
+11. A read to a host type narrower than the size meets `RANGE`, as with no size, and building the
+    parser refuses nothing for it.
+12. The suite's cases and capabilities as the issue gives them, the size an object of two keys in
+    a case's `options`.
+
+[`conformance/cases/README.md`](../conformance/cases/README.md), The size of an integer and Typed
+reads, states what each reads, and the capabilities `size` and `uint64` let a port without them
+decline their cases. No port has either yet. `SIZE` is a new constraint, and `uint64` a new read,
+so each port adds them in its next minor version, released by every port together, and not in a
+patch (this hub's `CLAUDE.md`, Versions). No version is set here.
+
+The names the issue suggests, each settled in that port's pull request:
+
+| Question | Java | TypeScript | Rust | Go | Python |
+|---|---|---|---|---|---|
+| The size, of `bits` and `signed` | `size(int bits, boolean signed)` on the parser's builder, or `size(IntegerSize)`, with `IntegerSize.signed(64)` and `IntegerSize.unsigned(64)` | `size: { bits: 64, signed: false }`, a field of `NumberParserOptions` | `.size(IntegerSize { bits: 64, signed: false })` on `NumberParser::builder(grammar)` | `Size IntegerSize`, a field of `ParserOptions`, of `Bits` and `Signed`, whose `Bits` of 0 is one not set, as `MaxLength`'s 0 is | `size=IntegerSize(bits=64, signed=False)` by keyword, a frozen dataclass |
+| `uint64`: the read | `readUnsignedLong`, after the JDK's `Long.parseUnsignedLong`, a `long` of the raw bits; and `readUnsignedInt`, an `int` of them | `parseUint64`, `tryParseUint64`, a `bigint` of 0 to 2^64 - 1 | `parser.parse::<u64>`, `FromNumber` implemented for `u64` | `parser.ParseUint64`, a `uint64` | `parser.parse_uint64`, `parser.try_parse_uint64`, an `int` of 0 to 2^64 - 1 |
+| An unsigned write, where the port writes an integer | `writeUnsigned(StringBuilder, long)` and `writeUnsigned(StringBuilder, int)`, after `Long.toUnsignedString` | a `bigint` write writes the value | the write of a `u64` | the write of a `uint64` | an `int` write writes the value |
+
+A value outside the size is refused with the port's constraint refusal, named as every constraint
+is, for its option in the port's casing: `SIZE` in the Java's. Its figure is the bits, where a
+length's figure is today: `bound()` in the Java, `bound` in the TypeScript, the Rust and the Python,
+and `Bound` in the Go. The signedness is a field each port adds beside it, named in its pull
+request. The refusal names no end, since the value's sign, which the caller holds in its text, says
+which: a negative value is past the lower end, and any other past the upper.
+
+The figure of `uint64`'s `RANGE` is the end of its range the value is past, 0 or 2^64 - 1. The
+upper end has no place in a figure that is a signed 64-bit integer, the Java's `long bound()`, the
+Rust's `i64` and the Go's `int64`, and there it is the end's raw bits, -1. The TypeScript's
+`bigint` and the Python's `int` hold the end itself, `2n**64n - 1n` and 2^64 - 1. The index is the
+number's first character, as `int64`'s is.
+
+The suite states reads, and none of its formats writes an integer, so no case states a write. What
+a write answers:
+
+- An unsigned write writes the number its bits hold: the Java's `writeUnsigned` of the `long` -1
+  writes `18446744073709551615`, as the JDK's `Long.toUnsignedString(-1L)` does.
+- No size changes what a signed read or write answers, but to refuse a value outside it for `SIZE`.
+  In the Java's draft ltr8-io/ltr8-number-java#31, `write(StringBuilder, -1L)` writes `-1`, or is
+  refused as `SIZE` under an unsigned size; it never writes `18446744073709551615`. A `long` of -1
+  written as that because of a builder's setting would be a wrong number, and silent. A raw-bits
+  write is asked for by its own name at the call.
+- A write under a size, where a port's configured parser writes as well as reads, refuses a value
+  outside the size as a read does. Whether a library's configured object writes is open, on
+  ltr8-io/ltr8-io-standards#99.
+
+An unsigned value of 8 or 16 bits is held as itself by a wider signed type, and one of 32 by a
+64-bit type, so in the Java a read of a `short`, an `int` or a `long` serves them. Narrower reads,
+signed and unsigned, stay each port's own: the suite has no format for them.
+
 ## A refusal
 
 | Question | Java | TypeScript | Rust | Go | Python |

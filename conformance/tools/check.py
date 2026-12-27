@@ -5,7 +5,12 @@ table of choices names, row by row, exactly the cases ``write_cases.choices`` fi
 It works out each read of a float a second way, with none of the writer's arithmetic: the overflow,
 the bounds and the nearest float; and each read of ``.nan`` to a binary64 or a binary32 with
 ``allow_special_values``: refused for its length where its length is broken, refused ``NAN`` at 0
-under a bound or a step, and read as the NaN otherwise. Exits 1 on any fault, naming each.
+under a bound or a step, and read as the NaN otherwise. It works out each case of an integer's size,
+and each of ``uint64``, of ltr8-io/ltr8-number#84, a second way, from the text and the options
+alone: whether the options make a parser, and the length, the form, ``SPECIAL_VALUE``,
+``DECIMAL``, the size, an integer's digits, ``RANGE``, the bounds and the step, in that order; and
+it holds the README's count of the cases of a ``bits`` below zero. Exits 1 on any fault, naming
+each.
 
 usage: check.py [--cases DIR]
 
@@ -17,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import struct
 import sys
@@ -41,6 +47,9 @@ GRAMMAR = {
     **dict.fromkeys(write_cases.DIGIT_BOUNDS, lc.an_int(-lc.LARGEST)),
 }
 BOUNDS = dict.fromkeys(write_cases.BOUNDS, lc.a_string(DECIMAL))
+# The size of an integer, of ltr8-io/ltr8-number#84: an object of bits and signedness, which every
+# typed read takes, and the integer reads alone judge.
+SIZE = {"size": lc.an_object({"bits": lc.an_int(-lc.LARGEST), "signed": lc.a_bool})}
 SYNTAX = {"CHARACTER": True, "END": True}
 # A special value that the grammar of number would read with allow_special_values, which is off.
 SPECIAL = {"NAN": True, "INFINITY": True}
@@ -48,6 +57,8 @@ NUMBER = {**SYNTAX, **SPECIAL}
 TYPED = {**NUMBER, "DECIMAL": True, "SPECIAL_VALUE": True, "RANGE": True}
 UNRANGED = {reason: at for reason, at in TYPED.items() if reason != "RANGE"}
 FLOAT_RULES = frozenset({"refuse_overflow"})
+SIZED = frozenset(SIZE)
+NATURAL = r"0|[1-9][0-9]*"
 SIGN = lc.a_string(r"[+-]")
 
 
@@ -150,7 +161,7 @@ def typed(
     name: str, value, switch: str | None = None, reasons=TYPED, rules=frozenset()
 ) -> lc.Format:
     """A format a parser reads, with the bounds, the step, a switch and constraints of its own."""
-    options = {**GRAMMAR, **BOUNDS}
+    options = {**GRAMMAR, **BOUNDS, **SIZE}
     if switch:
         options[switch] = lc.a_bool
     return lc.Format(
@@ -170,7 +181,10 @@ def marks(case: dict) -> list[str]:
     refuse_exponent, of ltr8-io/ltr8-number#71, true or false; a case of a format a grammar reads
     whose options give a bound of ltr8-io/ltr8-number#72, digit_bounds; and every case of the
     writer of #72, decimal_writer, and of those each whose value's exponent is past an int32,
-    exponent_past_int32."""
+    exponent_past_int32; and, of ltr8-io/ltr8-number#84, a case whose options give a size, size,
+    and every case of uint64, uint64."""
+    if case.get("format") == "uint64":
+        return ["uint64", *marks({**case, "format": None})]
     if case.get("format") == write_cases.WRITER:
         value = case.get("value")
         exponent = value.get("exponent") if isinstance(value, dict) else None
@@ -183,6 +197,8 @@ def marks(case: dict) -> list[str]:
     found = [s for s in switches if isinstance(options.get(s), bool)]
     if any(b in options for b in write_cases.DIGIT_BOUNDS):
         found.append("digit_bounds")
+    if "size" in options:
+        found.append("size")
     return found
 
 
@@ -206,8 +222,11 @@ SPEC = lc.Spec(
             "hex-float32", lc.a_string(BITS32), "refuse_overflow", SYNTAX, FLOAT_RULES
         ),
         "binary32": typed("binary32", lc.a_string(BITS32), "refuse_overflow", NUMBER, FLOAT_RULES),
-        "int64": typed("int64", lc.a_string(INTEGER), "allow_integral_decimals"),
-        "integer": typed("integer", lc.a_string(INTEGER), "allow_integral_decimals", UNRANGED),
+        "int64": typed("int64", lc.a_string(INTEGER), "allow_integral_decimals", rules=SIZED),
+        "integer": typed(
+            "integer", lc.a_string(INTEGER), "allow_integral_decimals", UNRANGED, SIZED
+        ),
+        "uint64": typed("uint64", lc.a_string(NATURAL), "allow_integral_decimals", rules=SIZED),
         "binary64": typed("binary64", lc.a_string(BITS), "refuse_overflow", NUMBER, FLOAT_RULES),
         "decimal": typed("decimal", A_DECIMAL, rules=frozenset({"exponent"})),
         "binary64-text": lc.Format(
@@ -384,6 +403,290 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
     return count, faults
 
 
+# The size of an integer, and the read to uint64, of ltr8-io/ltr8-number#84, worked out a second
+# way: from the text and the options alone, by a reading of the README written here, and none of
+# the writer's.
+
+# The most bits of a size, the ranges of the two reads of 64 bits, and decimal128's exponents.
+CEILING = 3401
+TYPE_RANGES = {"int64": (-(2**63), 2**63 - 1), "uint64": (0, 2**64 - 1)}
+INTEGER_READS = ("int64", "integer", "uint64")
+LEAST_EXPONENT, MOST_EXPONENT = -6176, 6144
+# More digits than any size's end has, or any bound: a value of more is past every one.
+VAST = 1100
+RADICES = {"0x": (16, "0123456789abcdefABCDEF"), "0o": (8, "01234567"), "0b": (2, "01")}
+# The README's sentence of the cases of a bits below zero, whose count this checker holds.
+NEGATIVE_BITS = re.compile(r"passes the ([0-9,]+) cases of a `bits` below zero")
+
+
+def run_of(text: str, i: int, alphabet: str, separators: bool) -> int:
+    """The end of the run of digits from ``i``, a separator standing only between two digits."""
+    j = i
+    while j < len(text) and text[j] in alphabet:
+        j += 1
+        if separators and j + 1 < len(text) and text[j] == "_" and text[j + 1] in alphabet:
+            j += 1
+    return j
+
+
+def digit_count(run: str) -> int:
+    return len(run.replace("_", ""))
+
+
+def numeral(text: str, options: dict):
+    """The text as the grammar reads it: ("syntax",) where it is no number; ("bound", index) where
+    an integer has more digits than ``max_integer_digits``, the index after the last it admits;
+    ("special", reason) of a special value; or ("number", negative, radix, whole, fraction,
+    exponent, marker), the runs as written and the index of the point or the exponent's letter, or
+    None where there is neither."""
+    on = {k for k, v in options.items() if v is True}
+    i, negative = 0, False
+    if text[:1] == "-" or (text[:1] == "+" and "allow_plus_sign" in on):
+        negative, i = text[0] == "-", 1
+    rest = text[i:]
+    if rest in (".inf", ".infinity") or (rest == ".nan" and i == 0):
+        if "allow_special_values" in on:
+            return ("special", "SPECIAL_VALUE")
+        return ("special", "NAN" if rest == ".nan" else "INFINITY")
+    separators = "allow_separators" in on
+    if "allow_radix_prefixes" in on and rest[:2] in RADICES:
+        radix, alphabet = RADICES[rest[:2]]
+        end = run_of(text, i + 2, alphabet, separators)
+        if end == i + 2 or end != len(text):
+            return ("syntax",)
+        return ("number", negative, radix, text[i + 2 :], "", None, None)
+    whole_end = run_of(text, i, "0123456789", separators)
+    whole = text[i:whole_end]
+    if whole and whole[0] == "0" and digit_count(whole) > 1 and "allow_leading_zeros" not in on:
+        return ("syntax",)
+    j, fraction, exponent, marker = whole_end, "", None, None
+    if j < len(text) and text[j] == ".":
+        marker, end = j, run_of(text, j + 1, "0123456789", separators)
+        fraction, j = text[j + 1 : end], end
+        if not fraction or (not whole and "allow_leading_point" not in on):
+            return ("syntax",)
+    elif not whole:
+        return ("syntax",)
+    if j < len(text) and text[j] in "eE" and "refuse_exponent" not in on:
+        marker = j if marker is None else marker
+        k = j + 1 + (text[j + 1 : j + 2] in ("+", "-"))
+        end = run_of(text, k, "0123456789", separators)
+        if end == k:
+            return ("syntax",)
+        exponent, j = int(text[k:end].replace("_", "")) * (-1 if text[k - 1] == "-" else 1), end
+    if j != len(text):
+        return ("syntax",)
+    bounded = [b for b in write_cases.DIGIT_BOUNDS if b in options]
+    if bounded and marker is not None:
+        # A decimal under a bound on digits is held here to the grammar's verdict alone.
+        held = options.get("max_decimal_integer_digits", options.get("max_integer_digits"))
+        past = digit_count(whole) > (held or CEILING)
+        if past or digit_count(fraction) > options.get("max_fraction_digits", CEILING):
+            return ("syntax",)
+    most = options.get("max_integer_digits")
+    if marker is None and most is not None and digit_count(whole) > most:
+        # The character after the last digit the bound admits, a separator or a digit.
+        count = 0
+        for n, c in enumerate(whole):
+            count += c != "_"
+            if count == most:
+                return ("bound", i + n + 1)
+    return ("number", negative, 10, whole, fraction, exponent, marker)
+
+
+def size_span(options: dict) -> tuple[int, int] | None:
+    size = options.get("size")
+    if size is None:
+        return None
+    n = size["bits"]
+    return (-(1 << (n - 1)), (1 << (n - 1)) - 1) if size["signed"] else (0, (1 << n) - 1)
+
+
+def bound_digits(bound: str) -> tuple[int, int]:
+    """The digits of a bound's unscaled value, and its power of ten."""
+    mantissa, _, power = bound.lower().partition("e")
+    whole, _, places = mantissa.lstrip("+-").partition(".")
+    return len((whole + places).lstrip("0") or "0"), int(power or 0) - len(places)
+
+
+def made(options: dict) -> bool:
+    """Whether a parser is made with the options, by the README's rules of the options that make
+    none, the size's among them."""
+    least, most = options.get("min_length", 0), options.get("max_length", MOST_LENGTH)
+    if least < 0 or not 1 <= most <= 1024 or least > most:
+        return False
+    digit = [options[b] for b in write_cases.DIGIT_BOUNDS if b in options]
+    if any(not 1 <= b <= 1024 for b in digit):
+        return False
+    if options.get("max_decimal_integer_digits", 0) > options.get("max_integer_digits", 1024):
+        return False
+    for name in BOUNDS:
+        if name in options:
+            count, power = bound_digits(options[name])
+            if count > 1024 or abs(power) > 8192:
+                return False
+    if ("min" in options and "exclusive_min" in options) or (
+        "max" in options and "exclusive_max" in options
+    ):
+        return False
+    if "size" in options and not 1 <= options["size"]["bits"] <= CEILING:
+        return False
+    span = size_span(options)
+    given = {name: Fraction(options[name]) for name in BOUNDS if name in options}
+    if span and any(not span[0] <= v <= span[1] for n, v in given.items() if n != "multiple_of"):
+        return False
+    low = given.get("min", given.get("exclusive_min", span and Fraction(span[0])))
+    high = given.get("max", given.get("exclusive_max", span and Fraction(span[1])))
+    open_low, open_high = "exclusive_min" in given, "exclusive_max" in given
+    step = given.get("multiple_of")
+    if step is not None and step <= 0:
+        return False
+    if low is None or high is None:
+        return True
+    if low > high or (low == high and (open_low or open_high)):
+        return False
+    if step is None:
+        return True
+    first = math.floor(low / step) + 1 if open_low else math.ceil(low / step)
+    last = math.ceil(high / step) - 1 if open_high else math.floor(high / step)
+    return first <= last
+
+
+def broken_bound(options: dict, value: Fraction) -> str | None:
+    """The first bound or the step an exact value breaks: the lower, the upper, then the step."""
+    checks = [
+        ("min", lambda b: value < b), ("exclusive_min", lambda b: value <= b),
+        ("max", lambda b: value > b), ("exclusive_max", lambda b: value >= b),
+        ("multiple_of", lambda b: (value / b).denominator != 1),
+    ]  # fmt: skip
+    for name, breaks in checks:
+        if name in options and breaks(Fraction(options[name])):
+            return name
+    return None
+
+
+def integer_answer(fmt: str, text: str, options: dict) -> dict:
+    """What a read of an integer answers, as ``{"refused": ...}``, ``{"accepted": ...}``, or
+    ``{"syntax": True}`` where the grammar refuses the text at an index not worked out here."""
+    if len(text) < options.get("min_length", 0):
+        return {"refused": {"constraint": "min_length"}}
+    if len(text) > options.get("max_length", MOST_LENGTH):
+        return {"refused": {"constraint": "max_length"}}
+    read = numeral(text, options)
+    if read[0] == "syntax":
+        return {"syntax": True}
+    if read[0] == "bound":
+        return {"refused": {"reason": "CHARACTER", "index": read[1]}}
+    if read[0] == "special":
+        return {"refused": {"reason": read[1], "index": 0}}
+    _, negative, radix, whole, fraction, exponent, marker = read
+    sign = -1 if negative else 1
+    vast = False
+    if marker is None:
+        value = sign * int(whole.replace("_", ""), radix)
+    else:
+        if not options.get("allow_integral_decimals"):
+            return {"refused": {"reason": "DECIMAL", "index": marker}}
+        digits = (whole + fraction).replace("_", "")
+        unscaled, power = int(digits), (exponent or 0) - digit_count(fraction)
+        while unscaled and unscaled % 10 == 0:
+            unscaled, power = unscaled // 10, power + 1
+        if unscaled and power < 0:
+            return {"refused": {"reason": "DECIMAL", "index": marker}}
+        if unscaled and len(str(unscaled)) + power > VAST:
+            vast, value = True, None
+        else:
+            value = sign * unscaled * 10**power if unscaled else 0
+    span = size_span(options)
+    if span and (vast or not span[0] <= value <= span[1]):
+        return {"refused": {"constraint": "size"}}
+    # An integer's value's digits are held to max_length where an exponent makes them, and a
+    # based integer by its text alone.
+    most = options.get("max_length", MOST_LENGTH)
+    if fmt == "integer" and marker is not None and (vast or len(str(abs(value))) > most):
+        return {"refused": {"constraint": "max_length"}}
+    if fmt in TYPE_RANGES and (vast or not TYPE_RANGES[fmt][0] <= value <= TYPE_RANGES[fmt][1]):
+        return {"refused": {"reason": "RANGE", "index": 0}}
+    broken = broken_bound(options, Fraction(value))
+    return {"refused": {"constraint": broken}} if broken else {"accepted": str(value)}
+
+
+def decimal_answer(text: str, options: dict) -> dict | None:
+    """What a read of a decimal answers, as with no size; None where the grammar refuses it."""
+    if len(text) < options.get("min_length", 0):
+        return {"refused": {"constraint": "min_length"}}
+    if len(text) > options.get("max_length", MOST_LENGTH):
+        return {"refused": {"constraint": "max_length"}}
+    read = numeral(text, options)
+    if read[0] == "special":
+        return {"refused": {"reason": read[1], "index": 0}}
+    if read[0] == "bound":
+        return {"refused": {"reason": "CHARACTER", "index": read[1]}}
+    if read[0] != "number":
+        return None
+    _, negative, radix, whole, fraction, exponent, _ = read
+    if radix != 10:
+        unscaled, power = int(whole.replace("_", ""), radix), 0
+    else:
+        unscaled, power = int((whole + fraction).replace("_", "")), (exponent or 0) - len(fraction)
+    if unscaled and not LEAST_EXPONENT <= len(str(unscaled)) - 1 + power <= MOST_EXPONENT:
+        return {"refused": {"constraint": "exponent"}}
+    if not unscaled:
+        power = max(min(power, 0), LEAST_EXPONENT)
+    value = Fraction(-unscaled if negative else unscaled) * Fraction(10) ** power
+    broken = broken_bound(options, value)
+    if broken:
+        return {"refused": {"constraint": broken}}
+    signed = -unscaled if negative else unscaled
+    return {"accepted": {"exponent": str(power), "unscaled": str(signed)}}
+
+
+def size_fault(case: dict) -> str | None:
+    """What is wrong with a case of a size, or of uint64."""
+    options = case.get("options", {})
+    if made(options) != ("options" not in case.get("refused", {})):
+        return "options that make a parser, or not, otherwise than the README says"
+    if "input" not in case:
+        return None
+    text = lc.as_text(case["input"])
+    answer = {k: case[k] for k in ("refused", "accepted") if k in case}
+    if case["format"] in INTEGER_READS:
+        wanted = integer_answer(case["format"], text, options)
+        if "syntax" in wanted:
+            reason = case.get("refused", {}).get("reason")
+            return None if reason in SYNTAX else "a text the grammar refuses, read"
+    elif case["format"] == "decimal":
+        wanted = decimal_answer(text, options)
+        if wanted is None:
+            return None if case.get("refused", {}).get("reason") in SYNTAX else "not refused"
+    else:
+        # A read of a float under a size is worked out with the other floats, as with none.
+        return None
+    return None if answer == wanted else f"{answer}, where the README gives {wanted}"
+
+
+def size_faults(cases: Path, readme: Path) -> tuple[int, list[str]]:
+    """How many cases of a size or of uint64 were worked out, and the faults found in them and in
+    the figures the README states of them."""
+    count, faults, negative = 0, [], 0
+    for path in lc.family_files(cases):
+        for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
+            options = case.get("options", {})
+            if "size" not in options and case["format"] != "uint64":
+                continue
+            count += 1
+            if "size" in options and options["size"]["bits"] < 0:
+                negative += 1
+            fault = size_fault(case)
+            if fault:
+                faults.append(f"{path.name}: {case['id']}: {fault}")
+    text = readme.read_text(encoding="utf-8").replace("\n", " ")
+    stated = [int(m.replace(",", "")) for m in NEGATIVE_BITS.findall(text)]
+    if stated != [negative]:
+        faults.append(f"README.md: {negative:,} cases give a bits below zero, not {stated}")
+    return count, faults
+
+
 def choice_faults(readme: Path) -> list[str]:
     """The README's table of choices against the ids each choice decides, row by row in the order
     of ``write_cases.CHOICES``."""
@@ -424,7 +727,10 @@ def main() -> None:
     # The suite is of the contract's form, so each case can be taken apart.
     count, faults = float_faults(cases)
     print(*faults, f"{count:,} reads of a float worked out: {len(faults)} faults", sep="\n")
-    sys.exit(1 if faults else 0)
+    sized, size_found = size_faults(cases, cases / "README.md")
+    print(*size_found[:200], f"{sized:,} cases of a size or of uint64 worked out:"
+          f" {len(size_found)} faults", sep="\n")  # fmt: skip
+    sys.exit(1 if faults or size_found else 0)
 
 
 if __name__ == "__main__":
