@@ -878,5 +878,13 @@
 {"id": "choice-overflow.binary32.no-exponent.5", "format": "binary32", "options": {"refuse_exponent": true}, "input": "100000000000000000000000000000000000000", "accepted": "7e967699"},
 {"id": "choice-overflow.binary32.no-exponent.6", "format": "binary32", "options": {"refuse_exponent": true}, "input": "-100000000000000000000000000000000000000", "accepted": "fe967699"},
 {"id": "choice-overflow.binary32.no-exponent.7", "format": "binary32", "options": {"allow_special_values": true, "refuse_exponent": true}, "input": "100000000000000000000000000000000000000", "accepted": "7e967699"},
-{"id": "choice-overflow.binary32.no-exponent.8", "format": "binary32", "options": {"allow_special_values": true, "refuse_exponent": true}, "input": "-100000000000000000000000000000000000000", "accepted": "fe967699"}
+{"id": "choice-overflow.binary32.no-exponent.8", "format": "binary32", "options": {"allow_special_values": true, "refuse_exponent": true}, "input": "-100000000000000000000000000000000000000", "accepted": "fe967699"},
+{"id": "choice-overflow.hex-float.signed-exponent.1", "format": "hex-float", "input": "0x1p+1024", "refused": {"constraint": "refuse_overflow"}},
+{"id": "choice-overflow.hex-float.signed-exponent.2", "format": "hex-float", "input": "-0x1p+1024", "refused": {"constraint": "refuse_overflow"}},
+{"id": "choice-overflow.hex-float.signed-exponent.3", "format": "hex-float", "options": {"allow_special_values": true}, "input": "0x1p+1024", "refused": {"constraint": "refuse_overflow"}},
+{"id": "choice-overflow.hex-float.signed-exponent.4", "format": "hex-float", "options": {"allow_special_values": true}, "input": "-0x1p+1024", "refused": {"constraint": "refuse_overflow"}},
+{"id": "choice-overflow.hex-float32.signed-exponent.1", "format": "hex-float32", "input": "0x1p+128", "refused": {"constraint": "refuse_overflow"}},
+{"id": "choice-overflow.hex-float32.signed-exponent.2", "format": "hex-float32", "input": "-0x1p+128", "refused": {"constraint": "refuse_overflow"}},
+{"id": "choice-overflow.hex-float32.signed-exponent.3", "format": "hex-float32", "options": {"allow_special_values": true}, "input": "0x1p+128", "refused": {"constraint": "refuse_overflow"}},
+{"id": "choice-overflow.hex-float32.signed-exponent.4", "format": "hex-float32", "options": {"allow_special_values": true}, "input": "-0x1p+128", "refused": {"constraint": "refuse_overflow"}}
 ]}

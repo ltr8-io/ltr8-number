@@ -869,11 +869,14 @@ another answer for some texts, `0x1.000001000000001p0` and `1.000000059604644775
   value `int64` cannot hold, a limit (The limits). It is a constraint on the text's rounding, judged
   in the read, and no judgement of a value names it: a reader that asks a port to judge a value it
   already has asks no judgement of the value for a case refused so.
-- **A port's read that reads an infinity answers one.** A port whose one read of a float takes a
-  hexadecimal float by a switch beside the special values reads an infinity, as the Java's
-  `FloatFormat` does with `allowHexFloats` and `allowInfinity`. There a hexadecimal text that
-  overflows reads as an infinity, and that is the same rule: the read reads an infinity, so it
-  answers one. `hex-float` and `hex-float32` are the reads the cases state, and they read none.
+- **A port's read that reads an infinity answers one.** By this rule, a port whose one read of a
+  float takes a hexadecimal float by a switch beside the special values, as the Java's
+  `FloatFormat` takes one with `allowHexFloats` beside `allowInfinity`, reads an infinity where that
+  switch admits one, and only there. There a hexadecimal text that overflows reads as an infinity,
+  and that is the same rule: the read reads an infinity, so it answers one. `hex-float` and
+  `hex-float32` are the reads the cases state, and they read none. This is what a port is to do,
+  and not what each does today: [`../../docs/surface.md`](../../docs/surface.md), A finite text that
+  rounds to an infinity, states that.
 - **A special value is no overflow.** It reads as what it says, with `refuse_overflow` or without,
   where the grammar admits it, and is refused for what it is where it does not (Refusals of the
   grammar). A NaN under a bound or a step is refused `NAN`, with `refuse_overflow` or without (The
@@ -1304,7 +1307,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`choice-leading-zeros`](choice-leading-zeros.json) | 6,112 | Texts with leading zeros and without, under `allow_leading_zeros` and `refuse_exponent` each unset and set, alone and together, beside the five switches: before each kind of part, of each sign, with separators, before a prefix and a special value, beside a digit of another script; each rational's numerator and denominator, a denominator of zeros alone among them; each magnitude of a complex; a hexadecimal float; the edges of each typed read but `uint64`; a length and one past it, every zero counted; the texts `-` and `1.` of the issue's table in every format; each switch given `false`, alone and beside the other set | the library's grammar and its switch `allow_leading_zeros`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-hex-float32`](choice-hex-float32.json) | 86 | The same texts, and those at and beside the points a binary32 rounds at, read to the nearest binary32, rounded once | the library's grammar; IEEE 754 rounding |
 | [`choice-length-limit`](choice-length-limit.json) | 1,186 | Texts at the length limit and past it, by default, set lower and set higher, to the upper bound, and at, below and past a least length, well formed and malformed; texts beyond ASCII, with characters of each leading octet of UTF-8, whose length is their code points, a lone surrogate one, and octets that are no UTF-8, each maximal subpart one; an integer whose exponent takes it past the limit, and decimals of as many digits written out, large, small and zero; a scan, held to no length; options on the length that build no grammar, those past the upper bound among them; the length before an overflow, in each read of a float, without `allow_special_values` | the library's limit, this README |
-| [`choice-overflow`](choice-overflow.json) | 880 | A finite text past the greatest float, to each read of a float: refused for `refuse_overflow` by a hexadecimal float always, and by the others without `allow_special_values`, whatever that option is, given `false` among them; with the switch, an infinity to `binary64` and `binary32`, or `refuse_overflow` under the option, given `false` beside the switch among them; at the point halfway to the next power of two, beside it and far past it, of each sign; the zeros, unset and under the option, and the special values, which it does not refuse; the order of the form, the overflow and the bounds, with the switch and without; a bound past the greatest float, at the point halfway and at that float; a long run of digits with no exponent | IEEE 754 rounding; the library's options, this README |
+| [`choice-overflow`](choice-overflow.json) | 888 | A finite text past the greatest float, to each read of a float: refused for `refuse_overflow` by a hexadecimal float always, and by the others without `allow_special_values`, whatever that option is, given `false` among them; with the switch, an infinity to `binary64` and `binary32`, or `refuse_overflow` under the option, given `false` beside the switch among them; at the point halfway to the next power of two, beside it and far past it, of each sign; the zeros, unset and under the option, and the special values, which it does not refuse; the order of the form, the overflow and the bounds, with the switch and without; a bound past the greatest float, at the point halfway and at that float; a long run of digits with no exponent; a hexadecimal float's binary exponent with a plus | IEEE 754 rounding; the library's options, this README |
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-refuse-exponent`](choice-refuse-exponent.json) | 3,572 | Texts with an exponent and without, under `refuse_exponent` and `allow_leading_zeros` each unset and set, alone and together, beside the five switches: an exponent after an integer, a fraction and a leading point, of `e` and `E`, of each sign, with digits and without, at the end and before another character; in each magnitude of a complex; a hexadecimal float's binary exponent and its digit `e`; each typed read but `uint64`, and the order of its refusals; the texts `-` and `1.` of the issue's table in every format | the library's grammar and its switch `refuse_exponent`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-reads`](choice-reads.json) | 587 | Each typed read but `uint64` and those of a binary32 and of a hexadecimal float: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
@@ -1320,7 +1323,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 28,807 | | |
+| Total | 28,815 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros`, `choice-digit-bounds` and `choice-integer-size`, each of which asks the

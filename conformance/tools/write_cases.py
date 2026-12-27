@@ -1973,6 +1973,11 @@ def choice_overflow(w: Writer) -> None:
         for text, given in itertools.product(runs, (NE, {**NE, **SV})):
             w.case(cases, name, f"{target}.no-exponent", target, text, given)
             w.case(cases, name, f"{target}.no-exponent", target, "-" + text, given)
+    # A binary exponent with a plus, which the grammar reads under no switch, past the greatest
+    # float: refused for the overflow with the switch and without.
+    for target, text in [("hex-float", "0x1p+1024"), ("hex-float32", "0x1p+128")]:
+        for given, sign in itertools.product((JSON, SV), ("", "-")):
+            w.case(cases, name, f"{target}.signed-exponent", target, sign + text, given)
 
 
 def overflow_order(half: str) -> list[tuple[dict, str]]:
@@ -3293,6 +3298,7 @@ ANCHORS = [
         ("hex-float", "0x1p1100", {**SV, "max": "1e400"}, ("refuse_overflow", None)),
         ("hex-float", "0x1p1100", {**SV, "max": "10"}, ("refuse_overflow", None)),
         ("hex-float", "0x1.fffffffffffffp1023", SV, None),
+        ("hex-float32", "-0x1p+128", SV, ("refuse_overflow", None)),
         # The option given false with the switch: the infinity is read.
         ("binary64", "1e999", {**SV, "refuse_overflow": False}, None),
         ("binary32", "-1e40", {**SV, "refuse_overflow": False}, None),
