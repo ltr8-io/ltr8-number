@@ -3,8 +3,9 @@
 that the suite and the disputed cases are as ``write_cases.py`` writes them, and that the README's
 table of choices names, row by row, exactly the cases ``write_cases.choices`` finds resting on each.
 It works out each read of a float a second way, with none of the writer's arithmetic: the overflow,
-the bounds and the nearest float, and a NaN under a bound or a step, refused ``NAN`` at 0. Exits 1
-on any fault, naming each.
+the bounds and the nearest float; and each read of ``.nan`` to a binary64 or a binary32 with
+``allow_special_values``: refused for its length where its length is broken, refused ``NAN`` at 0
+under a bound or a step, and read as the NaN otherwise. Exits 1 on any fault, naming each.
 
 usage: check.py [--cases DIR]
 
@@ -243,6 +244,8 @@ WRITTEN = re.compile(
 )
 # Any power of two or of ten past these puts a value past every bound, and leaves what divides it.
 MOST = {2: 50_000, 10: 15_000}
+# The default of max_length, as the README states it.
+MOST_LENGTH = 128
 
 
 def written(text: str) -> tuple[bool, str | Fraction]:
@@ -308,10 +311,6 @@ def float_fault(case: dict) -> str | None:
         return "a hexadecimal float read as a number, or a number as one"
     negative, value = written(case["input"])
     special = isinstance(value, str)
-    if value == ".nan" and any(b in options for b in BOUNDS):
-        # A NaN is never compared: under a bound or a step it is refused as without the switch.
-        wanted = {"reason": "NAN", "index": 0}
-        return None if case.get("refused") == wanted else "a NaN under a bound not refused NAN"
     if not special and options.get("refuse_overflow") and is_nearest(code, code[2], value):
         wanted = {"constraint": "refuse_overflow"}
         return None if case.get("refused") == wanted else "an overflow that is not refused"
@@ -323,13 +322,35 @@ def float_fault(case: dict) -> str | None:
     bits = 8 * struct.calcsize(code[1])
     word = int(case["accepted"], 16)
     sign, word = word >> (bits - 1), word & ((1 << (bits - 1)) - 1)
-    if value == ".nan":
-        return None if not sign and word == code[2] + (code[2] & -code[2]) // 2 else "no NaN"
     if bool(sign) != negative:
         return "the sign is not the text's"
     if special:
         return None if word == code[2] else "no infinity"
     return None if word <= code[2] and is_nearest(code, word, value) else "not the nearest float"
+
+
+def quiet_nan(code: tuple) -> int:
+    """The bits of the one NaN a case states: an infinity's, with the top bit of its fraction."""
+    return code[2] + (code[2] & -code[2]) // 2
+
+
+def nan_fault(case: dict) -> str | None:
+    """What is wrong with the answer of a read of ``.nan`` with ``allow_special_values``: a text its
+    length breaks is refused for that; then, under a bound or a step, it is refused ``NAN`` at 0, as
+    it is without the switch, and compared with none; and with neither it is read as the NaN."""
+    options = case.get("options", {})
+    length = len(case["input"])
+    if length < options.get("min_length", 0):
+        wanted = {"constraint": "min_length"}
+    elif length > options.get("max_length", MOST_LENGTH):
+        wanted = {"constraint": "max_length"}
+    elif any(b in options for b in BOUNDS):
+        wanted = {"reason": "NAN", "index": 0}
+    else:
+        bits = case.get("accepted")
+        nan = quiet_nan(CODES[case["format"]])
+        return None if bits is not None and int(bits, 16) == nan else "a NaN that is not read"
+    return None if case.get("refused") == wanted else f"a NaN not refused {wanted}"
 
 
 def float_faults(cases: Path) -> tuple[int, list[str]]:
@@ -338,15 +359,20 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
     for path in lc.family_files(cases):
         for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
             refused, options = case.get("refused", {}), case.get("options", {})
-            nan_bounded = (
+            if (
                 case["format"] in ("binary64", "binary32")
                 and case.get("input") == ".nan"
                 and options.get("allow_special_values")
-                and any(b in options for b in BOUNDS)
-            )
+                and "options" not in refused
+            ):
+                count += 1
+                fault = nan_fault(case)
+                if fault:
+                    faults.append(f"{path.name}: {case['id']}: {fault}")
+                continue
             if (
                 case["format"] not in CODES
-                or (refused.get("reason") in NUMBER and not nan_bounded)
+                or refused.get("reason") in NUMBER
                 or refused.get("constraint") in LENGTHS
                 or "options" in refused
             ):

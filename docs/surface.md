@@ -315,10 +315,10 @@ reasons once it moves its pin past the commit that holds them, in its next minor
 
 ### A NaN under a bound
 
-A read of a float with `allow_special_values` and a bound or a step compared a NaN with the bound:
-the suite refused `.nan` for whichever bound was set, `min` where a minimum was, `max` where only a
-maximum was, `multiple_of` where only a step was. None of these is true of a NaN. The owner, on
-being shown it:
+A NaN is neither below a minimum nor above a maximum, nor a multiple of a step, so no bound is
+true or false of it. So a read of a float with `allow_special_values` and a bound or a step refuses
+a NaN as a NaN, and compares it with nothing. The owner, on being shown a NaN refused for whichever
+bound was set:
 
 > I don't care about breaking the ports. I consider this a bug right now that needs to be fixed. a
 > NaN should not be compared and really if bounds are set then the format should refuse NaN right?
@@ -333,9 +333,9 @@ options do not contradict each other; only the NaN has no place under a bound.
    switch off. A NaN is never compared with a bound or a step.
 2. It is refused with the text's other refusals of its form: after the length, and before
    `refuse_overflow`, the bounds and the step. The bounds on digits hold no special value.
-3. An infinity is compared, as before: it breaks the bound on its side, and is no multiple.
-4. `int64`, `integer` and `decimal` refuse `.nan` with the switch `SPECIAL_VALUE`, as before, and
-   `hex-float` and `hex-float32` hold no special value. A NaN with no bound and no step is read.
+3. An infinity is compared: it breaks the bound on its side, and is no multiple.
+4. `int64`, `integer` and `decimal` refuse `.nan` with the switch `SPECIAL_VALUE`, and `hex-float`
+   and `hex-float32` hold no special value. A NaN with no bound and no step is read.
 5. The rule is of `.nan`, the one text the grammar reads as a NaN. A text the grammar with the
    switch refuses is refused as it is with no bound: `-.nan` is `CHARACTER` at 2, as with the
    switch and no bound, and not `CHARACTER` at 1, as without the switch.
@@ -347,9 +347,10 @@ the old answer at 1.0.0, so this changes a released answer in all five, each in 
 version, once it moves its pin past the commit that holds the change. No port gives it yet.
 
 What stays open: the judgement of a value. The TypeScript's `parser.violation(value)` judges `NaN`
-as `.nan` is read, and answers the first bound set today. No case states what it answers for a NaN,
-since the contract asks no judgement of a case refused with a reason, and no constraint names a
-NaN. Whether it answers none, or refuses a NaN as an argument, is the TypeScript's to propose here.
+as `.nan` is read, and as released it answers the first bound set, so it still compares a NaN. No
+case states what it answers for a NaN, since the contract asks no judgement of a case refused with a
+reason, and no constraint names a NaN. Whether it answers none, or refuses a NaN as an argument, is
+the TypeScript's to propose here, in the pull request that moves its pin past this change.
 
 ## The values
 

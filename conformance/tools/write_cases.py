@@ -3150,11 +3150,20 @@ ANCHORS = [
     ("binary64", ".nan", {**SV, "max": "10", "refuse_overflow": True}, ("NAN", 0)),
     ("binary64", ".nan", {**SV, "max": "10", INTEGER_DIGITS: 1}, ("NAN", 0)),
     ("binary64", ".nan", {**SV, "min": "0", "min_length": 5}, ("min_length", None)),
-    ("binary64", ".nan", SV, None), ("binary64", "-.nan", {**SV, "min": "0"}, ("CHARACTER", 2)),
+    ("binary32", ".nan", {**SV, "multiple_of": "1", "min_length": 6}, ("min_length", None)),
+    ("binary64", ".nan", SV, None), ("binary32", ".nan", SV, None),
+    ("binary64", "-.nan", {**SV, "min": "0"}, ("CHARACTER", 2)),
+    ("binary32", "+.nan", {**SV, **PLUS, "min": "0"}, ("CHARACTER", 2)),
+    ("binary64", ".NaN", {**SV, "max": "10"}, ("CHARACTER", 1)),
+    ("binary32", ".nanx", {**SV, "min": "0"}, ("CHARACTER", 4)),
     ("int64", ".nan", {**SV, "min": "0"}, ("SPECIAL_VALUE", 0)),
+    ("integer", ".nan", {**SV, "max": "10"}, ("SPECIAL_VALUE", 0)),
+    ("decimal", ".nan", {**SV, "multiple_of": "1"}, ("SPECIAL_VALUE", 0)),
     ("hex-float", ".nan", {**SV, "min": "0"}, ("CHARACTER", 0)),
-    ("binary64", ".inf", {**SV, "min": "0"}, None), ("binary64", ".inf", {**SV, "max": "10"},
-    ("max", None)), ("binary32", "-.inf", {**SV, "min": "0"}, ("min", None)),
+    ("binary64", ".inf", {**SV, "min": "0"}, None),
+    ("binary64", ".inf", {**SV, "max": "10"}, ("max", None)),
+    ("binary32", "-.inf", {**SV, "min": "0"}, ("min", None)),
+    ("binary64", "-.inf", {**SV, "max": "10"}, None),
 ]  # fmt: skip
 # The values the issue gives, and the texts of the issue's table, held by issue_table() as well.
 ANCHOR_VALUES = [("042", "42"), ("00", "0"), ("0_42", "42")]

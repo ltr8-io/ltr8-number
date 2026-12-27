@@ -1177,17 +1177,19 @@ value that the switches leave out is found twice too: by an expression of `speci
 grammar's sign, and by the walk of the grammar with `allow_special_values` on, which names the value
 it read; the anchors hold a text for each answer of Refusals of the grammar and `scan` about it. A
 NaN under a bound or a step is refused before any bound is judged, and the writer stops where one is
-judged; `check.py` holds each such case of a float to `NAN` at 0 a second way, and the anchors hold
-a text for each answer of The options about it. The families of the two switches stop it too where a
-class of text, a format or a setting of the two is missing from them, where a cell of
-ltr8-io/ltr8-number#71's table is not what the writer derives, and where an accepted value is not
-the one Python's `decimal.Decimal`, or `int` of a based integer, reads from the text. Before any
-family is made, the writer holds a table of anchors written by hand, texts with the answers this
-README states for them, a text for each ruled point of the two switches that would move were the
-point read otherwise, so that a fault made in both the expressions and the walk at once still stops
-it. The groups `choice-complex.real.*` are held to `number` as well: a text of them that the grammar
-of no bound reads to an integer or a float form is read by `complex` as a real alone, as written,
-and no other text of them is, or the writer stops.
+judged. `check.py` works out each read of `.nan` to `binary64` or `binary32` with the switch a
+second way, from the text and the options alone: refused for its length where its length is broken,
+`NAN` at 0 under a bound or a step, and read as the NaN otherwise. The anchors hold a text for each
+answer of The options about it. The families of the two switches stop it too where a class of text,
+a format or a setting of the two is missing from them, where a cell of ltr8-io/ltr8-number#71's
+table is not what the writer derives, and where an accepted value is not the one Python's
+`decimal.Decimal`, or `int` of a based integer, reads from the text. Before any family is made, the
+writer holds a table of anchors written by hand, texts with the answers this README states for them,
+a text for each ruled point of the two switches that would move were the point read otherwise, so
+that a fault made in both the expressions and the walk at once still stops it. The groups
+`choice-complex.real.*` are held to `number` as well: a text of them that the grammar of no bound
+reads to an integer or a float form is read by `complex` as a real alone, as written, and no other
+text of them is, or the writer stops.
 
 The bounds on digits are held the same way: the expressions and the walk each count a run's digits,
 and the writer stops where they part. The `scan` exception is derived in both, by the expressions
