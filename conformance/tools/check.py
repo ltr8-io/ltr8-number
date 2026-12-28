@@ -10,11 +10,13 @@ under a bound or a step, and read as the NaN otherwise. It works out each read o
 its length where its length is broken; a special value whole that ``number`` would read with
 ``allow_special_values``, refused ``NAN`` or ``INFINITY`` at 0 with the switch off and
 ``SPECIAL_VALUE`` at 0 with it on; and every other text refused for none of the three. It works out
-each case of an integer's size, and each of ``uint64``, of ltr8-io/ltr8-number#84, a second way,
-from the text and the options alone: whether the options make a parser, and the length, the form,
-``SPECIAL_VALUE``, ``DECIMAL``, the size, an integer's digits, ``RANGE``, the bounds and the step,
-in that order; and it holds the README's count of the cases of a ``bits`` below zero. Exits 1 on
-any fault, naming each.
+each write of ``binary64-text`` a second way, from the value's bits: ``.nan``, ``.inf`` or
+``-.inf``, read back by ``number`` with ``allow_special_values`` alone. It works out each case of an
+integer's size, and each of ``uint64``, of ltr8-io/ltr8-number#84, a second way, from the text and
+the options alone: whether the options make a parser, and the length, the form, ``SPECIAL_VALUE``,
+``DECIMAL``, the size, an integer's digits, ``RANGE``, the bounds and the step, in that order; and
+it holds the README's count of the cases of a ``bits`` below zero. Exits 1 on any fault, naming
+each.
 
 usage: check.py [--cases DIR]
 
@@ -957,6 +959,40 @@ def size_faults(cases: Path, readme: Path) -> tuple[int, list[str]]:
     return count, faults
 
 
+# The special binary64 values a write states, worked out a second way: the spelling of each value's
+# bits, read by struct, and the text read back by the reading above under allow_special_values
+# alone. A finite binary64 is written in the port's own spelling, which no case states.
+SPELLINGS = {"nan": ".nan", "inf": ".inf", "-inf": "-.inf"}
+
+
+def binary64_text_fault(case: dict) -> str | None:
+    """What is wrong with a case of ``binary64-text``: a finite value, a text other than the
+    spelling of the value's special value, or one the grammar with ``allow_special_values`` alone
+    does not read back as a special value."""
+    value = struct.unpack(">d", bytes.fromhex(case["value"]))[0]
+    if math.isfinite(value):
+        return "a finite binary64 written, which no case states"
+    text = case["written"]
+    if text != SPELLINGS[str(value)]:
+        return f"written {text!r}, not {SPELLINGS[str(value)]!r}"
+    if recognized(text, {"allow_special_values": True})[0] != "special":
+        return f"{text!r} not read back with allow_special_values alone"
+    return None
+
+
+def binary64_text_faults(cases: Path) -> tuple[int, list[str]]:
+    """How many writes of ``binary64-text`` were worked out, and the faults found in them."""
+    count, faults = 0, []
+    for path in lc.family_files(cases):
+        for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
+            if case["format"] == "binary64-text":
+                count += 1
+                fault = binary64_text_fault(case)
+                if fault:
+                    faults.append(f"{path.name}: {case['id']}: {fault}")
+    return count, faults
+
+
 def choice_faults(readme: Path) -> list[str]:
     """The README's table of choices against the ids each choice decides, row by row in the order
     of ``write_cases.CHOICES``."""
@@ -1003,7 +1039,10 @@ def main() -> None:
     held, held_found = held_faults(cases)
     print(*held_found[:200], f"{held:,} reads of a production that holds no special value worked"
           f" out: {len(held_found)} faults", sep="\n")  # fmt: skip
-    sys.exit(1 if faults or size_found or held_found else 0)
+    texts, text_found = binary64_text_faults(cases)
+    print(*text_found, f"{texts:,} writes of binary64-text worked out: {len(text_found)} faults",
+          sep="\n")  # fmt: skip
+    sys.exit(1 if faults or size_found or held_found or text_found else 0)
 
 
 if __name__ == "__main__":
