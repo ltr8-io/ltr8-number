@@ -641,15 +641,13 @@ digits too, and `decimal` holds its exponent to decimal128's (Typed reads).
 
 A refusal for a length holds its `count`, the code points of the text read (Indexes and lengths),
 or of the text a write would have written (Writing): 129 characters of four octets are counted 129.
-`integer`'s `max_length` counts two things, the text and, of a decimal read with
-`allow_integral_decimals`, the value's digits written out. Where the text is within the bound and
-the value's digits broke it, the case holds no `count`, and a port's refusal carries none. The owner
-ruled so: "agree with no count when the value written out broke it". So `1e128`,
-`choice-length-limit.integer-value.2`, is refused for `max_length` with no count. Where the text
-itself breaks the bound, the case holds the text's code points, as every other refusal for a length
-does. A write always holds the count of the text it would have written, which has at least as many
-code points as its value has digits. Thirty-nine cases of `integer` are refused for `max_length`
-with no count.
+`integer`'s `max_length` is a length of two units (Indexes and lengths, in the contract above): it
+counts the text and, of a decimal read with `allow_integral_decimals`, the value's digits written
+out. Where the text is within the bound and the value's digits broke it, the case holds no `count`,
+by the owner's ruling, "agree with no count when the value written out broke it": `1e128`,
+`choice-length-limit.integer-value.2`, is refused for `max_length` with none. Thirty-nine cases of
+`integer` are so. The read again of such a case leaves `max_length` out, at its default of 128, as
+the contract says; this README gives it no other figure (Writing, A value written again).
 
 ### The grammar
 
@@ -1530,18 +1528,22 @@ read, and the family `integer-writing` writes values.
 - **A length's count** is the code points of the text the write would have written: -12345 under a
   `max_length` of 5 is counted 6, and 10^155 under the default, `integer-writing.integer.long.5`,
   156.
-- **A value written again.** Of the three, the constraints on the value are the bounds, the step and
-  a size, and a reader reads a case refused for one again and writes its value (Judging a case, in
-  the contract above). A length is a constraint on the text, and so is `integer`'s `max_length` of
-  the value's digits written out: the case is refused before the value is built, so no reader writes
-  it. The write of such a value is in `integer-writing` instead: under the default, 10^128 and every
-  value of more than 128 digits is refused for `max_length`, its text's code points counted. The
-  value of no case refused for a constraint on the value has a text past a default length: `-1e127`
+- **A value written again.** Of the three, the constraints on the value are the bounds, the step, a
+  size, and `integer`'s `max_length` where the text is within it and the value's digits broke it,
+  the case holding no count. A reader reads a case refused for one again and writes its value
+  (Judging a case, in the contract above). A length the text breaks is a constraint on the text, and
+  is not read again. Of the 39 refused for `max_length` with no count, the read again at the default
+  gives a value to four, `choice-length-limit.integer-value.25`, `.27`, `.29` and `.31`, each under
+  a `max_length` of 4, and its write is refused for `max_length` with a count of 5 or 6; the other
+  35 are refused again, and ask no write. The write of a value of more digits than the default is in
+  `integer-writing`: 10^128 and every value of more than 128 digits is refused for `max_length`, its
+  text's code points counted. The value of no case refused for a constraint on the value has a text past a default length: `-1e127`
   under a `min` of 0, whose value is written in 129 code points, sets a `max_length` of 129 in
   `choice-length-limit.integer-bound.4`, and `integer-writing.integer.long.17` writes that value
   under the default, refused for `max_length` with its count of 129. The writer stops on a case
   that would be one, and on one whose value written again is refused for anything but the case's
-  constraint or a length the case sets.
+  constraint or a length the case sets, or, of `max_length` with no count, by a count within the
+  case's bound.
 - **A spelling out of bounds** (in the contract above). Eighteen accepted cases state a `written`
   that breaks a bound of their own which the text read keeps, and their write of the value read is
   refused for that bound: the contract's spelling out of bounds: `choice-length-limit.default.at.19`,
@@ -1733,10 +1735,10 @@ float, a `decimal` and every other bound are held as stated.
 | `decimal_writer` | 884 | it has no writer of an exact decimal to places |
 | `exponent_past_int32` | 14 | it cannot build a decimal of an exponent past an `int32` |
 | `size` | 1,045 | it has no size of an integer |
-| `uint64` | 470 | it has no read to an unsigned integer of 64 bits |
+| `uint64` | 472 | it has no read to an unsigned integer of 64 bits |
 | `special_values_switch` | 1,850 | its read of `rational`, `complex`, `hex-float` or `hex-float32` has no switch for the special values |
-| `write_options` | 276 | its write of `int64`, `uint64` or `integer` takes no options |
-| `write_reasons` | 166 | its write's refusal carries no reason or constraint as data |
+| `write_options` | 278 | its write of `int64`, `uint64` or `integer` takes no options |
+| `write_reasons` | 167 | its write's refusal carries no reason or constraint as data |
 | `count` | 776 | its refusal for a length carries no count |
 
 A case whose `options` give `allow_leading_zeros`, `true` or `false`, marks the capability of that
@@ -1828,7 +1830,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`choice-special-values`](choice-special-values.json) | 1,847 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise; and without `allow_special_values`, refused `NAN` or `INFINITY` at their start where the switch would read them, and as before where it would not: each spelling, signed and not, the near misses, under the switches that move the sign, the point and the digits, by `number`, `scan`, each typed read but `uint64` and the other productions, and the order of the refusals, each beside the switch on; and a NaN under each bound and the step, refused `NAN` by a float with the switch on and compared with none, after the length and before `refuse_overflow`, beside the texts that are no NaN, the other typed reads and an infinity under the same bounds; and to `rational`, `complex`, `hex-float` and `hex-float32`, which hold none, a special value whole refused `NAN` or `INFINITY` at its start without the switch and `SPECIAL_VALUE` with it, under the settings of the groups of `number`, beside the texts that are none, a special value beside whitespace or with a separator in it, a special value as a part, the least length, and of the hexadecimal floats the bounds, the step and `refuse_overflow` | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity`; this README, Refusals of the grammar and The options |
 | [`choice-switches`](choice-switches.json) | 280 | The texts each switch admits, under no switch, each alone and all | the library's grammar, wider than RFC 8259 |
 | [`exact-values`](exact-values.json) | 48 | Forms and exact values: zeros, the edges of 64 bits, long runs, every scale | RFC 8259 section 6; Python's `int` |
-| [`integer-writing`](integer-writing.json) | 306 | The writes of `int64`, `uint64` and `integer`, of a value to its text: zero, one, each end of `int64`'s and `uint64`'s range, and integers of 1,024 digits and more; the same text under each switch, which a write uses none of; under `min_length` and `max_length`, at each edge and one past it, the count the code points of the text it would write, a sign among them; under `max_integer_digits`, at its edge and one past it, refused `CHARACTER`, and the two other bounds on a run of digits, which no integer's text has; under a size and the bounds and the step, at each edge and one past it; the order of the refusals, a length first, then a run of digits, a size, the bounds and the step; and values written past the default length that a refused read states no value of | RFC 8259 section 6's `int`; this README, Writing |
+| [`integer-writing`](integer-writing.json) | 308 | The writes of `int64`, `uint64` and `integer`, of a value to its text: zero, one, each end of `int64`'s and `uint64`'s range, and integers of 1,024 digits and more; the same text under each switch, which a write uses none of; under `min_length` and `max_length`, at each edge and one past it, the count the code points of the text it would write, a sign among them; under `max_integer_digits`, at its edge and one past it, refused `CHARACTER`, and the two other bounds on a run of digits, which no integer's text has; under a size and the bounds and the step, at each edge and one past it; the order of the refusals, a length first, then a run of digits, a size, the bounds and the step; and values written past the default length that a refused read states no value of | RFC 8259 section 6's `int`; this README, Writing |
 | [`module-tables`](module-tables.json) | 306 | Texts first stated as one port's grammar tests; no port is the reference | as each case's format |
 | [`no-utf8`](no-utf8.json) | 611 | Octets that are no UTF-8, read by every format that reads a text: alone, in each place of a text and at its end, beside a whole character beyond ASCII and beside another fault, and where a scan ends at one | RFC 8259 section 6; the library's grammar; this README, The length of a text |
 | [`other-digits`](other-digits.json) | 632 | A digit of another script in each place that a digit may stand, in every form and every read of a text: Arabic-Indic, Devanagari and fullwidth digits, and one beyond the BMP; a superscript and a fullwidth letter in some; and where a scan ends at one | RFC 5234 appendix B.1's `DIGIT` and `HEXDIG`; this README's index |
@@ -1838,7 +1840,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 30,331 | | |
+| Total | 30,333 | | |
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros`, `choice-digit-bounds` and `choice-integer-size`, each of which asks the

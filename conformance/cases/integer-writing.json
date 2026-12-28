@@ -280,6 +280,8 @@
 {"id": "integer-writing.uint64.bound.10", "format": "uint64", "options": {"max": "5", "min": "-5", "multiple_of": "5"}, "value": "0", "written": "0"},
 {"id": "integer-writing.uint64.bound.11", "format": "uint64", "options": {"max": "5", "min": "-5", "multiple_of": "5"}, "value": "5", "written": "5"},
 {"id": "integer-writing.uint64.bound.12", "format": "uint64", "options": {"max": "5", "min": "-5", "multiple_of": "5"}, "value": "6", "refused": {"constraint": "max"}},
+{"id": "integer-writing.uint64.bound.13", "format": "uint64", "options": {"min": "1"}, "value": "0", "refused": {"constraint": "min"}},
+{"id": "integer-writing.uint64.bound.14", "format": "uint64", "options": {"min": "1"}, "value": "1", "written": "1"},
 {"id": "integer-writing.uint64.order.1", "format": "uint64", "options": {"max_integer_digits": 3, "max_length": 3}, "value": "1000", "refused": {"constraint": "max_length", "count": 4}},
 {"id": "integer-writing.uint64.order.2", "format": "uint64", "options": {"max_integer_digits": 3, "size": {"bits": 8, "signed": false}}, "value": "1000", "refused": {"reason": "CHARACTER"}},
 {"id": "integer-writing.uint64.order.3", "format": "uint64", "options": {"max": "10", "size": {"bits": 8, "signed": false}}, "value": "1000", "refused": {"constraint": "size"}},

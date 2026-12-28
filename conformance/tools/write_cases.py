@@ -1310,21 +1310,32 @@ def limited(fmt: str, options: dict, text: str) -> bool:
     return fmt != "scan" and is_too_long(length_refusal(options, text))
 
 
-# The constraints on the value an integer read judges: the bounds, the step and the size. A length
-# is a constraint on the text, integer's max_length on its value's digits among them.
+# The constraints on the value an integer read judges: the bounds, the step and the size; and
+# integer's max_length where the text is within it and the value's digits written out broke it, a
+# refusal that holds no count. A length the text breaks is a constraint on the text.
 ON_THE_VALUE = (*BOUNDS, SIZE)
+
+
+def on_the_value(case: dict) -> bool:
+    """Whether a case of an integer read is refused for a constraint on the value."""
+    refused = case.get("refused", {})
+    if refused.get("constraint") in ON_THE_VALUE:
+        return True
+    return refused.get("constraint") == TOO_LONG and "count" not in refused
 
 
 def value_of_refused(case: dict) -> int | None:
     """The value of a case of an integer read refused for a constraint on the value: the text read
     again with the case's options, leaving out each that names one; None where that read too is
     refused, or the case is of no such refusal."""
-    refused = case.get("refused", {})
-    if case["format"] not in INTEGER_READS or refused.get("constraint") not in ON_THE_VALUE:
+    if case["format"] not in INTEGER_READS or not on_the_value(case) or "input" not in case:
         return None
-    if "input" not in case:
-        return None
-    options = {k: v for k, v in case.get("options", {}).items() if k not in ON_THE_VALUE}
+    # The read again leaves out the constraints on the value, and integer's max_length where it is
+    # the one broken, which then holds its default.
+    left_out = (
+        (*ON_THE_VALUE, TOO_LONG) if case["refused"]["constraint"] == TOO_LONG else ON_THE_VALUE
+    )
+    options = {k: v for k, v in case.get("options", {}).items() if k not in left_out}
     verdict, answer = read(case["format"], options, lc.as_text(case["input"]))
     return int(answer) if verdict == "accepted" else None
 
@@ -1349,8 +1360,11 @@ def hold_writes(cases: list[dict]) -> list[str]:
         if value is not None:
             answer = write(fmt, value, options)
             broken = case["refused"]["constraint"]
-            if answer[0] != "constraint" or not (
-                answer[1] == broken or (answer[1] in LENGTHS and answer[1] in options)
+            bound = options.get(TOO_LONG, MAX_LENGTH)
+            if (
+                answer[0] != "constraint"
+                or not (answer[1] == broken or (answer[1] in LENGTHS and answer[1] in options))
+                or (broken == TOO_LONG and answer[1] == TOO_LONG and not answer[2] > bound)
             ):
                 raise SystemExit(
                     f"{case['id']}: refused for {broken}, and its value written again under its"
@@ -5917,6 +5931,10 @@ def integer_writing(w: Writer) -> None:
             for value in values:
                 if lo <= value:
                     w.value(cases, f, f"{fmt}.bound", fmt, value, bound)
+        if lo == 0:
+            # A value below a min, which -1 is to the signed formats.
+            for value in (0, 1):
+                w.value(cases, f, f"{fmt}.bound", fmt, value, {"min": "1"})
         # The order: a length, a run of digits, a size, the bounds and the step. Each case's value
         # breaks two of them, and is refused for the first.
         for value, options in [
