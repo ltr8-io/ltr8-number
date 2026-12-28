@@ -699,7 +699,7 @@ the hub's `int64` is `readLong`, `uint64` is `readUnsignedLong` and `integer` is
 each of an `IntegerFormat` built with the case's options, and with a size only where the case gives
 one. Its `write(sink, String)` judges a text as `readBigInteger` does, whichever read the format is
 asked by, so it answers for `integer` alone: at `a0173d8` it gives the answer of each of the 655
-cases of `integer` that a format can be built for. Of `int64` and `uint64` it answers none of the
+cases of `integer` that a format can be built for. Of `int64` and `uint64` it holds no text to the
 type's range. A format built with no size writes `18446744073709551615`, which
 `choice-integer-size.int64.unsigned-64.3` states is `RANGE` at 0 to `int64`, and parts from 36
 cases of `int64` and 46 of `uint64`. A format built with `IntegerSize.signed(64)` or

@@ -31,6 +31,7 @@ writer: it is how a copy with planted faults is checked.
 from __future__ import annotations
 
 import argparse
+import decimal
 import json
 import math
 import re
@@ -154,6 +155,22 @@ def an_exponent(v):
 
 A_DECIMAL = lc.an_object({"unscaled": lc.a_string(INTEGER), "exponent": an_exponent})
 # The writer of an exact decimal to a number of places, of ltr8-io/ltr8-number#72.
+A_TERMS = lc.an_object(
+    {"denominator": lc.a_string(r"[1-9][0-9]*"), "numerator": lc.a_string(r"0|-?[1-9][0-9]*")}
+)
+AN_EXACT_COMPLEX = lc.an_object({"imaginary": A_DECIMAL, "real": A_DECIMAL})
+
+
+def either(*checks):
+    """A check that a value passes one of ``checks``: a read's form or a write's value."""
+
+    def check(v):
+        faults = [c(v) for c in checks]
+        return None if None in faults else faults[0]
+
+    return check
+
+
 WRITER_OPTIONS = {
     write_cases.MOST_PLACES: lc.an_int(-lc.LARGEST),
     write_cases.LEAST_PLACES: lc.an_int(-lc.LARGEST),
@@ -162,8 +179,9 @@ WRITER_OPTIONS = {
 }
 
 
-def formed(name: str, value, reasons=SYNTAX) -> lc.Format:
-    """A format a grammar reads, refused for its form or its length."""
+def formed(name: str, value, reasons=SYNTAX, **writes) -> lc.Format:
+    """A format a grammar reads, refused for its form or its length; given ``writes``, a format
+    that writes too."""
     return lc.Format(
         name,
         octets=True,
@@ -174,6 +192,7 @@ def formed(name: str, value, reasons=SYNTAX) -> lc.Format:
         value=value,
         options_refused=True,
         digit_bounds=RUNS,
+        **writes,
     )
 
 
@@ -322,6 +341,200 @@ def decimal_text_write(value, options):
         return ("reason", f"no write of {value!r}: {type(e).__name__}")
 
 
+# The writes of a float, a decimal, a complex and a rational, worked out a second way: the digits
+# of a binary64 by Python's repr, of a binary32 by a search of the decimals of each length through
+# Decimal and this checker's own rounding, each laid out by the README's rule; and each text judged
+# by this checker's own reading. A point the owner has yet to rule is answered as no write.
+
+PLAIN_POWERS = (-6, 21)  # a float's text is plain from 10^-6 up to but not including 10^21
+LEAST_ADJUSTED = -6  # a decimal's text is plain to an adjusted exponent of -6, of an exponent <= 0
+
+
+def float_digits(fmt: str, magnitude: float) -> tuple[str, int]:
+    """The fewest digits that read back to the float, and the power of ten after them: the value
+    is ``0.digits * 10^power``."""
+    if fmt == "binary64":
+        _, digits, exponent = decimal.Decimal(repr(magnitude)).as_tuple()
+        text = "".join(map(str, digits)).lstrip("0")
+        return text.rstrip("0"), len(text) + exponent
+    code = CODES[fmt]
+    exact = Fraction(magnitude)
+    word = nearest_word(code, exact)
+    for k in range(1, 10):
+        with decimal.localcontext() as context:
+            context.prec = k
+            near = decimal.Decimal(exact.numerator) / decimal.Decimal(exact.denominator)
+        unit = decimal.Decimal(1).scaleb(near.as_tuple().exponent)
+        found = [
+            c
+            for c in (near - unit, near, near + unit)
+            if c > 0 and nearest_word(code, Fraction(c)) == word
+        ]
+        if found:
+            best = min(found, key=lambda c: (abs(Fraction(c) - exact), c.as_tuple().digits[-1] % 2))
+            _, digits, exponent = best.as_tuple()
+            text = "".join(map(str, digits)).lstrip("0")
+            return text.rstrip("0"), len(text) + exponent
+    raise ValueError("no digits read back")
+
+
+def float_layout(negative: bool, digits: str, power: int, plain: bool) -> str:
+    """The README's layout of a float's digits: plain within PLAIN_POWERS, else an exponent."""
+    sign = "-" if negative else ""
+    lead = power - 1
+    if plain or PLAIN_POWERS[0] <= lead < PLAIN_POWERS[1]:
+        if power <= 0:
+            return f"{sign}0.{'0' * -power}{digits}"
+        if power >= len(digits):
+            return f"{sign}{digits}{'0' * (power - len(digits))}"
+        return f"{sign}{digits[:power]}.{digits[power:]}"
+    rest = f".{digits[1:]}" if len(digits) > 1 else ""
+    return f"{sign}{digits[0]}{rest}e{'-' if lead < 0 else '+'}{abs(lead)}"
+
+
+def judged_text(text: str, options: dict):
+    """The refusal of a text written, by its length first, then its form under the options: an
+    answer of a write, or None where both admit it."""
+    n = len(text)
+    if n < options.get("min_length", 0):
+        return ("constraint", "min_length", n)
+    if n > options.get("max_length", MOST_LENGTH):
+        return ("constraint", "max_length", n)
+    read = numeral(text, options)
+    if read[0] == "bound":
+        return ("reason", "CHARACTER")
+    if read[0] == "special":
+        # With the switch, a float reads the special value the grammar gives it.
+        return None if read[1] == "SPECIAL_VALUE" else ("reason", read[1])
+    if read[0] == "syntax" and len(read) > 1:
+        return ("reason", read[1])
+    if read[0] != "number":
+        return ("reason", f"a text written that the grammar does not read: {text!r}")
+    return None
+
+
+def float_write(fmt: str):
+    """The checker's own write of a float format: the text, its length, its form, then the bounds
+    on the float it reads back to and the step on its exact value. It answers and never raises."""
+
+    def write(value, options):
+        try:
+            code = CODES[fmt]
+            real, whole, infinity = code
+            word = int(value, 16)
+            bits = 8 * struct.calcsize(whole)
+            negative, magnitude_word = bool(word >> (bits - 1)), word & ((1 << (bits - 1)) - 1)
+            if magnitude_word > infinity:
+                text = ".nan"
+            elif magnitude_word == infinity:
+                text = "-.inf" if negative else ".inf"
+            else:
+                magnitude = struct.unpack(">" + real, struct.pack(">" + whole, magnitude_word))[0]
+                if magnitude == 0:
+                    text = "-0" if negative else "0"
+                else:
+                    digits, power = float_digits(fmt, magnitude)
+                    plain = options.get("refuse_exponent") is True
+                    text = float_layout(negative, digits, power, plain)
+            refused = judged_text(text, options)
+            if refused:
+                return refused
+            if text == ".nan":
+                return ("reason", "NAN") if any(b in options for b in BOUNDS) else ("written", text)
+            is_negative, magnitude_read = written(text)
+            if isinstance(magnitude_read, str):
+                name = broken(options, magnitude_read, is_negative, code)
+            else:
+                exact = -magnitude_read if is_negative else magnitude_read
+                name = broken(options, to_float(code, exact), is_negative, code, exact)
+            return ("constraint", name, None) if name else ("written", text)
+        except Exception as e:  # an answer that names the fault, never a raise
+            return ("reason", f"no write of {value!r}: {type(e).__name__}: {e}")
+
+    return write
+
+
+def decimal_text_of(unscaled: int, exponent: int, plain: bool) -> str:
+    """The README's spelling of a decimal: the scientific string of the General Decimal Arithmetic,
+    with a lowercase ``e`` and a signed exponent, or plain digits. A point the owner has yet to
+    rule raises ``LookupError``."""
+    digits = "".join(reversed(digits_of(abs(unscaled))))
+    sign = "-" if unscaled < 0 else ""
+    adjusted = exponent + len(digits) - 1
+    if exponent > 0 and (unscaled == 0 or plain):
+        raise LookupError("a point the owner has yet to rule")
+    if unscaled == 0 and exponent < LEAST_EXPONENT:
+        raise LookupError("a point the owner has yet to rule")
+    if exponent == 0:
+        return sign + digits
+    if exponent < 0 and (plain or adjusted >= LEAST_ADJUSTED):
+        places = -exponent
+        whole = digits[:-places] if len(digits) > places else "0"
+        fraction = digits[-places:].rjust(places, "0")
+        return f"{sign}{whole}.{fraction}"
+    rest = f".{digits[1:]}" if len(digits) > 1 else ""
+    return f"{sign}{digits[0]}{rest}e{'+' if adjusted >= 0 else '-'}{abs(adjusted)}"
+
+
+def decimal_write(value, options):
+    """The checker's own write of ``decimal``: the README's spelling, then this checker's own read
+    of it, which must give the value back. It answers and never raises."""
+    try:
+        unscaled, exponent = int(value["unscaled"]), int(value["exponent"])
+        text = decimal_text_of(unscaled, exponent, options.get("refuse_exponent") is True)
+        answer = decimal_answer(text, options)
+        if answer is None:
+            return ("reason", f"a text written that the grammar does not read: {text!r}")
+        if "refused" in answer:
+            refused = answer["refused"]
+            if "reason" in refused:
+                return ("reason", refused["reason"])
+            return ("constraint", refused["constraint"], refused.get("count"))
+        if answer["accepted"] != {"exponent": str(exponent), "unscaled": str(unscaled)}:
+            return ("reason", f"{text!r} reads back as {answer['accepted']}")
+        return ("written", text)
+    except Exception as e:  # an answer that names the fault, never a raise
+        return ("reason", f"no write of {value!r}: {type(e).__name__}: {e}")
+
+
+def complex_write(value, options):
+    """The checker's own write of ``complex``: each part spelled as a decimal, both always, the
+    imaginary part's sign between them and ``i`` after; judged by its length. It answers and
+    never raises."""
+    try:
+        plain = options.get("refuse_exponent") is True
+        r = value["real"]
+        real = decimal_text_of(int(r["unscaled"]), int(r["exponent"]), plain)
+        u, e = int(value["imaginary"]["unscaled"]), int(value["imaginary"]["exponent"])
+        text = f"{real}{'-' if u < 0 else '+'}{decimal_text_of(abs(u), e, plain)}i"
+        n = len(text)
+        if n < options.get("min_length", 0):
+            return ("constraint", "min_length", n)
+        if n > options.get("max_length", MOST_LENGTH):
+            return ("constraint", "max_length", n)
+        return ("written", text)
+    except Exception as e:  # an answer that names the fault, never a raise
+        return ("reason", f"no write of {value!r}: {type(e).__name__}: {e}")
+
+
+def rational_write(value, options):
+    """The checker's own write of ``rational``: the terms as given, the sign on the numerator, then
+    ``/`` and the denominator; judged by its length. It answers and never raises."""
+    try:
+        numerator, denominator = int(value["numerator"]), int(value["denominator"])
+        top = "".join(reversed(digits_of(abs(numerator))))
+        bottom = "".join(reversed(digits_of(denominator)))
+        text = f"{'-' if numerator < 0 else ''}{top}/{bottom}"
+        n = len(text)
+        if n < options.get("min_length", 0):
+            return ("constraint", "min_length", n)
+        if n > options.get("max_length", MOST_LENGTH):
+            return ("constraint", "max_length", n)
+        return ("written", text)
+    except Exception as e:  # an answer that names the fault, never a raise
+        return ("reason", f"no write of {value!r}: {type(e).__name__}: {e}")
+
+
 def marks(case: dict) -> list[str]:
     """The hub's own capabilities: a case whose options give allow_leading_zeros, or
     refuse_exponent, of ltr8-io/ltr8-number#71, true or false; a case of a format a grammar reads
@@ -365,18 +578,53 @@ SPEC = lc.Spec(
             options_refused=True,
             digit_bounds=RUNS,
         ),
-        "rational": formed("rational", A_RATIONAL, HELD),
-        "complex": formed("complex", A_COMPLEX, HELD),
+        # A rational's write is asked of value cases alone: no read of it holds written.
+        "rational": formed(
+            "rational", either(A_RATIONAL, A_TERMS), HELD, writes=True, write=rational_write
+        ),
+        "complex": formed(
+            "complex",
+            either(A_COMPLEX, AN_EXACT_COMPLEX),
+            HELD,
+            writes=True,
+            written=True,
+            write=complex_write,
+        ),
         "hex-float": typed("hex-float", lc.a_string(BITS), "refuse_overflow", HELD, FLOAT_RULES),
         "hex-float32": typed(
             "hex-float32", lc.a_string(BITS32), "refuse_overflow", HELD, FLOAT_RULES
         ),
-        "binary32": typed("binary32", lc.a_string(BITS32), "refuse_overflow", NUMBER, FLOAT_RULES),
+        "binary32": typed(
+            "binary32",
+            lc.a_string(BITS32),
+            "refuse_overflow",
+            NUMBER,
+            FLOAT_RULES,
+            writes=True,
+            written=True,
+            write=float_write("binary32"),
+        ),
         "int64": integer_format("int64", TYPED),
         "integer": integer_format("integer", UNRANGED),
         "uint64": integer_format("uint64", TYPED),
-        "binary64": typed("binary64", lc.a_string(BITS), "refuse_overflow", NUMBER, FLOAT_RULES),
-        "decimal": typed("decimal", A_DECIMAL, rules=frozenset({"exponent"})),
+        "binary64": typed(
+            "binary64",
+            lc.a_string(BITS),
+            "refuse_overflow",
+            NUMBER,
+            FLOAT_RULES,
+            writes=True,
+            written=True,
+            write=float_write("binary64"),
+        ),
+        "decimal": typed(
+            "decimal",
+            A_DECIMAL,
+            rules=frozenset({"exponent"}),
+            writes=True,
+            written=True,
+            write=decimal_write,
+        ),
         "binary64-text": lc.Format(
             "binary64-text", reads=False, writes=True, value=lc.a_string(BITS)
         ),
