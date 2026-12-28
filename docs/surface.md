@@ -801,7 +801,7 @@ The Python's writer, on its `main`, not released, has the same fixed limit: it r
 than 2^29 - 24 code points with a plain `ValueError`, whose message holds the text's length and the
 limit, before any of the text is built, on every host alike. No constraint names it. The manager
 chose the limit for this port, for the TypeScript's reason, so that every host writes the same
-texts; the owner has not ruled on it ([`differences.md`](differences.md)).
+texts ([`differences.md`](differences.md)).
 
 ### The positive infinity
 

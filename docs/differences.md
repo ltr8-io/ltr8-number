@@ -116,9 +116,8 @@ Twelve are listed, and five change an answer.
   on its `main`, not released, refuses with a plain `ValueError`, before any of the text is built, a
   text longer than 2^29 - 24 code points, the TypeScript's limit, on every host alike. Its message
   holds the text's length and the limit, and no constraint names it. The limit is the manager's
-  choice for this port, for the TypeScript's reason, so that every host writes the same texts, and
-  the owner has not ruled on it. No case gives such a value, so no answer of the suite differs
-  ([`surface.md`](surface.md), A write).
+  choice for this port, for the TypeScript's reason, so that every host writes the same texts. No
+  case gives such a value, so no answer of the suite differs ([`surface.md`](surface.md), A write).
 - **The Java's `uint64` answers a `long` of the raw bits.** The Java has no unsigned 64-bit type.
   Its read to `uint64` answers a `long` that holds the value's 64 bits, which read as signed are
   another number: `18446744073709551615` is the `long` whose bits are all ones, -1 as a `long`, as
