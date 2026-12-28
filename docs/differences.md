@@ -188,10 +188,7 @@ Every port's reader asks the four through a read made from a grammar of the five
 `allow_special_values` among them, so each can give every case's options as stated. Each but the
 Java and the TypeScript answers `CHARACTER` today, at its production's own stop, with the switch or
 without it, as the suite it pins asks, and gives the new answers once it reads a commit that holds
-them. The Java gives them on its `main`, not released, whose pin holds them. The TypeScript gives
-them on its `main`, not released, whose pin, this hub's v1.0.0, does not: of its one case of them,
-`sampled.fragments.33`, `.inf` to `rational`, its reader holds the answer `CHARACTER` to fail, among
-the cases whose answer this hub has changed since:
+them. The Java and the TypeScript give them on their `main`, not released, whose pins hold them:
 
 | Port | `rational` and `complex` | `hex-float` and `hex-float32` |
 |---|---|---|
@@ -234,11 +231,12 @@ marks the cases of `decimal-text` whose value's exponent is 2,147,483,648.
 The Java has the switches, the bounds and the writer on its `main`, not released. It pins this hub's
 `df0ba47`, written to version 3 of the case format, which holds the cases of all five, declares none
 of them, and asks every case they mark: a `BigDecimal` builds the exponent 2,147,483,648, with a
-scale of -2^31. The TypeScript has them on its `main`, not released, too. The commit of the suite
-that each other port pins, the TypeScript's `083cc52` among them, holds none of these cases, so none
-declares any of them. A port whose grammar lacks a switch, or without the bounds or the writer,
-declares that capability when it reads a commit that holds their cases. The Go lacks
-`exponent_past_int32`, as above, and declares it then too.
+scale of -2^31. The TypeScript has them on its `main`, not released, too, and its pin, this hub's
+`b055eb9`, holds their cases: it declares none of them, and asks every case they mark. The commit of
+the suite that each other port pins holds none of these cases, so none declares any of them. A port
+whose grammar lacks a switch, or without the bounds or the writer, declares that capability when it
+reads a commit that holds their cases. The Go lacks `exponent_past_int32`, as above, and declares it
+then too.
 
 The capabilities `write_options`, `write_reasons` and `count` are the case format's, of version 3
 (`conformance/cases/README.md`, The capabilities). The suite holds them since it moved to that
@@ -249,24 +247,26 @@ hub's `df0ba47`, on its `main`, not released, since ltr8-io/ltr8-number-java#38,
 of the three. Its `IntegerFormat` writes under its options and refuses with its read's exceptions,
 whose constraint or reason is data, and its own `NumberConstraintException` carries the count, by
 `count()`, since that change; its caller's `ReadRefusal` and `WriteRefusal` are each given the count
-too. Every other port pins a commit written to version 2, so none declares them yet. On the Java's
+too. The TypeScript's reader reads version 3 too, at this hub's `b055eb9`, on its `main`, not
+released, since ltr8-io/ltr8-number-typescript#25, and declares none of the three. Every other port
+pins a commit written to version 2, so none declares them yet. On the Java's
 `main` each count is the suite's, since ltr8-io/ltr8-number-java#37: a write of an `integer` too
 long for its text to be made is given the text's count, as 156 for 10^155
 (`integer-writing.integer.long.5`); and a read refused for `max_length` whose text is within the
 bound, where the value's digits written out broke it, is given -1, none, as the case holds none. The
 TypeScript's `integerFormat`, on its `main`, not released, writes under its options and refuses with
 its read's errors, whose constraint or reason is data, and its `NumberConstraintError` carries
-`count`, absent where the value's digits written out broke `maxLength`; its reader pins this hub's
-`083cc52`, written to version 2, and asks no write. The other ports' `main` has no write of an
+`count`, absent where the value's digits written out broke `maxLength`, and its reader asks its
+writes and compares their counts. The other ports' `main` has no write of an
 integer format.
 
 The capabilities `size` and `uint64` mark the cases of the size of an integer and of the read to an
 unsigned integer of 64 bits, of ltr8-io/ltr8-number#84. The Java has both on its `main`, not
 released, and its pin, `df0ba47`, holds their cases, so it declares neither and asks every case they
-mark. The TypeScript has both on its `main`, not released, and its pin, `083cc52`, holds none of
-their cases. No other port has either, and the commit of the suite that each other port pins holds
-none of their cases, so none declares them. A port without them declares each when it reads a commit
-that holds their cases.
+mark. The TypeScript has both on its `main`, not released, and its pin, `b055eb9`, holds their
+cases, so it declares neither and asks every case they mark. No other port has either, and the
+commit of the suite that each other port pins holds none of their cases, so none declares them. A
+port without them declares each when it reads a commit that holds their cases.
 
 No capability marks the cases of a real alone read as a `complex`. They ask a read every port has,
 of a text every port but the Java and the TypeScript refuses today, so a port reads them once it

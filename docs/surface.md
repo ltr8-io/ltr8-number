@@ -738,8 +738,9 @@ write of a text of `int64` or `uint64`. The Java's `DecimalFormat`, `FloatFormat
 `RationalFormat` and `ComplexFormat` have a write of a text too, which this document does not say
 answers for their formats, so a reader asks none of them. The TypeScript's formats, on its `main`,
 not released, each have a `writeString`, which judges a text as the format's `read` does. Its
-reader reads version 2 of the case format and asks no write, and this document does not say that
-any of them answers for a format.
+reader, which reads version 3 of the case format at this hub's `b055eb9`, asks each format's
+`writeString` of the cases with `input`, though this document does not say that any of them
+answers for a format.
 
 The writes of a value of `binary64`, `binary32`, `decimal`, `complex` and `rational` were asked of
 the Java's `main` at `3dc0331`, through each format built with the case's options and a caller's
