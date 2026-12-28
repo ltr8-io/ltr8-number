@@ -985,9 +985,10 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   included; the unit, `i` or `j`, is not held. So the form of `42` is `real` `42`, and that of
   `42+0i` is `real` `42`, `imaginary_sign` `+` and `imaginary` `0`.
 - **An `int64`, `uint64` or `integer`** is the integer as a decimal string, `-` before a negative
-  one, with no leading zero, and `0` for zero, never `-0`. The `value` of a write is the same, within
-  the format's range: -2^63 to 2^63 - 1 for `int64`, 0 to 2^64 - 1 for `uint64`, and any integer for
-  `integer`. A reader makes the port's integer of it, of each type the port writes for the format.
+  one, with no leading zero, and `0` for zero, never `-0`. The `value` of a write is the same,
+  within the format's range: -2^63 to 2^63 - 1 for `int64`, 0 to 2^64 - 1 for `uint64`, and any
+  integer for `integer`. A reader makes the port's integer of it, of each type the port writes for
+  the format.
 - **A `binary64`** is the 16 lower-case hexadecimal digits of its IEEE 754 binary64 bits, sign bit
   first: `-0` is `8000000000000000`, and NaN is `7ff8000000000000`. A port that cannot tell one
   NaN from another holds every NaN as this one; the bits stated bind a port that can.
@@ -1517,8 +1518,8 @@ read, and the family `integer-writing` writes values.
   `1000`, and `-0` is written `0`.
 - **The rule of a write** (in the contract above). A write judges the text it would write as the
   read of that text would, in the read's order: `min_length`, then `max_length`, by its code points,
-  the sign among them; then `max_integer_digits`, by its digits, refused `CHARACTER` (The bounds of a
-  run of digits); then a size; then the bounds and the step. `max_decimal_integer_digits` and
+  the sign among them; then `max_integer_digits`, by its digits, refused `CHARACTER` (The bounds of
+  a run of digits); then a size; then the bounds and the step. `max_decimal_integer_digits` and
   `max_fraction_digits` bound no run of an integer's text, which has no point, and refuse no write.
   `integer`'s `max_length` of the value's digits refuses no write that its text's length does not.
   No value of the three shapes is past what the text spells, so no writer's reason refuses one (The
@@ -1537,30 +1538,29 @@ read, and the family `integer-writing` writes values.
   a `max_length` of 4, and its write is refused for `max_length` with a count of 5 or 6; the other
   35 are refused again, and ask no write. The write of a value of more digits than the default is in
   `integer-writing`: 10^128 and every value of more than 128 digits is refused for `max_length`, its
-  text's code points counted. The value of no case refused for a constraint on the value has a text past a default length: `-1e127`
-  under a `min` of 0, whose value is written in 129 code points, sets a `max_length` of 129 in
-  `choice-length-limit.integer-bound.4`, and `integer-writing.integer.long.17` writes that value
-  under the default, refused for `max_length` with its count of 129. The writer stops on a case
-  that would be one, and on one whose value written again is refused for anything but the case's
-  constraint or a length the case sets, or, of `max_length` with no count, by a count within the
-  case's bound.
+  text's code points counted. The value of no case refused for a constraint on the value has a text
+  past a default length: `-1e127` under a `min` of 0, whose value is written in 129 code points,
+  sets a `max_length` of 129 in `choice-length-limit.integer-bound.4`, and
+  `integer-writing.integer.long.17` writes that value under the default, refused for `max_length`
+  with its count of 129. The writer stops on a case that would be one, and on one whose value
+  written again is refused for anything but the case's constraint or a length the case sets, or, of
+  `max_length` with no count, by a count within the case's bound.
 - **A spelling out of bounds** (in the contract above). Eighteen accepted cases state a `written`
   that breaks a bound of their own which the text read keeps, and their write of the value read is
-  refused for that bound: the contract's spelling out of bounds: `choice-length-limit.default.at.19`,
-  `choice-length-limit.counted.59`, `choice-length-limit.integer-value.3`,
-  `choice-length-limit.integer-value.30`, `choice-length-limit.higher.19`,
-  `choice-length-limit.higher.65`, `choice-length-limit.least-default.11`,
-  `choice-length-limit.least-default.40`, `choice-length-limit.least-default.41`,
-  `choice-length-limit.upper-bound.17`, `choice-length-limit.least-integer.1`,
-  `choice-leading-zeros.length.zeros.16`, `choice-leading-zeros.length.zeros.20`,
-  `choice-leading-zeros.length.both.16`, `choice-leading-zeros.length.both.20`,
-  `choice-digit-bounds.int64.integer-3.all-on-both.10`,
-  `choice-digit-bounds.int64.all.all-on-both.10` and
-  `choice-integer-size.integer.signed-3401.6`. A reader asks each write as the contract says. Where
-  the bound is a default, as of `choice-length-limit.integer-value.3`, `-1e127` written in 129 code
-  points, it asks the refused write alone. Sixteen are of a length, `integer`'s `max_length` among
-  them, and two, `0x1234` read under a `max_integer_digits` of 3 and written `4660`, of a run of
-  digits, refused `CHARACTER`.
+  refused for that bound: the contract's spelling out of bounds:
+  `choice-length-limit.default.at.19`, `choice-length-limit.counted.59`,
+  `choice-length-limit.integer-value.3`, `choice-length-limit.integer-value.30`,
+  `choice-length-limit.higher.19`, `choice-length-limit.higher.65`,
+  `choice-length-limit.least-default.11`, `choice-length-limit.least-default.40`,
+  `choice-length-limit.least-default.41`, `choice-length-limit.upper-bound.17`,
+  `choice-length-limit.least-integer.1`, `choice-leading-zeros.length.zeros.16`,
+  `choice-leading-zeros.length.zeros.20`, `choice-leading-zeros.length.both.16`,
+  `choice-leading-zeros.length.both.20`, `choice-digit-bounds.int64.integer-3.all-on-both.10`,
+  `choice-digit-bounds.int64.all.all-on-both.10` and `choice-integer-size.integer.signed-3401.6`. A
+  reader asks each write as the contract says. Where the bound is a default, as of
+  `choice-length-limit.integer-value.3`, `-1e127` written in 129 code points, it asks the refused
+  write alone. Sixteen are of a length, `integer`'s `max_length` among them, and two, `0x1234` read
+  under a `max_integer_digits` of 3 and written `4660`, of a run of digits, refused `CHARACTER`.
 
 `binary64-text` writes a binary64: NaN as `.nan` and the infinities as `.inf` and `-.inf`, each
 read back by the grammar wherever `allow_special_values` is set, whatever the other switches are.
@@ -1752,12 +1752,13 @@ A port that has the switch declares nothing, and its reader gives the switch to 
 case that gives it, as the case gives it.
 
 A case of a format that reads a text, or a `value` of a format that writes one, whose `options` give
-any of the three bounds on digits, marks `digit_bounds`, whatever the figure: a bound that builds no grammar is still an option that a port
-without the bounds cannot give. Every case of `decimal-text` marks `decimal_writer`. A bound has no
-value that says it is unset, so no case gives one unset. A port has the three bounds or none, and
-the writer or none, and declares the one capability it lacks. A case of `decimal-text` whose value's
-exponent is 2,147,483,648, one past an `int32`, marks `exponent_past_int32` as well: a port whose
-public decimal takes an exponent of an `int32` cannot build its value.
+any of the three bounds on digits, marks `digit_bounds`, whatever the figure: a bound that builds no
+grammar is still an option that a port without the bounds cannot give. Every case of `decimal-text`
+marks `decimal_writer`. A bound has no value that says it is unset, so no case gives one unset. A
+port has the three bounds or none, and the writer or none, and declares the one capability it lacks.
+A case of `decimal-text` whose value's exponent is 2,147,483,648, one past an `int32`, marks
+`exponent_past_int32` as well: a port whose public decimal takes an exponent of an `int32` cannot
+build its value.
 
 A case whose `options` give `size` marks the capability of that name, whatever its figure: a size
 that makes no parser is still an option that a port without one cannot give. Every case of `uint64`

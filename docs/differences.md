@@ -124,8 +124,8 @@ released answer in every port, in its next minor version, and no difference betw
 released 1.0.0: the Java's `NumberForms.floatToken`, the TypeScript's `floatText`, the Rust's
 `float_text`, the Go's `FormatFloat64` and the Python's `format_float`, and each but the Java's at
 its `main` too. Until a port's helper follows, it answers `+.inf` where the suite states `.inf`. The
-Java's `floatToken` and `FloatFormat` write `.inf` on its `main`. That is a change of a released answer in every port, in
-its next minor version, and no difference between ports.
+Java's `floatToken` and `FloatFormat` write `.inf` on its `main`. That is a change of a released
+answer in every port, in its next minor version, and no difference between ports.
 
 ## Capability declarations
 
