@@ -1630,10 +1630,13 @@ read, and the family `integer-writing` writes values. `binary64`, `binary32`, `d
   `choice-leading-zeros.length.zeros.20`, `choice-leading-zeros.length.both.16`,
   `choice-leading-zeros.length.both.20`, `choice-digit-bounds.int64.integer-3.all-on-both.10`,
   `choice-digit-bounds.int64.all.all-on-both.10` and `choice-integer-size.integer.signed-3401.6`. A
-  reader asks each write as the contract says. Where the bound is a default, as of
+  reader asks each write as the contract says. Where the bound is `max_length` by its default, as of
   `choice-length-limit.integer-value.3`, `-1e127` written in 129 code points, it asks the refused
-  write alone. Sixteen are of a length, `integer`'s `max_length` among them, and two, `0x1234` read
-  under a `max_integer_digits` of 3 and written `4660`, of a run of digits, refused `CHARACTER`.
+  write, and the write at the ceiling of 1,024, which writes `written` and reads it back. Where
+  `written` is past the ceiling, as of `choice-length-limit.higher.65`, 1,231 code points under a
+  `max_length` of 1,024, it asks the refused write alone. Sixteen are of a length, `integer`'s
+  `max_length` among them, and two, `0x1234` read under a `max_integer_digits` of 3 and written
+  `4660`, of a run of digits, refused `CHARACTER`.
 
 The spelling of a float and of a decimal is the owner's, 2026-12-28. The manager asked: "Do you
 agree that a format writes a float in the ECMAScript layout with negative zero kept as `-0` and a
