@@ -40,7 +40,9 @@ admits. [`conformance/cases/README.md`](../conformance/cases/README.md), The gra
 each reads, and the suite's capabilities of the same names let a port without one decline its cases.
 The names in the table are those each port is to give them. The Java has both switches on its
 `main`, not released, as `allowLeadingZeros(boolean)` and `refuseExponent(boolean)` on
-`NumberGrammar.builder()` (ltr8-io/ltr8-number-java#29). No other port has them.
+`NumberGrammar.builder()` (ltr8-io/ltr8-number-java#29). The TypeScript has both on its `main`, not
+released, as fields of `NumberGrammarOptions`, which every format's options extend
+(ltr8-io/ltr8-number-typescript#24). No other port has them.
 
 ### What is ruled of the two switches
 
@@ -92,7 +94,10 @@ issue's, those each port is to give them. The Java has the bounds and the writer
 released, by the tables' names (ltr8-io/ltr8-number-java#30, merged at `23a81ee`, which asks the
 suite at this hub's `205f6a3`): `maxIntegerDigits`, `maxDecimalIntegerDigits` and
 `maxFractionDigits` on `NumberGrammar.builder()`, each 1 to 1,024; `DecimalWriter`, with
-`DecimalRounding`; and the constraint `NumberConstraintException.Constraint.MAX_INTEGER_DIGITS`. No
+`DecimalRounding`; and the constraint `NumberConstraintException.Constraint.MAX_INTEGER_DIGITS`. The
+TypeScript has them on its `main`, not released, by the same names
+(ltr8-io/ltr8-number-typescript#24): the three bounds among `NumberGrammarOptions`, each 1 to 1,024;
+`decimalWriter(options)`, with `DecimalRounding`; and the constraint `'MAX_INTEGER_DIGITS'`. No
 other port has a bound or the writer, or either switch of #71.
 [`conformance/cases/README.md`](../conformance/cases/README.md), The bounds on digits and Writing,
 states what each reads and writes, and the capabilities `digit_bounds` and `decimal_writer` let a
@@ -152,8 +157,8 @@ Nothing here is decided by the Java's merge, and each of these is the owner's:
 - The version. The owner, on #72: "the next version will include all fixes with the version number
   to be determined when ready." No number is set for it here, and the Java sets none.
 
-#71 and #72 stay open until their fix is released, as an issue of code does. The TypeScript, the
-Rust, the Go and the Python have neither yet.
+#71 and #72 stay open until their fix is released, as an issue of code does. The Rust, the Go and
+the Python have neither yet.
 
 What the issue leaves unstated, this hub has chosen, and the cases README lists it under The
 choices: the range of the writer's `max_integer_digits`, that of `min_fraction_digits` with
@@ -170,8 +175,8 @@ choices: the range of the writer's `max_integer_digits`, that of `min_fraction_d
 | `complex`: raising, answering nothing, whether | `parseComplex`, `tryParseComplex`, `isComplex` | `grammar.parseComplex`, `grammar.tryParseComplex`, `grammar.isComplex` | `grammar.parse_complex`, and the same two | `grammar.ParseComplex` | `grammar.parse_complex`, `grammar.try_parse_complex` |
 | `hex-float`: whether a text has the form, whatever its value | `isHexFloat` | `grammar.isHexFloat` | | | |
 | `scan`: where the number opening a text ends | `scan(text, begin, end)`: the end, or the complement of the index it refuses at | `grammar.scan(text, from)`, `grammar.tryScan` | `grammar.scan(text)`: the end, in a `Result` | `grammar.Scan(text)`, and `grammar.ScanBytes(text)` of a `[]byte`: the end, and an `error` | `grammar.scan`, `grammar.try_scan`: the end, as an index into the whole text |
-| A read of a range of a larger text | an overload `(text, begin, end)` of every entry point | `scan`'s `from` alone | a slice of the text or of its bytes, whose start an index counts from | a slice of the text, whose start an index counts from | `pos` and `endpos` of every read, as the standard library's `re` takes them; an index counts from the whole text's start |
-| Why and where a text is refused, answered without raising | | `grammar.refusal`, `grammar.rationalRefusal`, `grammar.complexRefusal`, `grammar.scanRefusal`; the same data | the `Err` of every read | the `error` of every read | |
+| A read of a range of a larger text | an overload `(text, begin, end)` of every entry point | `from` and `to` of every read of the grammar and of each format, an index counting from the whole text's start, on its `main`, not released; at 1.0.0 `scan`'s `from` alone | a slice of the text or of its bytes, whose start an index counts from | a slice of the text, whose start an index counts from | `pos` and `endpos` of every read, as the standard library's `re` takes them; an index counts from the whole text's start |
+| Why and where a text is refused, answered without raising |  | none on its `main`, not released, but the error each read throws; at 1.0.0 `grammar.refusal`, `grammar.rationalRefusal`, `grammar.complexRefusal`, `grammar.scanRefusal`, the same data | the `Err` of every read | the `error` of every read |  |
 
 ### A real alone
 
@@ -213,8 +218,9 @@ sign, for either part, and so for the real part of an imaginary alone, which eve
 reads. No case states a conversion, so each port is to check its own against it.
 
 The names in the table above are unchanged. The type of the form changes. A real alone has no
-imaginary part, and its form holds none, but every port's form but the Java's today has one
-always, the Go's by its documentation alone; the Java's `main`, not released, has made it optional.
+imaginary part, and its form holds none, but every port's form but the Java's and the TypeScript's
+today has one always, the Go's by its documentation alone; the `main` of each of those two, not
+released, has made it optional.
 The owner ruled:
 
 > any breaking changes should be made at this stage and just recorded. make imaginary optional.
@@ -225,7 +231,7 @@ way the real part is:
 | Port | The imaginary part today | The imaginary part it becomes | The real part, as it is |
 |---|---|---|---|
 | Java | `String imaginaryMagnitude`, a component of `record ComplexForm`, at 1.0.0; its `main`, not released, has the `Optional<String>` it becomes | `Optional<String> imaginaryMagnitude` | `Optional<String> realMagnitude` |
-| TypeScript | `readonly imaginaryMagnitude: string`, of `interface ComplexForm` | `readonly imaginaryMagnitude?: string` | `readonly realMagnitude?: string` |
+| TypeScript | `readonly imaginaryMagnitude: string`, of `interface ComplexForm`, at 1.0.0; its `main`, not released, has the optional field it becomes | `readonly imaginaryMagnitude?: string` | `readonly realMagnitude?: string` |
 | Rust | `ComplexForm::imaginary(&self) -> &'t str` | `imaginary(&self) -> Option<&'t str>` | `real(&self) -> Option<&'t str>` |
 | Go | `ComplexForm.Imaginary() string` | `Imaginary() string`, the empty string where no imaginary part is written | `Real() string`, the empty string where no real part is written |
 | Python | `ComplexForm.imag: str` | `imag: str \| None` | `real: str \| None` |
@@ -242,26 +248,30 @@ the port makes it.
 
 | Question | Java | TypeScript | Rust | Go | Python |
 |---|---|---|---|---|---|
-| A parser made from a grammar and options | `IntegerFormat.builder()`, `DecimalFormat.builder()` or `FloatFormat.builder()` ... `.readRefusal(r)` ... `.build()`, each of the grammar's switches on its own builder, and of no `NumberGrammar` | `numberParser(options)` | `NumberParser::builder(grammar)` ... `.build()`; `NumberParser::new(grammar)` of no option | `NewParser(grammar, ParserOptions{...})`, and an `error`; `Parser{}` of no option | `NumberParser(grammar, ...)`, every option by keyword; `NumberParser()` of none |
-| Whether a decimal that is an integer reads as one | `allowIntegralDecimals`, of `IntegerFormat` | `allowIntegralDecimals` | `allow_integral_decimals` | `AllowIntegralDecimals`, a field of `ParserOptions` | `allow_integral_decimals` |
-| Whether a text that rounds to an infinity is refused, for the reads of a `number` to a float, where `allow_special_values` is set; without it, and always for a hexadecimal float, it is refused whatever this is (below) | `refuseOverflow`, of `FloatFormat` | `refuseOverflow` | `refuse_overflow` | `RefuseOverflow`, a field of `ParserOptions` | `refuse_overflow` |
-| The bounds and the step | `min`, `exclusiveMin`, `max`, `exclusiveMax`, `multipleOf`, each in the format's own type; `FloatFormat` has no `multipleOf` | the same five names, fields of `NumberConstraintOptions`, which `NumberParserOptions` extends, each a `Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each given a `NumberBound`: an integer, a `BigInt` or a `BigDecimal` | `Min`, `ExclusiveMin`, `Max`, `ExclusiveMax`, `MultipleOf`, each a `*Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each an `int` or a `Decimal` |
-| Options that make no parser | `IllegalArgumentException` from `build()` | `RangeError` from `numberParser`; `numberOptionViolations(options)`, a list of `NumberOptionViolation`, each of a `NumberOptionRule`, `'OUT_OF_RANGE'` or `'CONFLICT'` | `BuildError` from `build()` | the `error` of `NewParser` | `ValueError`, or `TypeError` for a wrong type |
-| `int64` | `IntegerFormat.readLong` | `parseInt64`, `tryParseInt64` | `parser.parse::<i64>` | `parser.ParseInt64` | `parser.parse_int64`, `parser.try_parse_int64`, an `int` |
-| `uint64`, of ltr8-io/ltr8-number#84, which the Java has on its `main`, not released, and no other port yet; the other names are suggestions (The size of an integer, and an unsigned read) | `IntegerFormat.readUnsignedLong`, a `long` of the raw bits | `parseUint64`, `tryParseUint64`, a `bigint` | `parser.parse::<u64>` | `parser.ParseUint64`, a `uint64` | `parser.parse_uint64`, `parser.try_parse_uint64`, an `int` |
-| `integer` | `IntegerFormat.readBigInteger` | `parseBigInt`, `tryParseBigInt` | `parser.parse::<BigInt>` | `parser.ParseBigInt`, a `*big.Int` | `parser.parse_int`, `parser.try_parse_int`, an `int` |
-| `binary64` | `FloatFormat.readDouble` | `parseNumber`, `tryParseNumber` | `parser.parse::<f64>` | `parser.ParseFloat64`, a `float64` | `parser.parse_float`, `parser.try_parse_float`, a `float` |
-| `binary32` | `FloatFormat.readFloat` of a format of `Width.BINARY32`, a `float` | `parseBinary32`, `tryParseBinary32`, a `number` | `parser.parse::<f32>`, an `f32` | `parser.ParseFloat32`, a `float32` | `parser.parse_float32`, `parser.try_parse_float32`, a `float` |
-| `hex-float` | `FloatFormat.readDouble` under `allowHexFloats`, a `double`, which reads a `number` too | `parseHexFloat`, `tryParseHexFloat`, a `number` | `parser.parse_hex_float`, an `f64` | `parser.ParseHexFloat`, a `float64` | `parser.parse_hex_float`, `parser.try_parse_hex_float`, a `float` |
-| `hex-float32` | `FloatFormat.readFloat` of `Width.BINARY32` under `allowHexFloats`, a `float`, which reads a `number` too | `parseHexFloat32`, `tryParseHexFloat32`, a `number` | `parser.parse_hex_float32`, an `f32` | `parser.ParseHexFloat32`, a `float32` | `parser.parse_hex_float32`, `parser.try_parse_hex_float32`, a `float` |
-| `decimal` | `DecimalFormat.readBigDecimal` | `parseDecimal`, `tryParseDecimal` | `parser.parse::<BigDecimal>` | `parser.ParseDecimal`, a `Decimal` | `parser.parse_decimal`, `parser.try_parse_decimal`, a `Decimal` |
-| An integer of -(2^53 - 1) to 2^53 - 1, which the suite has no format for | | `parseSafeInteger`, `tryParseSafeInteger` | | | |
-| Why and where a text is refused, answered without raising | none: each format's own `ReadRefusal`, given to its builder by `readRefusal`, `ReadRefusal.throwing()` until given, answers the exception the read throws, handed the text, the range, the format and why, by `syntax`, `length`, `bound` and `limit` among its methods | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.binary32Refusal`, `parser.hexFloatRefusal`, `parser.hexFloat32Refusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal`; the data is a frozen plain `NumberRefusal`, the union of `NumberSyntaxRefusal`, `NumberConstraintRefusal` with `bound?`, and `NumberLimitRefusal` `{ limit, bound, index? }`, its `bound` a `bigint` | the `Err` of every read | the `error` of every read | |
-| The judgement of a value by the options | | `parser.violation(value)` | | | |
+| A parser made from a grammar and options | `IntegerFormat.builder()`, `DecimalFormat.builder()` or `FloatFormat.builder()` ... `.readRefusal(r)` ... `.build()`, each of the grammar's switches on its own builder, and of no `NumberGrammar` | `integerFormat(options)`, `decimalFormat(options)` or `floatFormat(options)`, each of the grammar's switches and lengths among its options, and of no `NumberGrammar`; `STANDARD_INTEGER_FORMAT`, `STANDARD_DECIMAL_FORMAT` and `STANDARD_FLOAT_FORMAT` of no option | `NumberParser::builder(grammar)` ... `.build()`; `NumberParser::new(grammar)` of no option | `NewParser(grammar, ParserOptions{...})`, and an `error`; `Parser{}` of no option | `NumberParser(grammar, ...)`, every option by keyword; `NumberParser()` of none |
+| Whether a decimal that is an integer reads as one | `allowIntegralDecimals`, of `IntegerFormat` | `allowIntegralDecimals`, of `integerFormat` | `allow_integral_decimals` | `AllowIntegralDecimals`, a field of `ParserOptions` | `allow_integral_decimals` |
+| Whether a text that rounds to an infinity is refused, for the reads of a `number` to a float, where `allow_special_values` is set; without it, and always for a hexadecimal float, it is refused whatever this is (below) | `refuseOverflow`, of `FloatFormat` | `refuseOverflow`, of `floatFormat` | `refuse_overflow` | `RefuseOverflow`, a field of `ParserOptions` | `refuse_overflow` |
+| The bounds and the step | `min`, `exclusiveMin`, `max`, `exclusiveMax`, `multipleOf`, each in the format's own type; `FloatFormat` has no `multipleOf` | the same five names, fields of `NumberConstraintOptions`, which each format's options extend: a `Decimal` or a `bigint` of `integerFormat` and `decimalFormat`, and a `number` too of `floatFormat` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each given a `NumberBound`: an integer, a `BigInt` or a `BigDecimal` | `Min`, `ExclusiveMin`, `Max`, `ExclusiveMax`, `MultipleOf`, each a `*Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each an `int` or a `Decimal` |
+| Options that make no parser | `IllegalArgumentException` from `build()` | `RangeError` from the format's factory; `numberOptionViolations(options)`, a list of `NumberOptionViolation`, each of a `NumberOptionRule`, `'OUT_OF_RANGE'` or `'CONFLICT'`, which judges the bounds, the size and the width, and not the grammar's options | `BuildError` from `build()` | the `error` of `NewParser` | `ValueError`, or `TypeError` for a wrong type |
+| `int64` | `IntegerFormat.readLong` | `readInt64`, `tryReadInt64`, of `integerFormat`, a `bigint` | `parser.parse::<i64>` | `parser.ParseInt64` | `parser.parse_int64`, `parser.try_parse_int64`, an `int` |
+| `uint64`, of ltr8-io/ltr8-number#84, which the Java and the TypeScript have on their `main`, not released, and no other port yet; the other names are suggestions (The size of an integer, and an unsigned read) | `IntegerFormat.readUnsignedLong`, a `long` of the raw bits | `readUint64`, `tryReadUint64`, of `integerFormat`, a `bigint` | `parser.parse::<u64>` | `parser.ParseUint64`, a `uint64` | `parser.parse_uint64`, `parser.try_parse_uint64`, an `int` |
+| `integer` | `IntegerFormat.readBigInteger` | `read`, `tryRead`, of `integerFormat`, a `bigint` | `parser.parse::<BigInt>` | `parser.ParseBigInt`, a `*big.Int` | `parser.parse_int`, `parser.try_parse_int`, an `int` |
+| `binary64` | `FloatFormat.readDouble` | `read`, `tryRead`, of `floatFormat`, a `number` | `parser.parse::<f64>` | `parser.ParseFloat64`, a `float64` | `parser.parse_float`, `parser.try_parse_float`, a `float` |
+| `binary32` | `FloatFormat.readFloat` of a format of `Width.BINARY32`, a `float` | `read`, `tryRead`, of a `floatFormat` of `width: 'BINARY32'`, a `number` | `parser.parse::<f32>`, an `f32` | `parser.ParseFloat32`, a `float32` | `parser.parse_float32`, `parser.try_parse_float32`, a `float` |
+| `hex-float` | `FloatFormat.readDouble` under `allowHexFloats`, a `double`, which reads a `number` too | `readHexFloat`, `tryReadHexFloat`, of `floatFormat`, a `number` | `parser.parse_hex_float`, an `f64` | `parser.ParseHexFloat`, a `float64` | `parser.parse_hex_float`, `parser.try_parse_hex_float`, a `float` |
+| `hex-float32` | `FloatFormat.readFloat` of `Width.BINARY32` under `allowHexFloats`, a `float`, which reads a `number` too | `readHexFloat`, `tryReadHexFloat`, of a `floatFormat` of `width: 'BINARY32'`, a `number` | `parser.parse_hex_float32`, an `f32` | `parser.ParseHexFloat32`, a `float32` | `parser.parse_hex_float32`, `parser.try_parse_hex_float32`, a `float` |
+| `decimal` | `DecimalFormat.readBigDecimal` | `read`, `tryRead`, of `decimalFormat`, a `Decimal` | `parser.parse::<BigDecimal>` | `parser.ParseDecimal`, a `Decimal` | `parser.parse_decimal`, `parser.try_parse_decimal`, a `Decimal` |
+| An integer of -(2^53 - 1) to 2^53 - 1, which the suite has no format for |  | `readSafeInteger`, `tryReadSafeInteger`, of `integerFormat`, a `number` |  |  |  |
+| Why and where a text is refused, answered without raising | none: each format's own `ReadRefusal`, given to its builder by `readRefusal`, `ReadRefusal.throwing()` until given, answers the exception the read throws, handed the text, the range, the format and why, by `syntax`, `length`, `bound` and `limit` among its methods | none: each format's own `readRefusal`, an object of methods, the library's `INTEGER_READ_REFUSAL` and the rest until given, answers the error the read throws, handed the text, the range, the format and why, by `syntax`, `length`, `bound` and `limit` among its methods | the `Err` of every read | the `error` of every read |  |
+| The judgement of a value by the options |  | none on its `main`; `parser.violation(value)` at 1.0.0 |  |  |  |
 
 The Java's column is its `main`'s, not released. Its 1.0.0 reads by `NumberParser`, `parseLong` and
 the rest, and binds a `NumberRefusal` by the type a read answers; its `main` holds both
-package-private.
+package-private. The TypeScript's column is its `main`'s, not released, too
+(ltr8-io/ltr8-number-typescript#24). Its 1.0.0 reads by `numberParser(options)`, with
+`parseSafeInteger`, `parseInt64`, `parseBigInt`, `parseDecimal`, `parseNumber`, `parseBinary32`,
+`parseHexFloat` and `parseHexFloat32`, a `tryParse...` and a `...Refusal` of each, whose refusal is
+frozen data, and `parser.violation(value)`; its `main` has none of them.
 
 No port reads to a binary128 or a binary256, `float128` and `float256`, and that is a decision on
 what the library is for: [`conformance/cases/README.md`](../conformance/cases/README.md), A float,
@@ -316,25 +326,26 @@ on them.
 
 [`conformance/cases/README.md`](../conformance/cases/README.md), The size of an integer and Typed
 reads, states what each reads, and the capabilities `size` and `uint64` let a port without them
-decline their cases. The Java has both on its `main`, not released, and no other port has either
-yet. `SIZE` is a new constraint, and `uint64` a new read, so each port adds them in its next minor
-version, released by every port together, and not in a patch (this hub's `CLAUDE.md`, Versions). No
-version is set here.
+decline their cases. The Java and the TypeScript have both on their `main`, not released, and no
+other port has either yet. `SIZE` is a new constraint, and `uint64` a new read, so each port adds
+them in its next minor version, released by every port together, and not in a patch (this hub's
+`CLAUDE.md`, Versions). No version is set here.
 
 The names the issue suggests, each settled in that port's pull request:
 
 | Question | Java | TypeScript | Rust | Go | Python |
 |---|---|---|---|---|---|
-| The size, of `bits` and `signed` | `size(int bits, boolean signed)` on the parser's builder, or `size(IntegerSize)`, with `IntegerSize.signed(64)` and `IntegerSize.unsigned(64)` | `size: { bits: 64, signed: false }`, a field of `NumberParserOptions` | `.size(IntegerSize { bits: 64, signed: false })` on `NumberParser::builder(grammar)` | `Size IntegerSize`, a field of `ParserOptions`, of `Bits` and `Signed`, whose `Bits` of 0 is one not set, as `MaxLength`'s 0 is | `size=IntegerSize(bits=64, signed=False)` by keyword, a frozen dataclass |
-| `uint64`: the read | `readUnsignedLong`, after the JDK's `Long.parseUnsignedLong`, a `long` of the raw bits; and `readUnsignedInt`, an `int` of them | `parseUint64`, `tryParseUint64`, a `bigint` of 0 to 2^64 - 1 | `parser.parse::<u64>`, `FromNumber` implemented for `u64` | `parser.ParseUint64`, a `uint64` | `parser.parse_uint64`, `parser.try_parse_uint64`, an `int` of 0 to 2^64 - 1 |
-| An unsigned write, where the port writes an integer | `writeUnsigned(StringBuilder, long)` and `writeUnsigned(StringBuilder, int)`, after `Long.toUnsignedString` | a `bigint` write writes the value | the write of a `u64` | the write of a `uint64` | an `int` write writes the value |
+| The size, of `bits` and `signed` | `size(int bits, boolean signed)` on the parser's builder, or `size(IntegerSize)`, with `IntegerSize.signed(64)` and `IntegerSize.unsigned(64)` | `size: { bits: 64, signed: false }`, a field of `IntegerFormatOptions` | `.size(IntegerSize { bits: 64, signed: false })` on `NumberParser::builder(grammar)` | `Size IntegerSize`, a field of `ParserOptions`, of `Bits` and `Signed`, whose `Bits` of 0 is one not set, as `MaxLength`'s 0 is | `size=IntegerSize(bits=64, signed=False)` by keyword, a frozen dataclass |
+| `uint64`: the read | `readUnsignedLong`, after the JDK's `Long.parseUnsignedLong`, a `long` of the raw bits; and `readUnsignedInt`, an `int` of them | `readUint64`, `tryReadUint64`, of `integerFormat`, a `bigint` of 0 to 2^64 - 1 | `parser.parse::<u64>`, `FromNumber` implemented for `u64` | `parser.ParseUint64`, a `uint64` | `parser.parse_uint64`, `parser.try_parse_uint64`, an `int` of 0 to 2^64 - 1 |
+| An unsigned write, where the port writes an integer | `writeUnsigned(StringBuilder, long)` and `writeUnsigned(StringBuilder, int)`, after `Long.toUnsignedString` | `write(value)` of `integerFormat`, a `bigint`, writes the value | the write of a `u64` | the write of a `uint64` | an `int` write writes the value |
 
 A value outside the size is refused with the port's constraint refusal, named as every constraint
 is, for its option in the port's casing: `SIZE` in the Java's. Its figure is the bits, where a
 length's figure is today: `bound()` in the Java, `bound` in the TypeScript, the Rust and the Python,
 and `Bound` in the Go. The signedness is a field each port adds beside it, named in its pull
-request. The refusal names no end, since the value's sign, which the caller holds in its text, says
-which: a negative value is past the lower end, and any other past the upper.
+request: `signed()` in the Java and `signed` in the TypeScript, on their `main`. The refusal names
+no end, since the value's sign, which the caller holds in its text, says which: a negative value is
+past the lower end, and any other past the upper.
 
 The figure of `uint64`'s `RANGE` is the end of its range the value is past, 0 or 2^64 - 1. The
 upper end has no place in a figure that is a signed 64-bit integer, the Java's `long bound()`, the
@@ -370,7 +381,7 @@ signed and unsigned, stay each port's own: the suite has no format for them.
 | The two reasons of a special value the switches leave out, and `NAN` of a NaN under a bound (below) | `NAN`, `INFINITY` | `'NAN'`, `'INFINITY'` | `Reason::Nan`, `Reason::Infinity` | `ReasonNaN`, `ReasonInfinity`, whose text is `NAN`, `INFINITY` | `NAN`, `INFINITY`, of `Reason` |
 | A value the options refuse, or a text of a length they refuse | `NumberConstraintException` | `NumberConstraintError` | `NumberParserError::Constraint` | `*ConstraintError` | `NumberConstraintError` |
 | Which option | `constraint()`: the option's name in upper case, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, `REFUSE_OVERFLOW`, and the bounds | `constraint`, the same names, as strings; `'REFUSE_OVERFLOW'` is a constraint, and `'EXPONENT'` is a limit | `constraint`, a `Constraint`: the option's name in the language's case, `ExclusiveMin`, `MinLength`, `MaxLength`, `RefuseOverflow`; `Exponent` is a limit | `Constraint`, whose text is the field's name: `ExclusiveMin`, `MinLength`, `MaxLength`, `RefuseOverflow`; `Exponent` is a limit | `constraint`: the option's name in upper case, as a string, `EXCLUSIVE_MIN`, `MIN_LENGTH`, `MAX_LENGTH`, `REFUSE_OVERFLOW`, whose type is `Constraint`; `EXPONENT` is a limit |
-| The length allowed, and what it counted | `bound()`, the figure of a length constraint, -1 where it has none | `error.bound?`, a `number`, the figure a length was held to, absent for every other constraint | `bound`, the figure a length was held to, an `Option<usize>`, `None` for every other constraint; and `digits`, whether it counts the digits of an integer's value | `Bound`, the figure a length was held to, or -1 for every other constraint; and `Digits` where it counts those of an integer's value | `error.bound`, the figure a length was held to, an `int`, or `None` for every other constraint |
+| The length allowed, and what it counted | `bound()`, the figure of a length constraint, -1 where it has none; on its `main`, not released, `count()`, the code points of the text a length refused, -1 for every other constraint and for an integer whose digits written out broke `maxLength` | `error.bound?`, a `number`, the figure a length was held to, absent for every other constraint but, on its `main`, not released, a size's bits and the writer's `maxIntegerDigits`; there too `error.count?`, the code points of the text a length refused, absent for every other constraint and for an integer whose digits written out broke `maxLength`, and `error.signed?`, of a size | `bound`, the figure a length was held to, an `Option<usize>`, `None` for every other constraint; and `digits`, whether it counts the digits of an integer's value | `Bound`, the figure a length was held to, or -1 for every other constraint; and `Digits` where it counts those of an integer's value | `error.bound`, the figure a length was held to, an `int`, or `None` for every other constraint |
 | A value past a limit no option moves | `NumberLimitException`, an `IllegalArgumentException` through the base | `NumberLimitError`, a `RangeError` | `NumberParserError::Limit` | `*LimitError` | `NumberLimitError`, a `NumberParserError` |
 | Which limit, its figure and where | `limit()`: `EXPONENT`, `RANGE`; `long bound()`; `index()` | `error.limit`: `'EXPONENT'` or `'RANGE'`; `error.bound`, a `bigint`; `error.index?`, absent for none | `limit`, a `Limit`: `Exponent`, `Range`; `bound`, an `i64`; `index`, an `Option<usize>` | `Limit`: `LimitExponent`, `LimitRange`, whose text is `EXPONENT`, `RANGE`; `Bound`, an `int64`; `Index` | `limit`, `EXPONENT` or `RANGE`, whose type is `Limit`; `bound`, an `int`; `index`, an `int` or `None` |
 | The figure and the index of each | `EXPONENT`: -6,176 or 6,144, and index -1; `RANGE`: `Long.MIN_VALUE` or `Long.MAX_VALUE` by the sign, and the number's first character | `'EXPONENT'`: `-6176n` or `6144n`, and no index; `'RANGE'`: `-(2n**63n)` or `2n**63n - 1n` by the sign, and the number's first character; of `parseSafeInteger`, `'RANGE'` with `-(2n**53n - 1n)` or `2n**53n - 1n`, and index 0 | `Exponent`: -6,176 or 6,144, and no index; `Range`: `i64::MIN` or `i64::MAX` by the sign, and the number's first byte | `LimitExponent`: -6,176 or 6,144, and index -1; `LimitRange`: `math.MinInt64` or `math.MaxInt64` by the sign, and the number's first byte | `EXPONENT`: -6,176 or 6,144, and index `None`; `RANGE`: -2^63 or 2^63 - 1 by the sign, and the number's first character |
@@ -407,10 +418,10 @@ Refusals of the grammar and `scan`, states it:
    `NAN` and its infinity refused `INFINITY`. Whether the hub states such a form is open, and is the
    owner's.
 
-The names in the table are those each port is to give the two reasons. The Java gives them on its
-`main`, not released, and no other port gives them yet. The suite of the commit each other port pins
-asks `CHARACTER` of these texts; a port gives the new reasons once it moves its pin past the commit
-that holds them, in its next minor version.
+The names in the table are those each port is to give the two reasons. The Java and the TypeScript
+give them on their `main`, not released, and no other port gives them yet. The suite of the commit
+each other port pins asks `CHARACTER` of these texts; a port gives the new reasons once it moves its
+pin past the commit that holds them, in its next minor version.
 
 ### A special value to a read that holds none
 
@@ -516,14 +527,15 @@ options do not contradict each other; only the NaN has no place under a bound.
 
 The names are those of the table above: no new reason, constraint or option. Every port released
 the old answer at 1.0.0, so this changes a released answer in all five, each in its next minor
-version, once it moves its pin past the commit that holds the change. The Java gives it on its
-`main`, not released, and no other port yet.
+version, once it moves its pin past the commit that holds the change. The Java and the TypeScript
+give it on their `main`, not released, and no other port yet.
 
-What stays open: the judgement of a value. The TypeScript's `parser.violation(value)` judges `NaN`
-as `.nan` is read, and as released it answers the first bound set, so it still compares a NaN. No
-case states what it answers for a NaN, since the contract asks no judgement of a case refused with a
-reason, and no constraint names a NaN. Whether it answers none, or refuses a NaN as an argument, is
-the TypeScript's to propose here, in the pull request that moves its pin past this change.
+The judgement of a value. The TypeScript's 1.0.0 has `parser.violation(value)`, which judges `NaN`
+as `.nan` is read, and answers the first bound set, so it compares a NaN. No case states what it
+answers for a NaN, since the contract asks no judgement of a case refused with a reason, and no
+constraint names a NaN. Its `main`, not released, has no judgement of a value
+(ltr8-io/ltr8-number-typescript#24): under a bound or a step, a float format's `write` of a NaN
+judges the text `.nan` as its read does and refuses it `NAN`, and its `isWritable` answers false.
 
 ### A finite text that rounds to an infinity
 
@@ -568,25 +580,25 @@ it:
    a `complex` to a float.
 
 The names are those of the table above: no new reason, constraint or option. What each port
-answers at its `main`: every one but the Java refuses the overflow only where its option is set,
-and its option is off unless set, so the parser of no option reads `1e999` as an infinity. Its
-hexadecimal float is read the same way, by the same test of the option, so the parser of no option
-reads `0x1p1024` as an infinity too, with `allow_special_values` or without it. The Java's `main`
-holds the rule.
+answers at its `main`: every one but the Java and the TypeScript refuses the overflow only where its
+option is set, and its option is off unless set, so the parser of no option reads `1e999` as an
+infinity. Its hexadecimal float is read the same way, by the same test of the option, so the parser
+of no option reads `0x1p1024` as an infinity too, with `allow_special_values` or without it. The
+TypeScript's 1.0.0 reads both so. The Java's `main` and the TypeScript's hold the rule.
 
 | Port | Where the overflow is refused, at its `main` | Its hexadecimal float, at its `main` |
 |---|---|---|
 | Java | `NumberParser.java` lines 368 and 424, at `3dc0331`: `overflowRefused(grammar.infinity) && !special && ...isInfinite(value)`, where `overflowRefused(read)`, line 137, is the builder's `refuseOverflow` or a read that reads no infinity; its `FloatFormat` reads through such a parser, built of its grammar at line 204, so a format without `allowInfinity` refuses an overflow whatever `refuseOverflow` is. This is the rule | `parseHexFloat` and `parseHexFloat32`, lines 456 and 495, test `overflowRefused(hexInfinity && grammar.infinity)`, at lines 464 and 502, and so refuse the overflow under every switch; `FloatFormat` alone sets the package-private `hexInfinity`, line 204, so that a hexadecimal float under `allowHexFloats` and `allowInfinity` reads as an infinity |
-| TypeScript | `src/parser.ts` line 409, at `760e733`: `by.refuseOverflow && !Number.isFinite(value)` | `readHexadecimal`, line 438, tests the same `overflows`, at line 450, and answers the infinity without the option |
+| TypeScript | `src/floatFormat.ts` line 353, at `3760d2c`, not released: `finite && !Number.isFinite(value) && (!readsInfinity \|\| refuseOverflow)`, in `judgedFloat`, line 347, whose `readsInfinity` is the switch `allowSpecialValues` for a `number`, line 399. This is the rule. Its 1.0.0, `src/parser.ts` line 409: `by.refuseOverflow && !Number.isFinite(value)` | `judgedHex`, line 405, of `readHexFloat`, calls `judgedFloat` with `readsInfinity` false, at line 412, and so refuses the overflow under every switch. Its 1.0.0's `readHexadecimal`, `src/parser.ts` line 438, tests the same `overflows`, at line 450, and answers the infinity without the option |
 | Rust | `src/read.rs` line 107, at `1ca287a`: `refuse && value.is_infinite()`, the builder's `refuse_overflow` false unless given (`src/parser.rs` line 55) | `hex_float`, `src/parser.rs` line 130, calls the same `check_overflow` with `self.refuse_overflow`, at line 132 |
 | Go | `parser.go` line 216, at `44f8f96`: `p.refuseOverflow && math.IsInf(value, 0) && f.Kind() != KindInfinity` | `ParseHexFloat` and `ParseHexFloat32`, lines 199 and 205, read through the same `float`, and so the same test at line 216 |
 | Python | `src/ltr8/number/_parser.py` line 311, at `4569d15`: `self._refuse_overflow and math.isinf(value)`, the option `False` unless given (line 104) | `_hex_float`, line 291, reads through the same `_nearest`, at line 298, and so the same test at line 311 |
 
-Every port released that answer at 1.0.0, so this changes a released answer in all five, each in
-its next minor version, once it moves its pin past the commit that holds the change. The Java
-gives it on its `main`, not released, and no other port yet. In the Java it also closes the
-exception to the rule that a format writes what it reads: a format that reads no infinity no longer
-reads one from `-1e999`.
+Every port released that answer at 1.0.0, so this changes a released answer in all five, each in its
+next minor version, once it moves its pin past the commit that holds the change. The Java and the
+TypeScript give it on their `main`, not released, and no other port yet. In the Java it also closes
+the exception to the rule that a format writes what it reads: a format that reads no infinity no
+longer reads one from `-1e999`.
 
 ### A float's bound
 
@@ -633,15 +645,16 @@ its `main`:
 | Port | How a float's bound is judged, at its `main` |
 |---|---|
 | Java | `FloatFormat.java`, at `3dc0331`: each bound rounded once to the width by `rounded`, line 1292, at `build()`, line 1342, which refuses a bound that rounds to an infinity and bounds that leave no value of the width; the float judged by `judge`, line 888. This is the rule. Its `FloatFormat` takes no `multipleOf`. The package-private `NumberParser`, given the read's width, judges the float against each bound rounded once too, lines 374, 430, 470 and 508, and the suite's runner asks the float cases of it, and of `FloatFormat` where its builder takes the case's options |
-| TypeScript | `src/parser.ts`, at `760e733`: the exact value of the text's form, `judge(by.constraints, writtenForm(form))` at line 432, and of a hexadecimal float, `judgeBinary` at line 453 |
+| TypeScript | `src/floatFormat.ts`, at `3760d2c`, not released: each bound rounded once to the width by `roundedBound` (`src/constraints.ts`, line 239) in `floatBounds`, line 277, when the format is made, and `floatFormat` refuses a bound that rounds to an infinity and bounds that leave no float of the width; the float judged in `judgedFloat`, lines 365 and 371, and the step against the text's exact value. This is the rule, but that a binary32's bound is rounded twice ([`differences.md`](differences.md)). Its 1.0.0, `src/parser.ts`: the exact value of the text's form, `judge(by.constraints, writtenForm(form))` at line 432, and of a hexadecimal float, `judgeBinary` at line 453 |
 | Rust | `src/parser.rs`, at `1ca287a`: `self.broken(&form.exact())`, lines 102 and 133 |
 | Go | `parser.go`, at `44f8f96`: `check`, line 245, of the text's exact value |
 | Python | `src/ltr8/number/_parser.py`, at `4569d15`: `self._bounds.check` of the exact magnitude, line 306 |
 
 The Java's `FloatFormat` is unreleased, and its released 1.0.0 judges the exact value, as the
-released 1.0.0 of each other port does. So this changes a released answer in all five, each in its
-next minor version, once it moves its pin past the commit that holds the change: a break recorded
-in each port's `CHANGELOG.md`.
+released 1.0.0 of each other port does. The TypeScript's float format is on its `main`, not
+released, too. So this changes a released answer in all five, each in its next minor version, once
+it moves its pin past the commit that holds the change: a break recorded in each port's
+`CHANGELOG.md`.
 
 ## The values
 
@@ -690,16 +703,16 @@ case (`conformance/cases/README.md`, The exact value of a form). Each port tests
 
 | Question | Java | TypeScript | Rust | Go | Python |
 |---|---|---|---|---|---|
-| `int64`, `uint64` and `integer`: a value written as its text, under the parser's options | `IntegerFormat.write(sink, long)`, and of a `byte`, a `short` and an `int`; `writeUnsigned(sink, long)` of the raw bits, for `uint64`; `write(sink, BigInteger)`; each appends to a `StringBuilder` | | | | |
-| The check of such a write | `IntegerFormat.isWritable(value)`, of each type, and `isWritableUnsigned(bits)` | | | | |
-| Its refusal | the `NumberConstraintException` of the read, `MIN_LENGTH`, `MAX_LENGTH`, `SIZE` or a bound, and the `NumberSyntaxException` `CHARACTER` of a run past `maxIntegerDigits`; or the builder's `writeRefusal(r)`, an `IntegerFormat.WriteRefusal`, whose `length` is given the constraint, the count and the bound | | | | |
-| A write of a text: the text appended as it is, where the read admits it | `IntegerFormat.write(sink, String)`, and its check `isWritable(CharSequence)`, which judge the text as `readBigInteger` does: the answers of `integer`, and of no other format (below) | | | | |
-| `binary64` and `binary32`: a value written as its text, under the format's options | `FloatFormat.write(sink, double)` and `write(sink, float)`, of a format built with `width(Width.BINARY64)` or `width(Width.BINARY32)`; `write(sink, BigDecimal)` of a value the width holds exactly | | | | |
-| `decimal`: a value written as its text | `DecimalFormat.write(sink, BigDecimal)` | | | | |
-| `complex`: a value written as its text | `ComplexFormat.write(sink, Complex)`, and `write(sink, real, imaginary)` of two `BigDecimal` parts or two `long` parts | | | | |
-| `rational`: a value written as its text, its terms as given | `RationalFormat.write(sink, Rational)`, and `write(sink, numerator, denominator)` of two `BigInteger` terms or two `long` terms | | | | |
-| The check of each | `isWritable(value)`, of each type | | | | |
-| Its refusal | the format's `WriteRefusal`: `syntax`, `length` given the count, `bound`, and of a float `constraint` and `unwritable`, of a `double` no `float` holds, of a decimal and a complex `limit` | | | | |
+| `int64`, `uint64` and `integer`: a value written as its text, under the parser's options | `IntegerFormat.write(sink, long)`, and of a `byte`, a `short` and an `int`; `writeUnsigned(sink, long)` of the raw bits, for `uint64`; `write(sink, BigInteger)`; each appends to a `StringBuilder` | on its `main`, not released: `write(value)` of `integerFormat`, a `bigint`, and `writeSafeInteger(value)` of a safe integer `number`; each answers a `string` |  |  |  |
+| The check of such a write | `IntegerFormat.isWritable(value)`, of each type, and `isWritableUnsigned(bits)` | `isWritable(value)` and `isWritableSafeInteger(value)`, which never throw for the value given |  |  |  |
+| Its refusal | the `NumberConstraintException` of the read, `MIN_LENGTH`, `MAX_LENGTH`, `SIZE` or a bound, and the `NumberSyntaxException` `CHARACTER` of a run past `maxIntegerDigits`; or the builder's `writeRefusal(r)`, an `IntegerFormat.WriteRefusal`, whose `length` is given the constraint, the count and the bound | the `NumberConstraintError` of the read, `MIN_LENGTH`, `MAX_LENGTH`, `SIZE` or a bound, and the `NumberSyntaxError` `CHARACTER` of a run past `maxIntegerDigits`; or the format's `writeRefusal`, an `IntegerWriteRefusal`, whose `length` is given the constraint, the count and the bound; a `TypeError` of a value not of the type |  |  |  |
+| A write of a text: the text appended as it is, where the read admits it | `IntegerFormat.write(sink, String)`, and its check `isWritable(CharSequence)`, which judge the text as `readBigInteger` does: the answers of `integer`, and of no other format (below) | `writeString(text)`, and its check `isWritableString(text)`, which judge the text as the format's `read` does, and answer it as given (below) |  |  |  |
+| `binary64` and `binary32`: a value written as its text, under the format's options | `FloatFormat.write(sink, double)` and `write(sink, float)`, of a format built with `width(Width.BINARY64)` or `width(Width.BINARY32)`; `write(sink, BigDecimal)` of a value the width holds exactly | `write(value)` of a `floatFormat` of `width` `'BINARY64'` or `'BINARY32'`, a `number` |  |  |  |
+| `decimal`: a value written as its text | `DecimalFormat.write(sink, BigDecimal)` | `write(value)` of `decimalFormat`, a `Decimal` |  |  |  |
+| `complex`: a value written as its text | `ComplexFormat.write(sink, Complex)`, and `write(sink, real, imaginary)` of two `BigDecimal` parts or two `long` parts | `write(value)` of `complexFormat`, a `Complex`, and `writeParts(real, imaginary)` of two `Decimal` parts |  |  |  |
+| `rational`: a value written as its text, its terms as given | `RationalFormat.write(sink, Rational)`, and `write(sink, numerator, denominator)` of two `BigInteger` terms or two `long` terms | `write(value)` of `rationalFormat`, a `Rational`, and `writeParts(numerator, denominator)` of two `bigint` terms |  |  |  |
+| The check of each | `isWritable(value)`, of each type | `isWritable(value)`, and `isWritableParts` of a complex and a rational, which never throw for the value given |  |  |  |
+| Its refusal | the format's `WriteRefusal`: `syntax`, `length` given the count, `bound`, and of a float `constraint` and `unwritable`, of a `double` no `float` holds, of a decimal and a complex `limit` | the format's `writeRefusal`: `syntax`, `length` given the count, of a decimal and a float `bound`, of a float `constraint` and `unwritable`, of a `number` no binary32 holds, the library's a `NumberTextError` of `'WIDTH'`, of a decimal and a complex `limit`; a `TypeError` of a value not of the type |  |  |  |
 | `binary64-text`: a binary64 written as a token the grammar reads | `NumberForms.floatToken(value)` | `floatText(value)` | `float_text(value)` | `FormatFloat64(value)` | `format_float(value)` |
 | An exact decimal written as text | `toString()`, the JDK's | `decimalText(value)` | `Display`, the crate's | `decimal.String()`, and `MarshalText`; `MarshalJSON` writes a JSON number | `str(value)`, the standard library's |
 | An exact fraction written as text | `toString()` | `rationalText(value)`, its numerator, a slash and its denominator, as they are | | `String()`, the standard library's | `str(value)`, the standard library's |
@@ -723,7 +736,10 @@ cases of `int64` and 46 of `uint64`. A format built with `IntegerSize.signed(64)
 gives every other answer of the 440 and 62 cases it can be built for. A reader of the Java asks no
 write of a text of `int64` or `uint64`. The Java's `DecimalFormat`, `FloatFormat`,
 `RationalFormat` and `ComplexFormat` have a write of a text too, which this document does not say
-answers for their formats, so a reader asks none of them.
+answers for their formats, so a reader asks none of them. The TypeScript's formats, on its `main`,
+not released, each have a `writeString`, which judges a text as the format's `read` does. Its
+reader reads version 2 of the case format and asks no write, and this document does not say that
+any of them answers for a format.
 
 The writes of a value of `binary64`, `binary32`, `decimal`, `complex` and `rational` were asked of
 the Java's `main` at `3dc0331`, through each format built with the case's options and a caller's
@@ -743,7 +759,10 @@ Go, is for the ports' review to settle, as the issue says. The writer takes an e
 binary float. The Java's column is its `main`'s, not released, and it is built by these names: its
 options that make no writer are an `IllegalArgumentException`, as a grammar's are, and its refusal
 is the `NumberConstraintException` its parser gives, under the sealed `NumberParserException`. The
-other columns are proposed, and no other port has the writer.
+TypeScript's column is its `main`'s, not released, built by these names too: its options that make
+no writer are a `RangeError`, as a format's are, and its refusal is a `NumberConstraintError` of
+`'MAX_INTEGER_DIGITS'`, whose `bound` is the figure. The other columns are proposed, and no other
+port has the writer.
 
 A writer answers a value of any scale its host's decimal holds: a value far below half a unit of
 the last place kept rounds to zero, and one of a vast positive exponent is refused under
@@ -753,6 +772,13 @@ cases `choice-decimal-text.vast-*` and `choice-decimal-text.zero-positive` hold 
 ([`conformance/cases/README.md`](../conformance/cases/README.md), Writing). The Go's public decimal
 takes an exponent of an `int32`, and cannot build the greatest; the cases of it mark the capability
 `exponent_past_int32` ([`differences.md`](differences.md)).
+
+The TypeScript's writer, on its `main`, not released, has a fixed limit of its own: it refuses with
+a `RangeError`, before any of the text is built, a text longer than 2^29 - 24 characters, the most a
+string holds in V8, on every host alike. Such a text is of a vast exponent of either sign: a
+positive one with `maxIntegerDigits` unset, or a negative one with `maxFractionDigits` unset. No
+case gives such a value. The owner accepted the limit, as [`differences.md`](differences.md)
+records.
 
 ### The positive infinity
 
@@ -766,7 +792,7 @@ the same question with a corrected answer. A read of `+.inf` is unchanged.
 | Port | The positive infinity its helper writes, at its `main` |
 |---|---|
 | Java | `.inf`: `NumberForms.floatToken`, `src/main/java/io/ltr8/number/NumberForms.java` lines 116 and 125, of a `float` and a `double`, at `a0173d8`, not released; its 1.0.0 writes `+.inf`. Its `FloatFormat` writes `.inf` too |
-| TypeScript | `+.inf`: `floatText`, `src/values.ts` line 365, at `760e733` |
+| TypeScript | `.inf`: `floatText`, `src/values.ts` line 374, at `3760d2c`, not released; its 1.0.0 writes `+.inf`. Its float format writes `.inf` too |
 | Rust | `+.inf`: `float_text`, `src/write.rs` line 24, at `1ca287a` |
 | Go | `+.inf`: `FormatFloat64`, `grammar.go` line 203, at `44f8f96` |
 | Python | `+.inf`: `format_float`, `src/ltr8/number/_format.py` line 22, at `4569d15` |
@@ -774,4 +800,4 @@ the same question with a corrected answer. A read of `+.inf` is unchanged.
 Every port released `+.inf` at 1.0.0, so this changes a released answer in all five, each in its
 next minor version, once it moves its pin past the commit that holds the change: a change recorded
 in each port's `CHANGELOG.md`. A caller who compares the helper's text with `+.inf` compares it with
-`.inf`. The Java's helper writes it on its `main`, and no other port's yet.
+`.inf`. The Java's helper and the TypeScript's write it on their `main`, and no other port's yet.

@@ -1700,7 +1700,7 @@ them: a zero is written as A decimal below says.
   holds, and a case refused for it is not read again.
 
 `complex` writes a complex number, its two parts (Values). How the parts are joined is the
-manager's reading, for the owner to confirm.
+manager's reading, which the owner confirmed: "yes.. I think 42+0i makes sense."
 
 - **The text** is both parts always: the real part as `decimal` writes it, then `+` or `-`, the
   sign of the imaginary part, its magnitude as `decimal` writes it, and `i`. So `42` read is written
@@ -1822,6 +1822,10 @@ its writer takes four options:
   purpose: a writer that builds a power of ten of the scale, or writes out the digits of a value it
   rounds or refuses, fails or does not finish them. The JDK's `setScale`, which builds that power,
   takes about a second on JDK 25 at a scale of 10^7 and throws an `ArithmeticException` at 10^9.
+  The TypeScript's writer, on its `main`, not released, refuses with a `RangeError`, before any of
+  it is built, a text longer than 2^29 - 24 characters, of a vast exponent where the bound on that
+  side is unset; no case gives such a value
+  ([`../../docs/differences.md`](../../docs/differences.md)).
 
 Beside the writer, a port's exact decimal may write itself as text. No format asks it, and the
 spelling is the port's own, or its host's where the type is the host's: 1 and 3 may be `1e3`,
