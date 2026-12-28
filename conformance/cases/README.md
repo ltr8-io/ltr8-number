@@ -1906,7 +1906,7 @@ float, a `decimal` and every other bound are held as stated.
 | `digit_bounds` | 7,166 | its grammar has no bound on digits |
 | `decimal_writer` | 884 | it has no writer of an exact decimal to places |
 | `exponent_past_int32` | 14 | it cannot build a decimal of an exponent past an `int32` |
-| `size` | 1,045 | it has no size of an integer |
+| `size` | 1,049 | it has no size of an integer |
 | `uint64` | 472 | it has no read to an unsigned integer of 64 bits |
 | `special_values_switch` | 1,874 | its read of `rational`, `complex`, `hex-float` or `hex-float32` has no switch for the special values |
 | `rational_terms` | 11 | its rational holds its terms reduced, and writes them so |
@@ -1990,7 +1990,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 
 | Family | Cases | What it aims at | Answers from |
 |---|---:|---|---|
-| [`at-a-bound`](at-a-bound.json) | 989 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound; the text written of each value read whose write the step refuses, read under the same options | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
+| [`at-a-bound`](at-a-bound.json) | 993 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound; the text written of each value read whose write the step refuses, read under the same options; a size whose ends round to an infinity, which a float's read takes and reads as with none | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal texts and based integers read to the nearest binary32, rounded once, those that two roundings get wrong among them, and hexadecimal floats, which it refuses | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them; ltr8-io/ltr8-number#95 |
 | [`choice-complex`](choice-complex.json) | 1,072 | The complex form, with every switch off and every one on; and a real alone, an integer or a decimal, beside each text that is none, under each switch that changes a magnitude, the two of ltr8-io/ltr8-number#71, all five on and two bounds on digits, each beside its read by `number` | the library's grammar, this README, A real alone |
@@ -2021,7 +2021,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 30,628 | | |
+| Total | 30,632 | | |
 
 The family `value-writing` sorts its rows by format and then by group, and holds no case of a
 read.

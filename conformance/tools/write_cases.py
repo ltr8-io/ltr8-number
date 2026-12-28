@@ -3404,6 +3404,9 @@ ROUNDED_EDGES = {
         ({**F_SIZE, "exclusive_min": "0.99999999999999999999", "max": "1.5", "multiple_of": "1"}, ["1"]),
         # A step with one bound: a parser that reads nothing.
         ({"min": G64, "multiple_of": "1e300"}, [G64, "1.79769314e308"]),
+        # A size whose ends round to an infinity of the width: no bound of a float's read, which
+        # takes a size and reads as with none, so the parser is made.
+        ({"size": {"bits": 3401, "signed": True}}, ["1", G64]),
     ],
     "binary32": [
         ({"exclusive_min": "1"}, ["1.00000001", "1.0000001"]),
@@ -3430,6 +3433,9 @@ ROUNDED_EDGES = {
         ({**F_SIZE, "min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, ["1"]),
         # A lower bound that a binary32 rounded twice moves past the text: 1 + 2^-23 exactly.
         ({"min": H32_LOW_TWICE}, ["1.00000011920928955078125"]),
+        # A size whose ends round to an infinity of the width: no bound of a float's read, which
+        # takes a size and reads as with none, so the parser is made.
+        ({"size": {"bits": 129, "signed": False}}, ["1", "3.4028235e38"]),
     ],
     "hex-float": [
         ({"exclusive_min": "1"}, ["0x1.00000000000000001p0", "0x1.0000000000001p0"]),

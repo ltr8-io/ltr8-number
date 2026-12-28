@@ -718,7 +718,7 @@ answers for their formats, so a reader asks none of them.
 The writes of a value of `binary64`, `binary32`, `decimal`, `complex` and `rational` were asked of
 the Java's `main` at `a0173d8`, through each format built with the case's options and a caller's
 `WriteRefusal`, on JDK 21 and JDK 28: the value read of each accepted case and each `value` case.
-Of the 2,524 writes the suite states of them, 1,491 can be asked: the others give an option the
+Of the 2,528 writes the suite states of them, 1,491 can be asked: the others give an option the
 Java's format lacks, `allow_radix_prefixes` to any of them, a size to a float or a decimal,
 `multiple_of` to a float, and a bound on digits to a complex. Every text written agrees, and of
 1,292 accepted reads each value written with the options that judge left out gives `written`. The
