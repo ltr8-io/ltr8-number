@@ -205,7 +205,12 @@ its refusal for a length carries no count. The Java's `IntegerFormat`, on its `m
 released, writes under its options and refuses with its read's exceptions, whose constraint or
 reason is data; its own `NumberConstraintException` carries the bound and no count, so the Java
 declares `count` until it carries one, and its caller's `ReadRefusal` and `WriteRefusal` are each
-given the count. The other ports' `main` has no write of an integer format.
+given the count. On its `main` two counts are not the suite's: a write of an `integer` too long for
+its text to be made is given a count below the text's, as 155 for 10^155, whose text has 156 code
+points (`integer-writing.integer.long.5`); and a read refused for `max_length` whose text is within
+the bound, where the value's digits written out broke it, is given the text's count, where the case
+holds none. ltr8-io/ltr8-number-java#37 gives the text's count exactly and, there, -1 for none. The
+other ports' `main` has no write of an integer format.
 
 The capabilities `size` and `uint64` mark the cases of the size of an integer and of the read to an
 unsigned integer of 64 bits, of ltr8-io/ltr8-number#84. No port has either, and the commit of the
