@@ -704,3 +704,25 @@ cases `choice-decimal-text.vast-*` and `choice-decimal-text.zero-positive` hold 
 ([`conformance/cases/README.md`](../conformance/cases/README.md), Writing). The Go's public decimal
 takes an exponent of an `int32`, and cannot build the greatest; the cases of it mark the capability
 `exponent_past_int32` ([`differences.md`](differences.md)).
+
+### The positive infinity
+
+`binary64-text` writes the positive infinity as `.inf`, of ltr8-io/ltr8-number#95, which the owner
+agreed to there. [`conformance/cases/README.md`](../conformance/cases/README.md), Writing, states
+it: NaN is `.nan`, and the infinities `.inf` and `-.inf`, each read back wherever
+`allow_special_values` is set. `.inf` takes no other switch, where `+.inf` takes `allow_plus_sign`
+as well. The case `choice-binary64-text.special.2` states `.inf`, under the id it had, since it is
+the same question with a corrected answer. A read of `+.inf` is unchanged.
+
+| Port | The positive infinity its helper writes, at its `main` |
+|---|---|
+| Java | `+.inf`: `NumberForms.floatToken`, `src/main/java/io/ltr8/number/NumberForms.java` lines 110 and 119, at `fbeddaf`. Its `FloatFormat` writes `.inf`, in `writeSpecial` (`FloatFormat.java`, line 851) |
+| TypeScript | `+.inf`: `floatText`, `src/values.ts` line 365, at `760e733` |
+| Rust | `+.inf`: `float_text`, `src/write.rs` line 24, at `1ca287a` |
+| Go | `+.inf`: `FormatFloat64`, `grammar.go` line 203, at `44f8f96` |
+| Python | `+.inf`: `format_float`, `src/ltr8/number/_format.py` line 22, at `4569d15` |
+
+Every port released `+.inf` at 1.0.0, so this changes a released answer in all five, each in its
+next minor version, once it moves its pin past the commit that holds the change: a change recorded
+in each port's `CHANGELOG.md`. A caller who compares the helper's text with `+.inf` compares it with
+`.inf`. No port's helper writes it yet.

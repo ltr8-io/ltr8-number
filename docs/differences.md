@@ -119,6 +119,14 @@ ltr8-io/ltr8-number#93 ([`surface.md`](surface.md), A float's bound). Its releas
 released versions of the other four ports, judge the text's exact value. That is a change of a
 released answer in every port, in its next minor version, and no difference between ports.
 
+`binary64-text` writes the positive infinity as `.inf` since ltr8-io/ltr8-number#95
+([`surface.md`](surface.md), The positive infinity). Every port's helper writes `+.inf` at its
+released 1.0.0 and at its `main`: the Java's `NumberForms.floatToken`, the TypeScript's
+`floatText`, the Rust's `float_text`, the Go's `FormatFloat64` and the Python's `format_float`.
+Until a port's helper follows, it answers `+.inf` where the suite states `.inf`. The Java's
+`FloatFormat` writes `.inf` on its `main`. That is a change of a released answer in every port, in
+its next minor version, and no difference between ports.
+
 ## Capability declarations
 
 A port declares each capability of the suite it cannot ask, and its reader skips the cases it

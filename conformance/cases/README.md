@@ -1262,9 +1262,11 @@ one otherwise raises it at this hub:
 
 ## Writing
 
-`binary64-text` writes a binary64: NaN as `.nan` and the infinities as `+.inf` and `-.inf`, each
-read back by the grammar with every switch on. A finite binary64 is written in the port's own
-spelling, which must read back to the same bits, and is stated by no case.
+`binary64-text` writes a binary64: NaN as `.nan` and the infinities as `.inf` and `-.inf`, each
+read back by the grammar wherever `allow_special_values` is set, whatever the other switches are.
+The positive infinity is written with no sign, since the plus of `+.inf` takes `allow_plus_sign` as
+well (The grammar). A finite binary64 is written in the port's own spelling, which must read back to
+the same bits, and is stated by no case.
 
 `decimal-text` writes an exact decimal as plain text to a number of places, by the writer of
 ltr8-io/ltr8-number#72. Its `value` is `unscaled` and `exponent`, as a `decimal` is (Values), and
@@ -1455,7 +1457,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 |---|---:|---|---|
 | [`at-a-bound`](at-a-bound.json) | 984 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal texts and based integers read to the nearest binary32, rounded once, those that two roundings get wrong among them, and hexadecimal floats, which it refuses | IEEE 754 rounding; the library's grammar |
-| [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them |
+| [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them; ltr8-io/ltr8-number#95 |
 | [`choice-complex`](choice-complex.json) | 1,072 | The complex form, with every switch off and every one on; and a real alone, an integer or a decimal, beside each text that is none, under each switch that changes a magnitude, the two of ltr8-io/ltr8-number#71, all five on and two bounds on digits, each beside its read by `number` | the library's grammar, this README, A real alone |
 | [`choice-constraints`](choice-constraints.json) | 1,607 | Bounds and steps on each typed read but `uint64`, their order, a text and its float either side of a bound, a bound at and past the greatest size it may have, an exponent far past every bound and past decimal128's, a decimal of 1,024 digits written out, a zero under a step of a higher power of ten, a negative based integer at each bound and beside it, an infinity under a bound within the doubles and past them, which makes no parser of a float (A float's bound), a NaN under each bound and the step, refused `NAN`, a value past its type under each, and options that build no parser | the library's options, this README |
 | [`choice-decimal-text`](choice-decimal-text.json) | 851 | An exact decimal written as plain text to a number of places: each rounding at a tie and beside it, of either sign and each parity, to 0, 1 and 3 places; zeros, signed and rounded to; `min_fraction_digits` 0, 1 and 3; `max_integer_digits` at its figure, one past it after rounding and far past it; many places and large values under no option; trailing zeros dropped; options given at their defaults; the options that make no writer; and values of a vast scale, to the largest the value states, far below half a unit; at a tie, one digit either side of it far down, and where the places dropped equal the precision, at 0, 3 and 1,024 places; of a vast positive exponent; trailing zeros of a vast precision; and a zero of a positive exponent | the library's writer, ltr8-io/ltr8-number#72, this README, Writing |
@@ -1548,7 +1550,11 @@ text for each ruled point of the bounds. Neither derivation of `decimal-text` bu
 of a value's scale: the integers round from the value's digits and its exponent, and Python's
 `decimal` makes the value from its sign, digits and exponent, with no arithmetic, and rounds it
 under a context of the host's widest exponents. The anchors hold a table of values of a vast scale
-and a zero of a positive exponent, each under both roundings, against both derivations.
+and a zero of a positive exponent, each under both roundings, against both derivations. Each text
+of `binary64-text` is read back by the writer's expressions and its walk, with
+`allow_special_values` alone and with every switch on, and `check.py` works out each case a second
+way, from the value's bits read by `struct`: the spelling Writing states, read back by its own
+reading of the grammar with `allow_special_values` alone.
 
 The size of ltr8-io/ltr8-number#84 is judged by the writer in its read, and `check.py` works out
 each case of a size, and each of `uint64`, a second time from the text and the options alone, by a

@@ -2133,9 +2133,10 @@ def choice_binary64_text(w: Writer) -> None:
     cases = w.family(
         "choice-binary64-text",
         "The special binary64 values written in the grammar's own"
-        " spelling, .nan, +.inf and -.inf, which every switch on reads back.",
+        " spelling, .nan, .inf and -.inf, which allow_special_values reads back with every other"
+        " switch off or on.",
     )
-    for value, text in [(float("nan"), ".nan"), (float("inf"), "+.inf"), (float("-inf"), "-.inf")]:
+    for value, text in [(float("nan"), ".nan"), (float("inf"), ".inf"), (float("-inf"), "-.inf")]:
         cases.append(
             {
                 "id": w.next_id("choice-binary64-text", "special"),
@@ -2144,6 +2145,7 @@ def choice_binary64_text(w: Writer) -> None:
                 "written": text,
             }
         )
+        assert grammar(SV).matches("number", text)
         assert grammar(ALL_ON).matches("number", text)
 
 
