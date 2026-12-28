@@ -70,9 +70,20 @@ all that its author needs.
   [`differences.md`](differences.md), Capability declarations.
 - A wrong answer planted in a copy of the cases is shown to fail it. `ltr8cases.py plant` makes the
   copy, and the contract's section The tools has the command.
+- The reader proves each comparison it makes by tests of its own, as the contract's A reader's own
+  tests says: for each kind of answer it compares, a test plants a wrong answer of that kind in
+  place of the port's, and the reader fails it. The kinds are the verdict, the reason, the index,
+  the constraint, the kind of the refusal, the count, the bound where the port's refusal carries
+  one, the value read, the text written, the check of a write, and a refused write that appends to
+  its sink.
+- The reader asks each case of `int64`, `uint64` and `integer` through every write the port has
+  for the format, of each host type, given the value read or the case's `value`, and a case refused
+  for a bound, the step or a size by a read again without those and a write of that value under
+  all the case's options (`conformance/cases/README.md`, Writing).
 - The port's own tests hold what no case states: the exact value of a form, a form read on to a
-  float, an option that is no integer, and an exact decimal written as text. The contract says what
-  each has to answer.
+  float, an option that is no integer, an exact decimal written as text, and a write of a host
+  integer that no `value` of the suite can state, as an unsigned 64-bit value held in a signed
+  type. The contract says what each has to answer.
 
 A port is one of the ports when its reader passes every case it is asked, and every difference is
 an entry of `differences.md`. The comparison of ports that
