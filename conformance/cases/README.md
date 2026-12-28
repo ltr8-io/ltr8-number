@@ -2034,9 +2034,12 @@ ltr8-io/ltr8-number#90. The group `choice-special-values.named.*.false` gives ea
 the switch `false`.
 
 A `value` case of `rational` whose terms are not in their lowest, with a common factor or a zero
-over a denominator other than 1, marks `rational_terms` (Writing). A port whose rational reduces
-its terms declares it lacking and skips those cases whole; the Python's and the Go's `main` hold
-their released parsers and write no rational yet.
+over a denominator other than 1, marks `rational_terms` (Writing). A port whose rational reduces its
+terms declares it lacking and skips those cases whole. The Go's `main` holds its released parser and
+writes no rational yet. The Python's `RationalFormat`, on its `main`, not released, reads to a
+`fractions.Fraction`, and its `write` of one writes the terms the host holds, reduced; its
+`write_value` writes the two terms it is given as they are given, so a reader that writes each
+`value` case by `write_value` can ask these cases (`docs/differences.md`, Capability declarations).
 
 The last three are the contract's (Capabilities, in the contract above). A `value` case of a
 format but `decimal-text` that holds an option marks `write_options`, since none of theirs is a
