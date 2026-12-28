@@ -344,7 +344,8 @@ def decimal_text_write(value, options):
 # The writes of a float, a decimal, a complex and a rational, worked out a second way: the digits
 # of a binary64 by Python's repr, of a binary32 by a search of the decimals of each length through
 # Decimal and this checker's own rounding, each laid out by the README's rule; and each text judged
-# by this checker's own reading. A point the owner has yet to rule is answered as no write.
+# by this checker's own reading. A decimal no read gives back is written as the same number in the
+# layout the read takes.
 
 PLAIN_POWERS = (-6, 21)  # a float's text is plain from 10^-6 up to but not including 10^21
 LEAST_ADJUSTED = -6  # a decimal's text is plain to an adjusted exponent of -6, of an exponent <= 0
@@ -551,6 +552,18 @@ def rational_write(value, options):
         return ("reason", f"no write of {value!r}: {type(e).__name__}: {e}")
 
 
+def lowest_terms(value) -> bool:
+    """Whether a rational's value, where a case holds one, is in its lowest terms: no common factor
+    of its terms, and zero as 0/1. A case with no value, or a value no rational's, is so."""
+    if not isinstance(value, dict) or set(value) != {"denominator", "numerator"}:
+        return True
+    try:
+        numerator, denominator = int(value["numerator"]), int(value["denominator"])
+    except (TypeError, ValueError):
+        return True
+    return math.gcd(numerator, denominator) == 1
+
+
 def marks(case: dict) -> list[str]:
     """The hub's own capabilities: a case whose options give allow_leading_zeros, or
     refuse_exponent, of ltr8-io/ltr8-number#71, true or false; a case of a format a grammar reads
@@ -558,7 +571,10 @@ def marks(case: dict) -> list[str]:
     writer of #72, decimal_writer, and of those each whose value's exponent is past an int32,
     exponent_past_int32; and, of ltr8-io/ltr8-number#84, a case whose options give a size, size,
     and every case of uint64, uint64; and, of ltr8-io/ltr8-number#90, a case of rational, complex,
-    hex-float or hex-float32 whose options give allow_special_values, special_values_switch."""
+    hex-float or hex-float32 whose options give allow_special_values, special_values_switch; and
+    a value of rational whose terms are not its lowest, rational_terms."""
+    if case.get("format") == "rational" and not lowest_terms(case.get("value")):
+        return ["rational_terms", *marks({**case, "format": None})]
     if case.get("format") == "uint64":
         return ["uint64", *marks({**case, "format": None})]
     if case.get("format") == write_cases.WRITER:

@@ -1304,43 +1304,12 @@ SPELLING_ASKED = (
 )
 SPELLING_RULED = "yes.. agree with both recommendations."
 
-# Each value no read under the options gives back, and its write: "same", written as the same
-# number in the layout the read takes, or "refused", the write refused for WRITE_REFUSAL; None
-# states no case that turns on it. The first is the owner's, who asked: "if the source is a
-# BigDecimal and is stored as 1x10^3 and it is being written to a decimal format with
-# refuse_exponent true, why refuse it?  1000 is a valid number that another program reading with
-# the same schema could read. So why reject it?" The two zeros are the manager's reading of it.
-UNRULED: dict[str, str | None] = {
-    # A decimal of an exponent above 0 under refuse_exponent: 1E+3 as 1000, or refused.
-    "positive_exponent": "same",
-    # A decimal zero of an exponent above 0, which no read gives: 0, or refused.
-    "zero_above": "same",
-    # A decimal zero below the read's clamp of its places, -6,176: 0e-6176, or refused.
-    "zero_below": "same",
-}
-# The refusal of such a write where the owner rules "refused": a reason with no index, as a write's
-# refusal states one. Proposed: the read's reason for an exponent, CHARACTER, under refuse_exponent;
-# a writer's reason of its own for a zero no read gives.
-WRITE_REFUSAL = {"positive_exponent": "CHARACTER", "zero_above": "ZERO", "zero_below": "ZERO"}
-
-
-class Unruled(Exception):
-    """A write whose text turns on a point the owner has yet to rule."""
-
-
-class Unwritten(Exception):
-    """A write refused for a point the owner ruled so: its reason."""
-
-
-def ruled(point: str) -> bool:
-    """Whether a write that turns on ``point`` writes the same number; raises where it is refused,
-    or not ruled."""
-    mode = UNRULED[point]
-    if mode is None:
-        raise Unruled(point)
-    if mode == "refused":
-        raise Unwritten(WRITE_REFUSAL[point])
-    return True
+# A value no read under the options gives back is written as the same number in the layout the read
+# takes: of a decimal under refuse_exponent, a power of ten above 0 written out, as the owner asked:
+# "if the source is a BigDecimal and is stored as 1x10^3 and it is being written to a decimal format
+# with refuse_exponent true, why refuse it?  1000 is a valid number that another program reading
+# with the same schema could read. So why reject it?" The two zeros, one of a power of ten above 0
+# written 0 and one below the read's clamp written at it, are the manager's reading of it.
 
 
 # The formats whose accepted reads hold written, and those that write a value case.
@@ -1429,17 +1398,17 @@ def decimal_spelling(unscaled: int, exponent: int, options: dict) -> str:
     Arithmetic's scientific string, with a lowercase ``e`` and a sign on every exponent. Plain where
     the exponent is 0 or below and the adjusted exponent, that of the first digit, is -6 or above;
     otherwise the first digit, the others after a point, and the adjusted exponent."""
-    if unscaled == 0 and exponent > 0 and ruled("zero_above"):
+    if unscaled == 0 and exponent > 0:
         exponent = 0
-    if unscaled == 0 and exponent < ETINY and ruled("zero_below"):
+    if unscaled == 0 and exponent < ETINY:
         exponent = ETINY
     digits = str(abs(unscaled))
     adjusted = exponent + len(digits) - 1
     plain = exponent <= 0 and adjusted >= -6
     # Under refuse_exponent the plain layout, by the owner's ruling: of an exponent of 0 or below
-    # the same unscaled value and exponent read back; of one above, no read gives the scale back.
+    # the same unscaled value and exponent read back; of one above, the same number, exponent 0.
     if options.get(NO_EXPONENT):
-        plain = exponent <= 0 or ruled("positive_exponent")
+        plain = True
     if plain and exponent >= 0:
         body = digits + ("0" * exponent if unscaled else "")
     elif plain:
@@ -1559,12 +1528,9 @@ def write_value(fmt: str, value, options: dict) -> tuple:
     """The answer of a write of ``value`` by ``fmt`` under ``options``, by the rule of a write: the
     read of the text it would write judges it, in the read's order, a length first. Its answer is
     ``("written", text)``, ``("reason", name)``, or ``("constraint", name, count)``, the count of
-    the text where the constraint bounds a length. Raises ``Unruled`` where the text turns on a
-    point the owner has yet to rule. A text read back gives the value as ``as_read`` holds it."""
-    try:
-        text = spelling(fmt, value, options)
-    except Unwritten as refusal:
-        return "reason", refusal.args[0]
+    the text where the constraint bounds a length. A text read back gives the value as
+    ``as_read`` holds it."""
+    text = spelling(fmt, value, options)
     verdict, answer = read_written(fmt, options, text)
     if verdict == "accepted":
         if answer != as_read(fmt, value, options):
@@ -1734,8 +1700,6 @@ class Writer:
         self.families: list[lc.Family] = []
         self.disputed: dict[str, list[dict]] = {}
         self.counters: dict[str, int] = {}
-        # The writes of a value that turn on a point the owner has yet to rule, stated as no case.
-        self.unruled: list[tuple] = []
 
     def family(self, name: str, about: str) -> list[dict]:
         cases: list[dict] = []
@@ -1804,21 +1768,16 @@ class Writer:
         self.add(cases, family, case)
         return case
 
-    def value(self, cases, family, group, fmt, value, options=None) -> dict | None:
-        """A case of a format's write: the value, and the text written or the refusal; None, and
-        no case, where the write turns on a point the owner has yet to rule."""
+    def value(self, cases, family, group, fmt, value, options=None) -> dict:
+        """A case of a format's write: the value, and the text written or the refusal."""
         options = options or {}
         writes = fmt in INTEGER_READS or fmt in VALUE_FORMATS
         if not writes or not builds(options, fmt if fmt in TYPED else None):
             raise SystemExit(f"{value} of {fmt} under {options}: no write of the format")
-        try:
-            if fmt in INTEGER_READS:
-                answer = write(fmt, value, options)
-            else:
-                answer = write_value(fmt, value, options)
-        except Unruled as point:
-            self.unruled.append((fmt, point.args[0], value, options))
-            return None
+        if fmt in INTEGER_READS:
+            answer = write(fmt, value, options)
+        else:
+            answer = write_value(fmt, value, options)
         case = {"id": self.next_id(family, group), "format": fmt}
         if options:
             case["options"] = options

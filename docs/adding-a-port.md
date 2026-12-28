@@ -79,7 +79,11 @@ all that its author needs.
 - The reader asks each case of `int64`, `uint64` and `integer` through every write the port has
   for the format, of each host type, given the value read or the case's `value`, and a case refused
   for a bound, the step or a size by a read again without those and a write of that value under
-  all the case's options (`conformance/cases/README.md`, Writing).
+  all the case's options (`conformance/cases/README.md`, Writing). It asks the cases of `binary64`,
+  `binary32`, `decimal`, `complex` and `rational` so too, the constraints on the value being those
+  Writing names for each format; a write of a float refused for its step, which judges the text's
+  exact value, is known from the case beside it that reads the text written. A port whose rational
+  reduces its terms declares `rational_terms`.
 - The port's own tests hold what no case states: the exact value of a form, a form read on to a
   float, an option that is no integer, an exact decimal written as text, and a write of a host
   integer that no `value` of the suite can state, as an unsigned 64-bit value held in a signed

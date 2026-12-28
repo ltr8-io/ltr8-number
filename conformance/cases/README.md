@@ -572,25 +572,26 @@ suite held no fault.
 
 Every format but `binary64-text` and `decimal-text` reads a text under a grammar. `binary64-text`
 writes a binary64, and `decimal-text` an exact decimal to a number of places (Writing). `int64`,
-`uint64` and `integer` write their value too, and each accepted case of theirs holds `written`, the
-text the write gives the value read (Writing). No accepted case of another format holds `written`,
-and no case asks a write of `number`, `scan`, `rational`, `complex`, the floats or `decimal`. A
-format is named by what its value holds.
+`uint64`, `integer`, `binary64`, `binary32`, `decimal` and `complex` write their value too, and each
+accepted case of theirs holds `written`, the text the write gives the value read (Writing).
+`rational` writes its value as well, which `value` cases alone ask: no accepted case of it holds
+`written`. No accepted case of another format holds `written`, and no case asks a write of `number`,
+`scan`, `hex-float` or `hex-float32`. A format is named by what its value holds.
 
 | Format | Asks | Value |
 |---|---|---|
 | `number` | the text is a `number` of the grammar, read to its form | a form, below |
 | `scan` | where the `number` opening the text ends | `{"end": E}` |
-| `rational` | the text is a `rational` | `{"denominator", "numerator", "sign"}` |
-| `complex` | the text is a `complex` | `{"imaginary", "imaginary_sign", "real", "real_sign"}` |
+| `rational` | the text is a `rational`, and written | `{"denominator", "numerator", "sign"}` |
+| `complex` | the text is a `complex`, and written | `{"imaginary", "imaginary_sign", "real", "real_sign"}` |
 | `hex-float` | the `hex-float` read to the nearest binary64 | its bits |
 | `hex-float32` | the `hex-float` read to the nearest binary32 | its bits |
-| `binary32` | the `number` read to the nearest IEEE 754 binary32 | its bits |
+| `binary32` | the `number` read to the nearest IEEE 754 binary32, and written | its bits |
 | `int64` | the `number` read to a signed integer of 64 bits, and written | its decimal string |
 | `uint64` | the `number` read to an unsigned integer of 64 bits, and written | its decimal string |
 | `integer` | the `number` read to an integer of any size, and written | its decimal string |
-| `binary64` | the `number` read to the nearest IEEE 754 binary64 | its bits |
-| `decimal` | the `number` read to a decimal, its digits as written | `{"exponent", "unscaled"}` |
+| `binary64` | the `number` read to the nearest IEEE 754 binary64, and written | its bits |
+| `decimal` | the `number` read to a decimal, its digits as written, and written | `{"exponent", "unscaled"}` |
 | `binary64-text` | a binary64 written as a token the grammar reads | `value` is its bits |
 | `decimal-text` | an exact decimal written as plain text to a number of places | `value` is `{"exponent", "unscaled"}` |
 
@@ -977,13 +978,20 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   - `"special-value"`: `special`, `"nan"` or `"infinity"`.
 
   Each kind holds `sign`, `"+"` or `"-"`, exactly when the text opens with one.
-- **A `rational`** is `numerator` and `denominator` as written, and `sign` where written.
+- **A `rational`** is `numerator` and `denominator` as written, and `sign` where written. The
+  `value` of a write is not a form but the terms a caller holds: `numerator`, a decimal string with
+  `-` before a negative one and `0` for zero, and `denominator`, a decimal string above zero, each
+  with no leading zero. The terms are as given, in their lowest or not: `6/4` read is the value 6
+  and 4.
 - **A `complex`** of two parts is `real`, `imaginary_sign` and `imaginary`, and `real_sign` where
   the text opens with a sign; of an imaginary part alone, `imaginary`, and `imaginary_sign` where
   the text opens with a sign; of a real part alone, `real`, and `real_sign` where the text opens
   with a sign. A part not written is absent from the form. A magnitude is as written, exponent
   included; the unit, `i` or `j`, is not held. So the form of `42` is `real` `42`, and that of
-  `42+0i` is `real` `42`, `imaginary_sign` `+` and `imaginary` `0`.
+  `42+0i` is `real` `42`, `imaginary_sign` `+` and `imaginary` `0`. The `value` of a write is not
+  a form but the number: `real` and `imaginary`, each a `decimal`'s `unscaled` and `exponent`. The
+  value read of a form is each part as `decimal` reads it, its sign applied, and a part not written
+  0 and 0: `-2.5j` is `real` 0 and 0, `imaginary` -25 and -1.
 - **An `int64`, `uint64` or `integer`** is the integer as a decimal string, `-` before a negative
   one, with no leading zero, and `0` for zero, never `-0`. The `value` of a write is the same,
   within the format's range: -2^63 to 2^63 - 1 for `int64`, 0 to 2^64 - 1 for `uint64`, and any
@@ -993,7 +1001,8 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   first: `-0` is `8000000000000000`, and NaN is `7ff8000000000000`. A port that cannot tell one
   NaN from another holds every NaN as this one; the bits stated bind a port that can.
 - **A `binary32`** is the 8 lower-case hexadecimal digits of its IEEE 754 binary32 bits, NaN being
-  `7fc00000`.
+  `7fc00000`. The `value` of a write of either is the same, any bits of the width: a NaN of any
+  sign or payload, the infinities, and every finite float.
 - **A `hex-float`** is a `binary64`, and **a `hex-float32`** a `binary32`. The text's exact value is
   its significand's digits times two to the power of its exponent less four for each fraction digit.
 - **A `decimal`** is `unscaled` and `exponent`, both decimal strings: the value is `unscaled` times
@@ -1002,6 +1011,8 @@ Every component is as written, separators kept; every quantity that can pass 2^5
   after its point and no power of ten above 0: `0.00` is 0 and -2, `0.00e1` 0 and -1, and `0e3` 0
   and 0, where its form keeps the 3. That is of a read. A zero that a program makes for itself may
   hold a power of ten above 0, as a bound of `0e8192` does, and a host's own decimal type may.
+  The `value` of a write is the same, of any `unscaled` and an `exponent` the case format states:
+  a zero of a power of ten above 0 among them, and one below the read's clamp.
 
 ### The exact value of a form
 
@@ -1509,7 +1520,9 @@ one otherwise raises it at this hub:
 
 `int64`, `uint64` and `integer` write an integer of the format's range (Values), and a `value` case
 states one. Every accepted case of the three holds `written`, the text the write gives the value
-read, and the family `integer-writing` writes values.
+read, and the family `integer-writing` writes values. `binary64`, `binary32`, `decimal` and
+`complex` write their value, each accepted case of theirs holds `written`, and the family
+`value-writing` writes values of them and of `rational`; they follow the integers here.
 
 - **The text** is RFC 8259's `int`: a `-` before a negative integer, then its digits with no
   leading zero, and `0` for zero. A write uses no switch, whatever the case's options: no plus sign,
@@ -1561,6 +1574,156 @@ read, and the family `integer-writing` writes values.
   `choice-length-limit.integer-value.3`, `-1e127` written in 129 code points, it asks the refused
   write alone. Sixteen are of a length, `integer`'s `max_length` among them, and two, `0x1234` read
   under a `max_integer_digits` of 3 and written `4660`, of a run of digits, refused `CHARACTER`.
+
+The spelling of a float and of a decimal is the owner's, 2026-12-28. The manager asked: "Do you
+agree that a format writes a float in the ECMAScript layout with negative zero kept as `-0` and a
+32-bit float in its own shortest digits, and a decimal with its scale kept and a lowercase `e`,
+including `0e+3` for zero?" The owner answered: "yes.. agree with both recommendations." The
+question's last words, `0e+3` for zero, rested on a premise that was wrong, and the manager withdrew
+them: a zero is written as A decimal below says.
+
+`binary64` and `binary32` write a float, its bits (Values).
+
+- **The digits** of a finite float other than zero are the fewest decimal digits d1...dk, with a
+  power n, such that 0.d1...dk times 10^n reads back to the same float of the format's width; of
+  several as few, the nearest the float's exact value, and of two as near, the even one. A
+  `binary32`'s digits are its own, the fewest that read back to the same binary32, and never those
+  of the binary64 that holds it: 0.1 as a binary32 is written `0.1`.
+- **The layout** is ECMAScript's Number::toString:
+  - where k <= n <= 21, the digits and n - k zeros: 10^20 is `100000000000000000000`;
+  - where 0 < n <= 21 otherwise, the first n digits, a point and the rest: `1.5`;
+  - where -6 < n <= 0, `0.`, -n zeros and the digits: 10^-6 is `0.000001`;
+  - otherwise the first digit, a point and the rest where k > 1, then `e`, the sign of n - 1, `+`
+    or `-`, and its magnitude: 10^21 is `1e+21`, 1.23 times 10^-7 `1.23e-7`, and the least
+    binary64 `5e-324`.
+
+  It is what `JSON.stringify` and RFC 8785 write of every value but negative zero. A zero is `0`,
+  and a negative zero `-0`, which they write `0`. Every text reads back to the same bits.
+- **A special value.** Every NaN is written `.nan`, whatever its sign and its payload, which are not
+  kept: its read gives the one NaN of Values. The infinities are `.inf` and `-.inf`. Under
+  `allow_special_values` the read reads each back; without it the write is refused `NAN` or
+  `INFINITY`, the reason the read gives the text. A NaN under a bound or a step is refused `NAN`, as
+  its read is (A float). An infinity is judged by the bounds as its read is: under a `min` of -10,
+  `-.inf` is refused for `min` and `.inf` written.
+- **`refuse_exponent`.** Under it a float is written in the plain layout at every n: 10^21 is
+  `1000000000000000000000`, 10^-7 `0.0000001`, and the least binary64 a text of 326 code points,
+  refused for `max_length` past the default. The manager put to the owner that "a caller who sets
+  refuse_exponent is describing a text grammar with no exponents, and would expect the format to
+  write that grammar." The owner answered: "this is correct. if what is written can't be written to
+  a value that can be read the write should be rejected."
+- **The rule of a write** is the integers': the text is judged as its read would judge it, in the
+  read's order: `min_length` and `max_length`, a run of digits refused `CHARACTER`, a special value,
+  the bounds on the float the text reads back to, and the step on the text's exact value. The
+  groups `value-writing.*.order` hold the order.
+- **A value written again.** Of a float, the constraints on the value are the bounds. The step
+  judges the text's exact value (ltr8-io/ltr8-number#93), and `refuse_overflow` the text's
+  rounding: both are constraints on the text, and a case refused for either is not read again. A
+  case refused for a bound is read again with the bounds left out, and its value written under all
+  the case's options is refused for that bound, or for a length the case sets. The writer stops on
+  one that is not.
+- **The step and a write.** A float's text need not be a multiple of the step where the text read
+  was: the float is the same, and the exact values differ. Four accepted cases are so,
+  `at-a-bound.binary64.rounded.85`, `.87`, `.91` and `.93`:
+  `1.99999999999999988897769753748434595763683319091796875` read under a step of that value is
+  written `2`, which is no multiple of it. Each has a case beside it,
+  `at-a-bound.binary64.step-written.1` to `.4`, that reads the text written under the same options
+  and is refused for `multiple_of`, so that a reader knows the write of the value read is refused
+  for the step, with no count, without working the step out. They are spellings out of bounds below.
+  The contract's sentence of a spelling out of bounds names a length and a run of digits, and not
+  yet a step: that the step is one is the manager's reading until it does.
+
+`decimal` writes an exact decimal, `unscaled` and `exponent` (Values).
+
+- **The text** is the General Decimal Arithmetic's scientific string, as Java's
+  `BigDecimal.toString` and Python's `str(Decimal)` write it, with a lowercase `e` and a sign on
+  every exponent. It is plain where the exponent is 0 or below and the adjusted exponent, that of
+  the first digit, is -6 or above, and otherwise the first digit, a point and the rest where there
+  are more, and the adjusted exponent: 1 and 3 is `1e+3`, 123 and -9 `1.23e-7`, 10000 and -2
+  `100.00`, 12345 and -10 `0.0000012345`, 123 and 3 `1.23e+5`, and 0 and -7 `0e-7`. The scale is
+  kept: the text reads back to the same `unscaled` and `exponent`.
+- **`refuse_exponent`.** Under it a decimal is written in the plain layout at every exponent: 123
+  and -9 is `0.000000123`, and 1 and -6176 a text of 6,178 code points, refused for `max_length`. A
+  power of ten above 0 is written out: 1 and 3 is `1000`, which reads back as 1000 and 0. The owner
+  asked, of that write: "if the source is a BigDecimal and is stored as 1x10^3 and it is being
+  written to a decimal format with refuse_exponent true, why refuse it?  1000 is a valid number
+  that another program reading with the same schema could read. So why reject it?" It is the one
+  place a decimal's write of a value other than zero does not give back the exponent it was handed.
+- **A zero no read gives.** A read holds no zero of a power of ten above 0, and none of more than
+  6,176 places (Values). A zero of a power of ten above 0 is written `0`, under any options, and
+  one below the clamp at the clamp, `0e-6176`, or under `refuse_exponent` its plain text, refused
+  for a length where that is too long, as any text is. That the zeros are written so is the
+  manager's reading of the owner's words above. So, as this hub's rule of a decimal's write: a write
+  keeps the exponent wherever a read under the same options gives it back, and where none does it
+  writes the same number in the layout the read takes. A write is refused only where no text the
+  format reads holds the number: for a length, a run of digits, a bound, the step, or the limit
+  `exponent`.
+- **The rule of a write** is the integers': the text is judged as its read would judge it, in the
+  read's order: `min_length` and `max_length`, a run of digits refused `CHARACTER`, the exponent,
+  the bounds and the step. The exponent is decimal128's, as a read's (Typed reads): 1 and 6145 is
+  refused for `exponent`, and under a `max_length` of 3 for `max_length`, its text `1e+6145` being
+  judged by its length first. The constraints on the value are the bounds and the step, and a case
+  refused for one is read again and written as a float's is. The exponent is a rule every read
+  holds, and a case refused for it is not read again.
+
+`complex` writes a complex number, its two parts (Values). How the parts are joined is the
+manager's reading, for the owner to confirm.
+
+- **The text** is both parts always: the real part as `decimal` writes it, then `+` or `-`, the
+  sign of the imaginary part, its magnitude as `decimal` writes it, and `i`. So `42` read is written
+  `42+0i`, `-2i` is `0-2i`, `1i` is `0+1i`, `1e3+1.50e-7i` is `1e+3+1.50e-7i`, and `3-0i` is
+  `3+0i`, since a part's zero has no sign. Each read back gives the same two parts.
+- **`refuse_exponent`** writes each part as `decimal` does under it.
+- **The rule of a write.** A `complex` holds no bound, no step and no bound on the digits of a part
+  (The bounds on digits), so a write is judged by its text's length alone, and is refused for
+  nothing else.
+
+`rational` writes a rational, its terms (Values).
+
+- **The text** is the numerator, with `-` before a negative one, then `/` and the denominator, the
+  terms as given: 1 and 2 is `1/2`, -6 and 4 `-6/4`, and 0 and 5 `0/5`. Its read gives the same
+  terms back.
+- **The write is asked by `value` cases alone**, and no accepted case of `rational` holds `written`.
+  The block's rule of an accepted case is: "Where the case holds `written`, every write of the
+  parser the case is asked of, given the value read, writes exactly that text". A port whose
+  rational reduces its terms, as Python's `fractions.Fraction` and Go's `*big.Rat` do, holds 6/4 as
+  3/2 and would write `3/2`, and a case of a read could not hold one `written` for every port. So
+  the terms in their lowest, the sign on the numerator and 0/1 for zero, are asked of every port,
+  in the groups `value-writing.rational.plain` and `.length`. The terms not in their lowest of every
+  accepted read of `rational`, once each, are the group `value-writing.rational.terms`, and mark the
+  capability `rational_terms`, which a port that reduces its terms lacks (The capabilities).
+- **The rule of a write.** A `rational`'s write is judged by its text's length alone, and is
+  refused for nothing else.
+
+The spellings out of bounds of the other formats. 51 accepted cases of the other formats that write
+state a `written` that breaks a bound of their own which the text read keeps, and their write of the
+value read is refused for that bound: the spellings out of bounds of the other formats that write:
+`at-a-bound.binary64.rounded.85`, `at-a-bound.binary64.rounded.87`,
+`at-a-bound.binary64.rounded.91`, `at-a-bound.binary64.rounded.93`,
+`choice-decimal-exponent.options.7`, `choice-digit-bounds.binary64.integer-3.all-on-both.9`,
+`choice-digit-bounds.binary64.fraction-1.json.6`, `choice-digit-bounds.binary64.all.all-on-both.9`,
+`choice-digit-bounds.decimal.integer-3.all-on-both.11`,
+`choice-digit-bounds.decimal.all.all-on-both.11`, `choice-leading-zeros.length.zeros.12`,
+`choice-leading-zeros.length.zeros.24`, `choice-leading-zeros.length.zeros.28`,
+`choice-leading-zeros.length.zeros.32`, `choice-leading-zeros.length.both.12`,
+`choice-leading-zeros.length.both.24`, `choice-leading-zeros.length.both.28`,
+`choice-leading-zeros.length.both.32`, `choice-length-limit.default.at.11`,
+`choice-length-limit.counted.35`, `choice-length-limit.counted.37`,
+`choice-length-limit.counted.38`, `choice-length-limit.counted.74`,
+`choice-length-limit.counted.81`, `choice-length-limit.decimal-value.60`,
+`choice-length-limit.decimal-value.61`, `choice-length-limit.decimal-value.64`,
+`choice-length-limit.decimal-value.65`, `choice-length-limit.decimal-value.66`,
+`choice-length-limit.decimal-value.67`, `choice-length-limit.decimal-value.68`,
+`choice-length-limit.decimal-value.69`, `choice-length-limit.decimal-value.71`,
+`choice-length-limit.decimal-value.72`, `choice-length-limit.decimal-value.73`,
+`choice-length-limit.decimal-value.80`, `choice-length-limit.decimal-value.81`,
+`choice-length-limit.decimal-value.95`, `choice-length-limit.higher.11`,
+`choice-length-limit.higher.57`, `choice-length-limit.least.29`, `choice-length-limit.least.47`,
+`choice-length-limit.least.53`, `choice-length-limit.least-default.28`,
+`choice-length-limit.least-default.36`, `choice-length-limit.least-default.37`,
+`choice-length-limit.least-default.44`, `choice-length-limit.least-default.45`,
+`choice-length-limit.upper-bound.8`, `choice-length-limit.upper-bound.14` and
+`choice-length-limit.upper-bound.20`. A reader asks each write as the contract says. Forty-two are
+of a length, five of a run of digits, refused `CHARACTER`, and four of the step (above).
 
 `binary64-text` writes a binary64: NaN as `.nan` and the infinities as `.inf` and `-.inf`, each
 read back by the grammar wherever `allow_special_values` is set, whatever the other switches are.
@@ -1638,9 +1801,11 @@ No format of this library has a writer's reason.
 
 A `value` of `int64` is an integer within -2^63 to 2^63 - 1, one of `uint64` within 0 to 2^64 - 1,
 and one of `integer` any integer, so every value of the three shapes has a text, and a write refuses
-one only as the read of that text refuses it (Writing). `decimal-text` refuses a value for
-`max_integer_digits`, a constraint, and `binary64-text` writes every special binary64 the suite
-states.
+one only as the read of that text refuses it (Writing). So too every value of `binary64`,
+`binary32`, `decimal`, `complex` and `rational`: a special value has its text, which the read
+refuses without `allow_special_values`, and a decimal past decimal128's exponent has its text, which
+every read refuses for `exponent`. `decimal-text` refuses a value for `max_integer_digits`, a
+constraint, and `binary64-text` writes every special binary64 the suite states.
 
 ## The writer's options
 
@@ -1655,8 +1820,7 @@ mark no capability:
 | `rounding` | `decimal-text` |
 | `max_integer_digits` | `decimal-text` |
 
-A `value` case of `int64`, `uint64` or `integer` holding any option marks `write_options` (The
-capabilities).
+A `value` case of any other format holding any option marks `write_options` (The capabilities).
 
 ## The bounds of a run of digits
 
@@ -1673,8 +1837,11 @@ refusal, and no index is compared (The rule of a write, in the contract above). 
 no run of an integer's text. The groups `integer-writing.*.digits` hold it at each edge: 9 written
 and 10 refused under 1, 999 and 1000 under 3, and 2^64 - 1 under 19 and 20, each of either sign
 where the format has one. Two accepted cases are spellings out of bounds of a run of digits
-(Writing). `decimal-text`'s `max_integer_digits` is a constraint of its own, on a value rounded, and
-no bound of a run that a text read keeps.
+(Writing). Of `binary64`, `binary32` and `decimal`, a write whose text has a run past any of the
+three bounds is refused `CHARACTER` too, and the groups `value-writing.*.digits` hold it at each
+edge; five accepted cases of theirs are spellings out of bounds of a run (Writing). `decimal-text`'s
+`max_integer_digits` is a constraint of its own, on a value rounded, and no bound of a run that a
+text read keeps.
 
 ## Allowed differences
 
@@ -1688,7 +1855,12 @@ is that point. Its bounds are rounded so too, each to the binary32 nearest the b
 and judge that binary32 (A float's bound); its step judges the exact value, as every port's does. So
 under a `max` of `1.0000000596046447753906251` it refuses `1.00000006`, and `0x1.000002p0` to
 `hex-float32`, for `max`, where the others read it, and it is held to that on
-`at-a-bound.binary32.rounded.34` and `at-a-bound.hex-float32.rounded.25`. The overflow is judged
+`at-a-bound.binary32.rounded.34` and `at-a-bound.hex-float32.rounded.25`. Under a `min` of
+`1.0000001788139343261718749`, which it rounds to 1 + 2^-22 and the others to 1 + 2^-23, it refuses
+`1.00000011920928955078125`, which is 1 + 2^-23, for `min`, and it is held to that on
+`at-a-bound.binary32.rounded.42`. On a case where the binary32 it reads is not the one the case
+states, its write of that binary32 is not held to `written`, which is of the one stated. The
+overflow is judged
 first, so a text that it refuses so and that breaks a bound or the step as well is `refuse_overflow`
 to it too. The four cases `choice-overflow.binary32.at-greatest.3` and `.4`, the text above and its
 negative under a `max` of the greatest binary32 and a `min` of its negative, and
@@ -1730,16 +1902,17 @@ float, a `decimal` and every other bound are held as stated.
 | `octets` | 779 | it has no read that takes octets |
 | `lone_surrogates` | 7 | its string cannot hold a lone surrogate, or its text is octets |
 | `allow_leading_zeros` | 9,360 | its grammar has no switch for leading zeros |
-| `refuse_exponent` | 9,340 | its grammar has no switch that refuses an exponent |
-| `digit_bounds` | 7,136 | its grammar has no bound on digits |
+| `refuse_exponent` | 9,368 | its grammar has no switch that refuses an exponent |
+| `digit_bounds` | 7,166 | its grammar has no bound on digits |
 | `decimal_writer` | 884 | it has no writer of an exact decimal to places |
 | `exponent_past_int32` | 14 | it cannot build a decimal of an exponent past an `int32` |
 | `size` | 1,045 | it has no size of an integer |
 | `uint64` | 472 | it has no read to an unsigned integer of 64 bits |
-| `special_values_switch` | 1,850 | its read of `rational`, `complex`, `hex-float` or `hex-float32` has no switch for the special values |
-| `write_options` | 278 | its write of `int64`, `uint64` or `integer` takes no options |
-| `write_reasons` | 167 | its write's refusal carries no reason or constraint as data |
-| `count` | 776 | its refusal for a length carries no count |
+| `special_values_switch` | 1,874 | its read of `rational`, `complex`, `hex-float` or `hex-float32` has no switch for the special values |
+| `rational_terms` | 11 | its rational holds its terms reduced, and writes them so |
+| `write_options` | 442 | its write of a value takes no options |
+| `write_reasons` | 258 | its write's refusal carries no reason or constraint as data |
+| `count` | 805 | its refusal for a length carries no count |
 
 A case whose `options` give `allow_leading_zeros`, `true` or `false`, marks the capability of that
 name, and one whose `options` give `refuse_exponent` marks that one; a case that gives both marks
@@ -1773,14 +1946,20 @@ asked every case of the four whose options do not give the switch. Its reader sk
 capability marks, since it cannot give the option they give. It marks the cases of `choice-overflow`
 that give the switch to a hexadecimal float too, 134 of them, though each answers as it would
 without the switch: the option is what such a port cannot give. The capability is of
-ltr8-io/ltr8-number#90.
+ltr8-io/ltr8-number#90. The group `choice-special-values.named.*.false` gives each of the four
+the switch `false`.
 
-The last three are the contract's (Capabilities, in the contract above). A `value` case of `int64`,
-`uint64` or `integer` that holds an option marks `write_options`, since none of theirs is a
+A `value` case of `rational` whose terms are not in their lowest, with a common factor or a zero
+over a denominator other than 1, marks `rational_terms` (Writing). A port whose rational reduces
+its terms declares it lacking and skips those cases whole; the Python's and the Go's `main` hold
+their released parsers and write no rational yet.
+
+The last three are the contract's (Capabilities, in the contract above). A `value` case of a
+format but `decimal-text` that holds an option marks `write_options`, since none of theirs is a
 writer's option (The writer's options); one that gives a switch, a bound on digits or a size marks
 the capability of it as well, as a case that reads does. Every refused `value` marks
 `write_reasons`, `decimal-text`'s among them, and every refusal holding a `count` marks `count`:
-729 reads and 47 writes. The 39 refusals of `integer` for `max_length` that hold no count mark
+729 reads and 76 writes. The 39 refusals of `integer` for `max_length` that hold no count mark
 none.
 
 ## The choices
@@ -1811,7 +1990,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 
 | Family | Cases | What it aims at | Answers from |
 |---|---:|---|---|
-| [`at-a-bound`](at-a-bound.json) | 984 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
+| [`at-a-bound`](at-a-bound.json) | 989 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound; the text written of each value read whose write the step refuses, read under the same options | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal texts and based integers read to the nearest binary32, rounded once, those that two roundings get wrong among them, and hexadecimal floats, which it refuses | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them; ltr8-io/ltr8-number#95 |
 | [`choice-complex`](choice-complex.json) | 1,072 | The complex form, with every switch off and every one on; and a real alone, an integer or a decimal, beside each text that is none, under each switch that changes a magnitude, the two of ltr8-io/ltr8-number#71, all five on and two bounds on digits, each beside its read by `number` | the library's grammar, this README, A real alone |
@@ -1828,10 +2007,11 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`choice-rational`](choice-rational.json) | 50 | The rational form, with every switch off and every one on | the library's grammar, this README |
 | [`choice-refuse-exponent`](choice-refuse-exponent.json) | 3,572 | Texts with an exponent and without, under `refuse_exponent` and `allow_leading_zeros` each unset and set, alone and together, beside the five switches: an exponent after an integer, a fraction and a leading point, of `e` and `E`, of each sign, with digits and without, at the end and before another character; in each magnitude of a complex; a hexadecimal float's binary exponent and its digit `e`; each typed read but `uint64`, and the order of its refusals; the texts `-` and `1.` of the issue's table in every format | the library's grammar and its switch `refuse_exponent`, `docs/surface.md`; RFC 8259 section 6 where no switch is on |
 | [`choice-reads`](choice-reads.json) | 587 | Each typed read but `uint64` and those of a binary32 and of a hexadecimal float: its range, its exponent, one past 64 bits among them, its refusals, with and without integral decimals; decimals of many digits at and beside a halfway point | IEEE 754 rounding; the library's types and reasons |
-| [`choice-special-values`](choice-special-values.json) | 1,847 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise; and without `allow_special_values`, refused `NAN` or `INFINITY` at their start where the switch would read them, and as before where it would not: each spelling, signed and not, the near misses, under the switches that move the sign, the point and the digits, by `number`, `scan`, each typed read but `uint64` and the other productions, and the order of the refusals, each beside the switch on; and a NaN under each bound and the step, refused `NAN` by a float with the switch on and compared with none, after the length and before `refuse_overflow`, beside the texts that are no NaN, the other typed reads and an infinity under the same bounds; and to `rational`, `complex`, `hex-float` and `hex-float32`, which hold none, a special value whole refused `NAN` or `INFINITY` at its start without the switch and `SPECIAL_VALUE` with it, under the settings of the groups of `number`, beside the texts that are none, a special value beside whitespace or with a separator in it, a special value as a part, the least length, and of the hexadecimal floats the bounds, the step and `refuse_overflow` | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity`; this README, Refusals of the grammar and The options |
+| [`choice-special-values`](choice-special-values.json) | 1,871 | NaN and the infinities, spelled as YAML 1.2.2's core schema spells them and otherwise; and without `allow_special_values`, refused `NAN` or `INFINITY` at their start where the switch would read them, and as before where it would not: each spelling, signed and not, the near misses, under the switches that move the sign, the point and the digits, by `number`, `scan`, each typed read but `uint64` and the other productions, and the order of the refusals, each beside the switch on; and a NaN under each bound and the step, refused `NAN` by a float with the switch on and compared with none, after the length and before `refuse_overflow`, beside the texts that are no NaN, the other typed reads and an infinity under the same bounds; and to `rational`, `complex`, `hex-float` and `hex-float32`, which hold none, a special value whole refused `NAN` or `INFINITY` at its start without the switch and `SPECIAL_VALUE` with it, under the settings of the groups of `number`, beside the texts that are none, a special value beside whitespace or with a separator in it, a special value as a part, the least length, and of the hexadecimal floats the bounds, the step and `refuse_overflow`; and the switch given `false` to the four | YAML 1.2.2 section 10.3.2, lower case only, with `.infinity`; this README, Refusals of the grammar and The options |
 | [`choice-switches`](choice-switches.json) | 280 | The texts each switch admits, under no switch, each alone and all | the library's grammar, wider than RFC 8259 |
 | [`exact-values`](exact-values.json) | 48 | Forms and exact values: zeros, the edges of 64 bits, long runs, every scale | RFC 8259 section 6; Python's `int` |
 | [`integer-writing`](integer-writing.json) | 308 | The writes of `int64`, `uint64` and `integer`, of a value to its text: zero, one, each end of `int64`'s and `uint64`'s range, and integers of 1,024 digits and more; the same text under each switch, which a write uses none of; under `min_length` and `max_length`, at each edge and one past it, the count the code points of the text it would write, a sign among them; under `max_integer_digits`, at its edge and one past it, refused `CHARACTER`, and the two other bounds on a run of digits, which no integer's text has; under a size and the bounds and the step, at each edge and one past it; the order of the refusals, a length first, then a run of digits, a size, the bounds and the step; and values written past the default length that a refused read states no value of | RFC 8259 section 6's `int`; this README, Writing |
+| [`value-writing`](value-writing.json) | 266 | The writes of `binary64`, `binary32`, `decimal`, `complex` and `rational`, of a value to its text: each layout of a float and its edges, a binary32's own digits, the specials, every NaN written `.nan`, with and without `allow_special_values` and under a bound; a decimal's scale kept, its zeros, and its exponent at decimal128's ends and past them; a complex's two parts; a rational's terms, in their lowest and as read; each under each length at its edge and past it, the bounds on runs of digits, the bounds and the step, `refuse_exponent`, and the order of the refusals | the owner's ruling of the spelling; ECMAScript's Number::toString; the General Decimal Arithmetic's scientific string; this README |
 | [`module-tables`](module-tables.json) | 306 | Texts first stated as one port's grammar tests; no port is the reference | as each case's format |
 | [`no-utf8`](no-utf8.json) | 611 | Octets that are no UTF-8, read by every format that reads a text: alone, in each place of a text and at its end, beside a whole character beyond ASCII and beside another fault, and where a scan ends at one | RFC 8259 section 6; the library's grammar; this README, The length of a text |
 | [`other-digits`](other-digits.json) | 632 | A digit of another script in each place that a digit may stand, in every form and every read of a text: Arabic-Indic, Devanagari and fullwidth digits, and one beyond the BMP; a superscript and a fullwidth letter in some; and where a scan ends at one | RFC 5234 appendix B.1's `DIGIT` and `HEXDIG`; this README's index |
@@ -1841,7 +2021,10 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 30,333 | | |
+| Total | 30,628 | | |
+
+The family `value-writing` sorts its rows by format and then by group, and holds no case of a
+read.
 
 A case of a family other than `choice-length-limit`, `choice-decimal-exponent`,
 `choice-leading-zeros`, `choice-digit-bounds` and `choice-integer-size`, each of which asks the
@@ -1947,6 +2130,17 @@ and bounds that leave no float among them. Of a step with two bounds, it finds b
 multiple whose float is at or above the lower bound, and asks whether that float is within the
 upper, where the writer works out the interval's ends. The reason and the index are the writer's, by
 the rules above; RFC 8259 names neither.
+
+The writes of `binary64`, `binary32`, `decimal` and `complex` are worked out twice. The writer
+finds a float's fewest digits by its own exact rounding, a decimal's text from its digits and its
+exponent, and reads every text it writes back, stopping where the value read is not the one written
+or, of a decimal, the one the rule above keeps. `check.py` finds a binary64's digits by Python's
+`repr`, a binary32's by a search of the decimals of each length through Python's `decimal` and its
+own rounding by `struct`, and a decimal's by its own layout of its digits; it lays each out by the
+rules above, judges the text by its own reading, and holds every accepted case's `written` and every
+`value` case of the five to it, and the list of the spellings out of bounds above to the cases
+whose write it refuses, both ways. It holds each of those refused for the step to a case that reads
+its text refused for it.
 
 ## Disputed cases
 
