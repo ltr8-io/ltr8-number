@@ -19,13 +19,14 @@ Every port has released 1.0.0, on 2026-12-17. The conformance suite's stated cas
 `conformance/cases/`, and each port's own test asks them. The comparison of ports is not written.
 The switches of #71 and the bounds and the writer of #72 are in the suite; the Java has them on its
 `main`, not released, at `23a81ee`, the TypeScript on its `main`, not released, since
-ltr8-io/ltr8-number-typescript#24, and no other port has them. Both issues stay open until they are
+ltr8-io/ltr8-number-typescript#24, the Python on its `main`, not released, since
+ltr8-io/ltr8-number-python#21, and no other port has them. Both issues stay open until they are
 released, and the version is to be determined when ready (`docs/surface.md`, What stays open). Each
-of these is in the suite too, and the Java and the TypeScript give it on their `main`, not released,
-and no other port yet, each under its heading in `docs/surface.md`: the reasons `NAN` and
-`INFINITY`, of a special value the switches leave out (A special value the switches leave out); a
-`complex` that reads a real alone (A real alone); a NaN under a bound or a step, refused `NAN` by a
-read of a float (A NaN under a bound); a special value whole refused `NAN`, `INFINITY` or
+of these is in the suite too, and the Java, the TypeScript and the Python give it on their `main`,
+not released, and no other port yet, each under its heading in `docs/surface.md`: the reasons `NAN`
+and `INFINITY`, of a special value the switches leave out (A special value the switches leave out);
+a `complex` that reads a real alone (A real alone); a NaN under a bound or a step, refused `NAN` by
+a read of a float (A NaN under a bound); a special value whole refused `NAN`, `INFINITY` or
 `SPECIAL_VALUE` by `rational`, `complex` and the hexadecimal floats too, of #90 (A special value to
 a read that holds none); an integer's size and the read `uint64`, of #84 (The size of an integer,
 and an unsigned read); a finite text that rounds to an infinity, refused for `refuse_overflow` by a
