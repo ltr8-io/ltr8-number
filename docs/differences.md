@@ -111,8 +111,8 @@ Ten are listed, and five change an answer.
   Go answer their own unsigned types, and the TypeScript and the Python the value itself, a `bigint`
   and an `int`, and lose nothing. The answer is the same number in every port: a reader of the Java
   compares the `long`'s unsigned text, as `Long.toUnsignedString` writes it, with the case's. This
-  is of ltr8-io/ltr8-number#84, and no port has the read yet ([`surface.md`](surface.md), The size
-  of an integer, and an unsigned read).
+  is of ltr8-io/ltr8-number#84, and the Java has the read on its `main`, not released, and no other
+  port yet ([`surface.md`](surface.md), The size of an integer, and an unsigned read).
 - **The figure of `uint64`'s `RANGE` at its upper end.** A limit's figure is a signed 64-bit
   integer in the Java, the Rust and the Go: `long bound()`, an `i64` and an `int64`, none of which
   holds 2^64 - 1. There the figure of a value past `uint64`'s upper end is the end's raw bits, -1.
@@ -153,21 +153,23 @@ it reads a commit that holds them, and declares nothing. It is no difference bet
 capability of their own marks the cases of a finite text that rounds to an infinity, refused for
 `refuse_overflow` by a read without `allow_special_values`; those that give the switch to a
 hexadecimal float mark `special_values_switch` (below). They ask a read every port has, so a port
-gives the answer once it reads a commit that holds them. Every port reads such a text as an infinity
-today ([`surface.md`](surface.md), A finite text that rounds to an infinity). It is no difference
-between ports.
+gives the answer once it reads a commit that holds them. Every port but the Java reads such a text
+as an infinity today, and the Java refuses it on its `main`, not released
+([`surface.md`](surface.md), A finite text that rounds to an infinity). It is no difference between
+ports.
 
 Nor does the answer itself to a special value whole to `rational`, `complex`, `hex-float` and
 `hex-float32`, of ltr8-io/ltr8-number#90, refused `NAN` or `INFINITY` without `allow_special_values`
 and `SPECIAL_VALUE` with it ([`surface.md`](surface.md), A special value to a read that holds none).
 Every port's reader asks the four through a read made from a grammar of the five switches,
-`allow_special_values` among them, so each can give every case's options as stated. Each answers
-`CHARACTER` today, at its production's own stop, with the switch or without it, as the suite it pins
-asks, and gives the new answers once it reads a commit that holds them:
+`allow_special_values` among them, so each can give every case's options as stated. Each but the
+Java answers `CHARACTER` today, at its production's own stop, with the switch or without it, as the
+suite it pins asks, and gives the new answers once it reads a commit that holds them. The Java gives
+them on its `main`, not released, whose pin holds them:
 
 | Port | `rational` and `complex` | `hex-float` and `hex-float32` |
 |---|---|---|
-| Java | `NumberGrammar.parseRational` and `parseComplex`; `NumberGrammar.refusal` names a special value for `Rule.NUMBER` alone (`src/main/java/io/ltr8/number/NumberGrammar.java`, line 390) | `NumberParser.parseHexFloat` and `parseHexFloat32`, by `Rule.HEX_FLOAT` of the same method (`NumberParser.java`, line 320) |
+| Java | `NumberGrammar.parseRational` and `parseComplex`; `NumberGrammar.refusal` names a special value whole for every rule (`src/main/java/io/ltr8/number/NumberGrammar.java`, line 397, at `3dc0331`) | `NumberParser.parseHexFloat` and `parseHexFloat32`, by `Rule.HEX_FLOAT` of the same method (`NumberParser.java`, lines 458 and 497) |
 | TypeScript | `grammar.parseRational` and `grammar.parseComplex`, of the grammar's settings (`src/grammar.ts`, lines 296 to 303) | `parser.parseHexFloat` and `parseHexFloat32`, by the grammar's settings (`src/parser.ts`, line 443) |
 | Rust | `grammar.parse_rational` and `grammar.parse_complex` (`src/grammar.rs`, lines 72 to 89) | `parser.parse_hex_float` and `parse_hex_float32`, through the grammar's `parse_hex_float` (`src/parser.rs`, line 131) |
 | Go | `grammar.ParseRational` and `grammar.ParseComplex` (`grammar.go`, lines 168 to 193) | `parser.ParseHexFloat` and `ParseHexFloat32`, through the grammar's `parse` (`parser.go`, line 211) |
@@ -178,9 +180,9 @@ The capability `special_values_switch` marks the cases of the four whose options
 hexadecimal float among them, and a port whose read of one of the four has no switch for the special
 values declares it. The Java's `RationalFormat` and `ComplexFormat`, on its `main` and not released,
 are such reads: each builds its grammar with no switch for the special values
-(`RationalFormat.java`, line 856; `ComplexFormat.java`, line 825), and so answers `CHARACTER` today,
-and `NAN` or `INFINITY` under the rule, as with the switch off. The formats are the surface the
-Java's reader is to ask; when it asks them for `rational` and `complex`, the Java declares
+(`RationalFormat.java`, line 864; `ComplexFormat.java`, line 846), and so answers `NAN` or
+`INFINITY` under the rule, as with the switch off. The formats are the surface the Java's reader is
+to ask; when it asks them for `rational` and `complex`, the Java declares
 `special_values_switch` and skips the cases it marks. Its reader asks `NumberGrammar` today, so at
 the commit it pins it declares nothing. The Java's `FloatFormat` reads a hexadecimal float under
 `allowHexFloats` beside a `number`, and reads `.nan` and the infinities as a `number`, under
@@ -201,7 +203,7 @@ bounds on digits and of the writer of ltr8-io/ltr8-number#72. The capability `ex
 marks the cases of `decimal-text` whose value's exponent is 2,147,483,648.
 
 The Java has the switches, the bounds and the writer on its `main`, not released. It pins this
-hub's `205f6a3`, which holds the cases of all five, declares none of them, and asks every case
+hub's `d8ee9bb`, which holds the cases of all five, declares none of them, and asks every case
 they mark: a `BigDecimal` builds the exponent 2,147,483,648, with a scale of -2^31. The commit of
 the suite that each other port pins holds none of these cases, so none declares any of them. A
 port whose grammar lacks a switch, or without the bounds or the writer, declares that capability
@@ -217,21 +219,23 @@ its refusal for a length carries no count. The Java's `IntegerFormat`, on its `m
 released, writes under its options and refuses with its read's exceptions, whose constraint or
 reason is data; its own `NumberConstraintException` carries the bound and no count, so the Java
 declares `count` until it carries one, and its caller's `ReadRefusal` and `WriteRefusal` are each
-given the count. On its `main` two counts are not the suite's: a write of an `integer` too long for
-its text to be made is given a count below the text's, as 155 for 10^155, whose text has 156 code
-points (`integer-writing.integer.long.5`); and a read refused for `max_length` whose text is within
-the bound, where the value's digits written out broke it, is given the text's count, where the case
-holds none. ltr8-io/ltr8-number-java#37 gives the text's count exactly and, there, -1 for none. The
-other ports' `main` has no write of an integer format.
+given the count. On its `main` each count is the suite's, since ltr8-io/ltr8-number-java#37: a
+write of an `integer` too long for its text to be made is given the text's count, as 156 for
+10^155 (`integer-writing.integer.long.5`); and a read refused for `max_length` whose text is within
+the bound, where the value's digits written out broke it, is given -1, none, as the case holds none.
+The other ports' `main` has no write of an integer format.
 
 The capabilities `size` and `uint64` mark the cases of the size of an integer and of the read to an
-unsigned integer of 64 bits, of ltr8-io/ltr8-number#84. No port has either, and the commit of the
-suite that each port pins holds none of their cases, so none declares them. A port without them
-declares each when it reads a commit that holds their cases.
+unsigned integer of 64 bits, of ltr8-io/ltr8-number#84. The Java has both on its `main`, not
+released, and its pin, `d8ee9bb`, holds their cases, so it declares neither and asks every case they
+mark. No other port has either, and the commit of the suite that each other port pins holds none of
+their cases, so none declares them. A port without them declares each when it reads a commit that
+holds their cases.
 
 No capability marks the cases of a real alone read as a `complex`. They ask a read every port has,
-of a text every port refuses today, so a port reads them once it reads a commit that holds them, and
-declares nothing. The form of a real alone has no imaginary part, and every port's form has one
-always today. By the owner's ruling its imaginary part becomes optional in every port, as the real
-part is, which breaks a caller's source in the Java, the TypeScript and the Rust
-([`surface.md`](surface.md), A real alone). It is no difference between ports.
+of a text every port but the Java refuses today, so a port reads them once it reads a commit that
+holds them, and declares nothing. The form of a real alone has no imaginary part, and every port's
+form but the Java's has one always today; the Java's is optional on its `main`, not released. By the
+owner's ruling its imaginary part becomes optional in every port, as the real part is, which breaks
+a caller's source in the Java, the TypeScript and the Rust ([`surface.md`](surface.md), A real
+alone). It is no difference between ports.

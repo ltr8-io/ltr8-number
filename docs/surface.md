@@ -146,9 +146,9 @@ Nothing here is decided by the Java's merge, and each of these is the owner's:
 - ltr8-io/ltr8-number#78, what the writer does with a value of more places than it writes: rounds
   it, refuses it, or leaves it to the caller. The owner gave leave to raise it, and nothing in it
   is ruled. It is proposed to be settled before any port releases the writer.
-- Whether the grammar states a form that admits NaN apart from the infinities, as the Java's draft
-  ltr8-io/ltr8-number-java#31 does in a float format of its own. The grammar has the one switch
-  `allow_special_values`, and the reasons `NAN` and `INFINITY` serve either form.
+- Whether the grammar states a form that admits NaN apart from the infinities, as the Java's
+  `FloatFormat` does on its `main`, not released, by `allowNan` and `allowInfinity`. The grammar
+  has the one switch `allow_special_values`, and the reasons `NAN` and `INFINITY` serve either form.
 - The version. The owner, on #72: "the next version will include all fixes with the version number
   to be determined when ready." No number is set for it here, and the Java sets none.
 
@@ -213,8 +213,9 @@ sign, for either part, and so for the real part of an imaginary alone, which eve
 reads. No case states a conversion, so each port is to check its own against it.
 
 The names in the table above are unchanged. The type of the form changes. A real alone has no
-imaginary part, and its form holds none, but every port's form today has one always, the Go's by
-its documentation alone. The owner ruled:
+imaginary part, and its form holds none, but every port's form but the Java's today has one
+always, the Go's by its documentation alone; the Java's `main`, not released, has made it optional.
+The owner ruled:
 
 > any breaking changes should be made at this stage and just recorded. make imaginary optional.
 
@@ -223,7 +224,7 @@ way the real part is:
 
 | Port | The imaginary part today | The imaginary part it becomes | The real part, as it is |
 |---|---|---|---|
-| Java | `String imaginaryMagnitude`, a component of `record ComplexForm` | `Optional<String> imaginaryMagnitude` | `Optional<String> realMagnitude` |
+| Java | `String imaginaryMagnitude`, a component of `record ComplexForm`, at 1.0.0; its `main`, not released, has the `Optional<String>` it becomes | `Optional<String> imaginaryMagnitude` | `Optional<String> realMagnitude` |
 | TypeScript | `readonly imaginaryMagnitude: string`, of `interface ComplexForm` | `readonly imaginaryMagnitude?: string` | `readonly realMagnitude?: string` |
 | Rust | `ComplexForm::imaginary(&self) -> &'t str` | `imaginary(&self) -> Option<&'t str>` | `real(&self) -> Option<&'t str>` |
 | Go | `ComplexForm.Imaginary() string` | `Imaginary() string`, the empty string where no imaginary part is written | `Real() string`, the empty string where no real part is written |
@@ -241,22 +242,26 @@ the port makes it.
 
 | Question | Java | TypeScript | Rust | Go | Python |
 |---|---|---|---|---|---|
-| A parser made from a grammar and options | `NumberParser.builder(grammar)` ... `.longRefusal(r)`, `doubleRefusal`, `floatRefusal`, `bigIntegerRefusal`, `bigDecimalRefusal` ... `.build()` | `numberParser(options)` | `NumberParser::builder(grammar)` ... `.build()`; `NumberParser::new(grammar)` of no option | `NewParser(grammar, ParserOptions{...})`, and an `error`; `Parser{}` of no option | `NumberParser(grammar, ...)`, every option by keyword; `NumberParser()` of none |
-| Whether a decimal that is an integer reads as one | `allowIntegralDecimals` | `allowIntegralDecimals` | `allow_integral_decimals` | `AllowIntegralDecimals`, a field of `ParserOptions` | `allow_integral_decimals` |
-| Whether a text that rounds to an infinity is refused, for the reads of a `number` to a float, where `allow_special_values` is set; without it, and always for a hexadecimal float, it is refused whatever this is (below) | `refuseOverflow` | `refuseOverflow` | `refuse_overflow` | `RefuseOverflow`, a field of `ParserOptions` | `refuse_overflow` |
-| The bounds and the step | `min`, `exclusiveMin`, `max`, `exclusiveMax`, `multipleOf` | the same five names, fields of `NumberConstraintOptions`, which `NumberParserOptions` extends, each a `Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each given a `NumberBound`: an integer, a `BigInt` or a `BigDecimal` | `Min`, `ExclusiveMin`, `Max`, `ExclusiveMax`, `MultipleOf`, each a `*Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each an `int` or a `Decimal` |
+| A parser made from a grammar and options | `IntegerFormat.builder()`, `DecimalFormat.builder()` or `FloatFormat.builder()` ... `.readRefusal(r)` ... `.build()`, each of the grammar's switches on its own builder, and of no `NumberGrammar` | `numberParser(options)` | `NumberParser::builder(grammar)` ... `.build()`; `NumberParser::new(grammar)` of no option | `NewParser(grammar, ParserOptions{...})`, and an `error`; `Parser{}` of no option | `NumberParser(grammar, ...)`, every option by keyword; `NumberParser()` of none |
+| Whether a decimal that is an integer reads as one | `allowIntegralDecimals`, of `IntegerFormat` | `allowIntegralDecimals` | `allow_integral_decimals` | `AllowIntegralDecimals`, a field of `ParserOptions` | `allow_integral_decimals` |
+| Whether a text that rounds to an infinity is refused, for the reads of a `number` to a float, where `allow_special_values` is set; without it, and always for a hexadecimal float, it is refused whatever this is (below) | `refuseOverflow`, of `FloatFormat` | `refuseOverflow` | `refuse_overflow` | `RefuseOverflow`, a field of `ParserOptions` | `refuse_overflow` |
+| The bounds and the step | `min`, `exclusiveMin`, `max`, `exclusiveMax`, `multipleOf`, each in the format's own type; `FloatFormat` has no `multipleOf` | the same five names, fields of `NumberConstraintOptions`, which `NumberParserOptions` extends, each a `Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each given a `NumberBound`: an integer, a `BigInt` or a `BigDecimal` | `Min`, `ExclusiveMin`, `Max`, `ExclusiveMax`, `MultipleOf`, each a `*Decimal` | `min`, `exclusive_min`, `max`, `exclusive_max`, `multiple_of`, each an `int` or a `Decimal` |
 | Options that make no parser | `IllegalArgumentException` from `build()` | `RangeError` from `numberParser`; `numberOptionViolations(options)`, a list of `NumberOptionViolation`, each of a `NumberOptionRule`, `'OUT_OF_RANGE'` or `'CONFLICT'` | `BuildError` from `build()` | the `error` of `NewParser` | `ValueError`, or `TypeError` for a wrong type |
-| `int64` | `parseLong` | `parseInt64`, `tryParseInt64` | `parser.parse::<i64>` | `parser.ParseInt64` | `parser.parse_int64`, `parser.try_parse_int64`, an `int` |
-| `uint64`, of ltr8-io/ltr8-number#84, which no port has yet; the names are suggestions (The size of an integer, and an unsigned read) | `readUnsignedLong`, a `long` of the raw bits | `parseUint64`, `tryParseUint64`, a `bigint` | `parser.parse::<u64>` | `parser.ParseUint64`, a `uint64` | `parser.parse_uint64`, `parser.try_parse_uint64`, an `int` |
-| `integer` | `parseBigInteger` | `parseBigInt`, `tryParseBigInt` | `parser.parse::<BigInt>` | `parser.ParseBigInt`, a `*big.Int` | `parser.parse_int`, `parser.try_parse_int`, an `int` |
-| `binary64` | `parseDouble` | `parseNumber`, `tryParseNumber` | `parser.parse::<f64>` | `parser.ParseFloat64`, a `float64` | `parser.parse_float`, `parser.try_parse_float`, a `float` |
-| `binary32` | `parseBinary32`, a `float` | `parseBinary32`, `tryParseBinary32`, a `number` | `parser.parse::<f32>`, an `f32` | `parser.ParseFloat32`, a `float32` | `parser.parse_float32`, `parser.try_parse_float32`, a `float` |
-| `hex-float` | `parseHexFloat`, a `double` | `parseHexFloat`, `tryParseHexFloat`, a `number` | `parser.parse_hex_float`, an `f64` | `parser.ParseHexFloat`, a `float64` | `parser.parse_hex_float`, `parser.try_parse_hex_float`, a `float` |
-| `hex-float32` | `parseHexFloat32`, a `float` | `parseHexFloat32`, `tryParseHexFloat32`, a `number` | `parser.parse_hex_float32`, an `f32` | `parser.ParseHexFloat32`, a `float32` | `parser.parse_hex_float32`, `parser.try_parse_hex_float32`, a `float` |
-| `decimal` | `parseBigDecimal` | `parseDecimal`, `tryParseDecimal` | `parser.parse::<BigDecimal>` | `parser.ParseDecimal`, a `Decimal` | `parser.parse_decimal`, `parser.try_parse_decimal`, a `Decimal` |
+| `int64` | `IntegerFormat.readLong` | `parseInt64`, `tryParseInt64` | `parser.parse::<i64>` | `parser.ParseInt64` | `parser.parse_int64`, `parser.try_parse_int64`, an `int` |
+| `uint64`, of ltr8-io/ltr8-number#84, which the Java has on its `main`, not released, and no other port yet; the other names are suggestions (The size of an integer, and an unsigned read) | `IntegerFormat.readUnsignedLong`, a `long` of the raw bits | `parseUint64`, `tryParseUint64`, a `bigint` | `parser.parse::<u64>` | `parser.ParseUint64`, a `uint64` | `parser.parse_uint64`, `parser.try_parse_uint64`, an `int` |
+| `integer` | `IntegerFormat.readBigInteger` | `parseBigInt`, `tryParseBigInt` | `parser.parse::<BigInt>` | `parser.ParseBigInt`, a `*big.Int` | `parser.parse_int`, `parser.try_parse_int`, an `int` |
+| `binary64` | `FloatFormat.readDouble` | `parseNumber`, `tryParseNumber` | `parser.parse::<f64>` | `parser.ParseFloat64`, a `float64` | `parser.parse_float`, `parser.try_parse_float`, a `float` |
+| `binary32` | `FloatFormat.readFloat` of a format of `Width.BINARY32`, a `float` | `parseBinary32`, `tryParseBinary32`, a `number` | `parser.parse::<f32>`, an `f32` | `parser.ParseFloat32`, a `float32` | `parser.parse_float32`, `parser.try_parse_float32`, a `float` |
+| `hex-float` | `FloatFormat.readDouble` under `allowHexFloats`, a `double`, which reads a `number` too | `parseHexFloat`, `tryParseHexFloat`, a `number` | `parser.parse_hex_float`, an `f64` | `parser.ParseHexFloat`, a `float64` | `parser.parse_hex_float`, `parser.try_parse_hex_float`, a `float` |
+| `hex-float32` | `FloatFormat.readFloat` of `Width.BINARY32` under `allowHexFloats`, a `float`, which reads a `number` too | `parseHexFloat32`, `tryParseHexFloat32`, a `number` | `parser.parse_hex_float32`, an `f32` | `parser.ParseHexFloat32`, a `float32` | `parser.parse_hex_float32`, `parser.try_parse_hex_float32`, a `float` |
+| `decimal` | `DecimalFormat.readBigDecimal` | `parseDecimal`, `tryParseDecimal` | `parser.parse::<BigDecimal>` | `parser.ParseDecimal`, a `Decimal` | `parser.parse_decimal`, `parser.try_parse_decimal`, a `Decimal` |
 | An integer of -(2^53 - 1) to 2^53 - 1, which the suite has no format for | | `parseSafeInteger`, `tryParseSafeInteger` | | | |
-| Why and where a text is refused, answered without raising | `NumberRefusal<T>`, bound on the parser's builder by the type a read answers (`longRefusal`, `doubleRefusal` for `parseDouble` and `parseHexFloat`, `floatRefusal` for `parseBinary32` and `parseHexFloat32`, `bigIntegerRefusal`, `bigDecimalRefusal`), each `NumberRefusal.throwing()` until given, and no read takes one; `syntax`, `constraint` and `limit` are all required, and `NumberRefusal.of(syntax, constraint, limit)` takes one function for each | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.binary32Refusal`, `parser.hexFloatRefusal`, `parser.hexFloat32Refusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal`; the data is a frozen plain `NumberRefusal`, the union of `NumberSyntaxRefusal`, `NumberConstraintRefusal` with `bound?`, and `NumberLimitRefusal` `{ limit, bound, index? }`, its `bound` a `bigint` | the `Err` of every read | the `error` of every read | |
+| Why and where a text is refused, answered without raising | none: each format's own `ReadRefusal`, given to its builder by `readRefusal`, `ReadRefusal.throwing()` until given, answers the exception the read throws, handed the text, the range, the format and why, by `syntax`, `length`, `bound` and `limit` among its methods | `parser.int64Refusal`, `parser.bigIntRefusal`, `parser.numberRefusal`, `parser.binary32Refusal`, `parser.hexFloatRefusal`, `parser.hexFloat32Refusal`, `parser.decimalRefusal`, `parser.safeIntegerRefusal`; the data is a frozen plain `NumberRefusal`, the union of `NumberSyntaxRefusal`, `NumberConstraintRefusal` with `bound?`, and `NumberLimitRefusal` `{ limit, bound, index? }`, its `bound` a `bigint` | the `Err` of every read | the `error` of every read | |
 | The judgement of a value by the options | | `parser.violation(value)` | | | |
+
+The Java's column is its `main`'s, not released. Its 1.0.0 reads by `NumberParser`, `parseLong` and
+the rest, and binds a `NumberRefusal` by the type a read answers; its `main` holds both
+package-private.
 
 No port reads to a binary128 or a binary256, `float128` and `float256`, and that is a decision on
 what the library is for: [`conformance/cases/README.md`](../conformance/cases/README.md), A float,
@@ -311,9 +316,10 @@ on them.
 
 [`conformance/cases/README.md`](../conformance/cases/README.md), The size of an integer and Typed
 reads, states what each reads, and the capabilities `size` and `uint64` let a port without them
-decline their cases. No port has either yet. `SIZE` is a new constraint, and `uint64` a new read,
-so each port adds them in its next minor version, released by every port together, and not in a
-patch (this hub's `CLAUDE.md`, Versions). No version is set here.
+decline their cases. The Java has both on its `main`, not released, and no other port has either
+yet. `SIZE` is a new constraint, and `uint64` a new read, so each port adds them in its next minor
+version, released by every port together, and not in a patch (this hub's `CLAUDE.md`, Versions). No
+version is set here.
 
 The names the issue suggests, each settled in that port's pull request:
 
@@ -342,7 +348,7 @@ a write answers:
 - An unsigned write writes the number its bits hold: the Java's `writeUnsigned` of the `long` -1
   writes `18446744073709551615`, as the JDK's `Long.toUnsignedString(-1L)` does.
 - No size changes what a signed read or write answers, but to refuse a value outside it for `SIZE`.
-  In the Java's draft ltr8-io/ltr8-number-java#31, `write(StringBuilder, -1L)` writes `-1`, or is
+  On the Java's `main`, not released, `IntegerFormat.write(StringBuilder, -1L)` writes `-1`, or is
   refused as `SIZE` under an unsigned size; it never writes `18446744073709551615`. A `long` of -1
   written as that because of a builder's setting would be a wrong number, and silent. A raw-bits
   write is asked for by its own name at the call.
@@ -401,9 +407,10 @@ Refusals of the grammar and `scan`, states it:
    `NAN` and its infinity refused `INFINITY`. Whether the hub states such a form is open, and is the
    owner's.
 
-The names in the table are those each port is to give the two reasons, and no port gives them yet.
-The suite of the commit each port pins asks `CHARACTER` of these texts; a port gives the new
-reasons once it moves its pin past the commit that holds them, in its next minor version.
+The names in the table are those each port is to give the two reasons. The Java gives them on its
+`main`, not released, and no other port gives them yet. The suite of the commit each other port pins
+asks `CHARACTER` of these texts; a port gives the new reasons once it moves its pin past the commit
+that holds them, in its next minor version.
 
 ### A special value to a read that holds none
 
@@ -509,7 +516,8 @@ options do not contradict each other; only the NaN has no place under a bound.
 
 The names are those of the table above: no new reason, constraint or option. Every port released
 the old answer at 1.0.0, so this changes a released answer in all five, each in its next minor
-version, once it moves its pin past the commit that holds the change. No port gives it yet.
+version, once it moves its pin past the commit that holds the change. The Java gives it on its
+`main`, not released, and no other port yet.
 
 What stays open: the judgement of a value. The TypeScript's `parser.violation(value)` judges `NaN`
 as `.nan` is read, and as released it answers the first bound set, so it still compares a NaN. No
@@ -560,23 +568,25 @@ it:
    a `complex` to a float.
 
 The names are those of the table above: no new reason, constraint or option. What each port
-answers at its `main`: every one refuses the overflow only where its option is set, and its option
-is off unless set, so the parser of no option reads `1e999` as an infinity. Its hexadecimal float
-is read the same way, by the same test of the option, so the parser of no option reads `0x1p1024`
-as an infinity too, with `allow_special_values` or without it.
+answers at its `main`: every one but the Java refuses the overflow only where its option is set,
+and its option is off unless set, so the parser of no option reads `1e999` as an infinity. Its
+hexadecimal float is read the same way, by the same test of the option, so the parser of no option
+reads `0x1p1024` as an infinity too, with `allow_special_values` or without it. The Java's `main`
+holds the rule.
 
 | Port | Where the overflow is refused, at its `main` | Its hexadecimal float, at its `main` |
 |---|---|---|
-| Java | `NumberParser.java` lines 235, 289, 326 and 361, at `6c694ae`: `overflowRefused && ...isInfinite(value)`, the builder's `overflowRefused` off unless given; its `FloatFormat` refuses an overflow only under `refuseOverflow`, whatever `allowInfinity` is (`FloatFormat.java` lines 534 to 535), so a format that admits no infinity still reads one from a text that overflows, hexadecimal or decimal; the README's rule is what it is to do | `parseHexFloat` and `parseHexFloat32`, lines 318 and 354, test `overflowRefused` alone, at lines 326 and 361, and answer the infinity without it; `FloatFormat` reads a hexadecimal float with `allowHexFloats` through them |
+| Java | `NumberParser.java` lines 368 and 424, at `3dc0331`: `overflowRefused(grammar.infinity) && !special && ...isInfinite(value)`, where `overflowRefused(read)`, line 137, is the builder's `refuseOverflow` or a read that reads no infinity; its `FloatFormat` reads through such a parser, built of its grammar at line 204, so a format without `allowInfinity` refuses an overflow whatever `refuseOverflow` is. This is the rule | `parseHexFloat` and `parseHexFloat32`, lines 456 and 495, test `overflowRefused(hexInfinity && grammar.infinity)`, at lines 464 and 502, and so refuse the overflow under every switch; `FloatFormat` alone sets the package-private `hexInfinity`, line 204, so that a hexadecimal float under `allowHexFloats` and `allowInfinity` reads as an infinity |
 | TypeScript | `src/parser.ts` line 409, at `760e733`: `by.refuseOverflow && !Number.isFinite(value)` | `readHexadecimal`, line 438, tests the same `overflows`, at line 450, and answers the infinity without the option |
 | Rust | `src/read.rs` line 107, at `1ca287a`: `refuse && value.is_infinite()`, the builder's `refuse_overflow` false unless given (`src/parser.rs` line 55) | `hex_float`, `src/parser.rs` line 130, calls the same `check_overflow` with `self.refuse_overflow`, at line 132 |
 | Go | `parser.go` line 216, at `44f8f96`: `p.refuseOverflow && math.IsInf(value, 0) && f.Kind() != KindInfinity` | `ParseHexFloat` and `ParseHexFloat32`, lines 199 and 205, read through the same `float`, and so the same test at line 216 |
 | Python | `src/ltr8/number/_parser.py` line 311, at `4569d15`: `self._refuse_overflow and math.isinf(value)`, the option `False` unless given (line 104) | `_hex_float`, line 291, reads through the same `_nearest`, at line 298, and so the same test at line 311 |
 
 Every port released that answer at 1.0.0, so this changes a released answer in all five, each in
-its next minor version, once it moves its pin past the commit that holds the change. No port gives
-it yet. In the Java it also closes the exception to the rule that a format writes what it reads: a
-format that reads no infinity no longer reads one from `-1e999`.
+its next minor version, once it moves its pin past the commit that holds the change. The Java
+gives it on its `main`, not released, and no other port yet. In the Java it also closes the
+exception to the rule that a format writes what it reads: a format that reads no infinity no longer
+reads one from `-1e999`.
 
 ### A float's bound
 
@@ -622,7 +632,7 @@ its `main`:
 
 | Port | How a float's bound is judged, at its `main` |
 |---|---|
-| Java | `FloatFormat.java`, at `2cc94e8`: each bound rounded once to the width by `rounded`, line 1283, at `build()`, line 1326, which refuses a bound that rounds to an infinity and bounds that leave no value of the width; the float judged by `judge`, line 885. This is the rule. Its `FloatFormat` takes no `multipleOf`. The package-private `NumberParser` judges the text's exact value, lines 361, 415, 452 and 487, and the suite's runner asks the float cases of it, not of `FloatFormat` |
+| Java | `FloatFormat.java`, at `3dc0331`: each bound rounded once to the width by `rounded`, line 1292, at `build()`, line 1342, which refuses a bound that rounds to an infinity and bounds that leave no value of the width; the float judged by `judge`, line 888. This is the rule. Its `FloatFormat` takes no `multipleOf`. The package-private `NumberParser`, given the read's width, judges the float against each bound rounded once too, lines 374, 430, 470 and 508, and the suite's runner asks the float cases of it, and of `FloatFormat` where its builder takes the case's options |
 | TypeScript | `src/parser.ts`, at `760e733`: the exact value of the text's form, `judge(by.constraints, writtenForm(form))` at line 432, and of a hexadecimal float, `judgeBinary` at line 453 |
 | Rust | `src/parser.rs`, at `1ca287a`: `self.broken(&form.exact())`, lines 102 and 133 |
 | Go | `parser.go`, at `44f8f96`: `check`, line 245, of the text's exact value |
