@@ -39,9 +39,8 @@ each accepted case of theirs holding `written`; `integer-writing` and `value-wri
 of `rational` too, whose write `value` cases alone ask. A float is written in ECMAScript's layout
 and a decimal with its scale kept, by the owner's ruling of 2026-12-28. The Java's reader reads
 version 3, at this hub's `df0ba47`, on its `main`, not released, since ltr8-io/ltr8-number-java#38.
-Every other port pins a commit written to version 2: the TypeScript's is this hub's v1.0.0,
-`083cc52`, and its reader names each case there that its formats no longer answer as that commit
-states, each with the rule of this hub that changed it.
+The TypeScript's reader reads version 3 too, at this hub's `b055eb9`, on its `main`, not released,
+since ltr8-io/ltr8-number-typescript#25. Every other port pins a commit written to version 2.
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.
