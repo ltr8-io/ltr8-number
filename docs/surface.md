@@ -716,16 +716,16 @@ write of a text of `int64` or `uint64`. The Java's `DecimalFormat`, `FloatFormat
 answers for their formats, so a reader asks none of them.
 
 The writes of a value of `binary64`, `binary32`, `decimal`, `complex` and `rational` were asked of
-the Java's `main` at `a0173d8`, through each format built with the case's options and a caller's
+the Java's `main` at `3dc0331`, through each format built with the case's options and a caller's
 `WriteRefusal`, on JDK 21 and JDK 28: the value read of each accepted case and each `value` case.
 Of the 2,528 writes the suite states of them, 1,491 can be asked: the others give an option the
 Java's format lacks, `allow_radix_prefixes` to any of them, a size to a float or a decimal,
-`multiple_of` to a float, and a bound on digits to a complex. Every text written agrees, and of
-1,292 accepted reads each value written with the options that judge left out gives `written`. The
-two that part are counts: `value-writing.rational.terms.5` and `.9` are refused for `max_length`
-with a count of 1,023 and 299 where the suite states 1,024 and 300, the text's code points.
-ltr8-io/ltr8-number-java#37, at `478cf9a`, gives all 1,491. The Java's `FloatFormat` has no step,
-so no write of a float under one, and none of the four refused for the step, is asked of it.
+`multiple_of` to a float, and a bound on digits to a complex. Every answer agrees, count included,
+and of 1,292 accepted reads each value written with the options that judge left out gives
+`written`. At `a0173d8`, before ltr8-io/ltr8-number-java#37, two counts parted:
+`value-writing.rational.terms.5` and `.9` were refused for `max_length` with a count of 1,023 and
+299 where the suite states 1,024 and 300, the text's code points. The Java's `FloatFormat` has no
+step, so no write of a float under one, and none of the four refused for the step, is asked of it.
 
 The writer's names are the issue's. Its options that make no writer are refused as a parser's are,
 and the name of a writer's refusal under a base named for a parser, in the Java, the Rust and the

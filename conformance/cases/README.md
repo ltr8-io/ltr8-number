@@ -1625,12 +1625,14 @@ them: a zero is written as A decimal below says.
   was: the float is the same, and the exact values differ. Four accepted cases are so,
   `at-a-bound.binary64.rounded.85`, `.87`, `.91` and `.93`:
   `1.99999999999999988897769753748434595763683319091796875` read under a step of that value is
-  written `2`, which is no multiple of it. Each has a case beside it,
-  `at-a-bound.binary64.step-written.1` to `.4`, that reads the text written under the same options
-  and is refused for `multiple_of`, so that a reader knows the write of the value read is refused
-  for the step, with no count, without working the step out. They are spellings out of bounds below.
-  The contract's sentence of a spelling out of bounds names a length and a run of digits, and not
-  yet a step: that the step is one is the manager's reading until it does.
+  written `2`, which is no multiple of it. Each has a case beside it that reads the text written
+  under the same options and is refused for `multiple_of`, so that a reader knows the write of the
+  value read is refused for the step, with no count, without working the step out: of `.91`,
+  `9007199254740993` written `9007199254740992`, it is `at-a-bound.binary64.rounded.92`, which the
+  group held already, and of the other three `at-a-bound.binary64.step-written.1` to `.3`. They are
+  spellings out of bounds below. The contract's sentence of a spelling out of bounds names a length
+  and a run of digits, and not yet a step: that the step is one is the manager's reading until it
+  does.
 
 `decimal` writes an exact decimal, `unscaled` and `exponent` (Values).
 
@@ -1990,7 +1992,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 
 | Family | Cases | What it aims at | Answers from |
 |---|---:|---|---|
-| [`at-a-bound`](at-a-bound.json) | 993 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound; the text written of each value read whose write the step refuses, read under the same options; a size whose ends round to an infinity, which a float's read takes and reads as with none | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
+| [`at-a-bound`](at-a-bound.json) | 992 | A value equal to its bound, the texts beside it nearer than a float tells apart, and zero of each sign: of each sign, under each of the four bounds, in every typed read but `uint64`; a float's bound rounded to its width, at each edge of A float's bound; the text written of each value read whose write the step refuses, read under the same options; a size whose ends round to an infinity, which a float's read takes and reads as with none | this README, The options and A float's bound; ltr8-io/ltr8-number#93 |
 | [`choice-binary32`](choice-binary32.json) | 126 | Decimal texts and based integers read to the nearest binary32, rounded once, those that two roundings get wrong among them, and hexadecimal floats, which it refuses | IEEE 754 rounding; the library's grammar |
 | [`choice-binary64-text`](choice-binary64-text.json) | 3 | The special binary64 values written as tokens | YAML 1.2.2 section 10.3.2's spellings, as the library writes them; ltr8-io/ltr8-number#95 |
 | [`choice-complex`](choice-complex.json) | 1,072 | The complex form, with every switch off and every one on; and a real alone, an integer or a decimal, beside each text that is none, under each switch that changes a magnitude, the two of ltr8-io/ltr8-number#71, all five on and two bounds on digits, each beside its read by `number` | the library's grammar, this README, A real alone |
@@ -2021,7 +2023,7 @@ point 4, and say nothing of a separator. The step from them to this case is this
 | [`sampled`](sampled.json) | 300 | Texts joined from a number's pieces, and numerals of every kind, at random | as each case's format |
 | [`scans`](scans.json) | 47 | Where a number opening a larger text ends | RFC 8259 section 6; this README's scan |
 | [`short-texts`](short-texts.json) | 366 | Every text to two characters over a number's characters | RFC 8259 section 6; the library's grammar |
-| Total | 30,632 | | |
+| Total | 30,631 | | |
 
 The family `value-writing` sorts its rows by format and then by group, and holds no case of a
 read.

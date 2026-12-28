@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import decimal
 import itertools
+import json
 import math
 import random
 import re
@@ -3606,6 +3607,22 @@ def at_a_bound(w: Writer) -> None:
             options = case.get("options", {})
             answer = write_value(case["format"], case["accepted"], options)
             if answer[:2] == ("constraint", "multiple_of"):
+                # A case already stated of the same format, options and text is the partner.
+                key = (case["format"], case["written"], json.dumps(options, sort_keys=True))
+                stated = [c for f in w.families for c in f.cases] + cases
+                found = [
+                    c
+                    for c in stated
+                    if "input" in c
+                    and key
+                    == (c["format"], c["input"], json.dumps(c.get("options", {}), sort_keys=True))
+                ]
+                if found:
+                    if found[0].get("refused") != {"constraint": "multiple_of"}:
+                        raise SystemExit(
+                            f"{found[0]['id']}: the text written is not refused its step"
+                        )
+                    continue
                 partner = w.case(cases, name, f"{case['format']}.step-written", case["format"],
                                  case["written"], options)  # fmt: skip
                 if partner.get("refused") != {"constraint": "multiple_of"}:
