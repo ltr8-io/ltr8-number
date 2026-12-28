@@ -680,6 +680,9 @@ case (`conformance/cases/README.md`, The exact value of a form). Each port tests
 
 | Question | Java | TypeScript | Rust | Go | Python |
 |---|---|---|---|---|---|
+| `int64`, `uint64` and `integer`: a value written as its text, under the parser's options | `IntegerFormat.write(sink, long)`, and of a `byte`, a `short` and an `int`; `writeUnsigned(sink, long)` of the raw bits, for `uint64`; `write(sink, BigInteger)`; each appends to a `StringBuilder` | | | | |
+| The check of such a write | `IntegerFormat.isWritable(value)`, of each type, and `isWritableUnsigned(bits)` | | | | |
+| Its refusal | the `NumberConstraintException` of the read, `MIN_LENGTH`, `MAX_LENGTH`, `SIZE` or a bound, and the `NumberSyntaxException` `CHARACTER` of a run past `maxIntegerDigits`; or the builder's `writeRefusal(r)`, an `IntegerFormat.WriteRefusal`, whose `length` is given the constraint, the count and the bound | | | | |
 | `binary64-text`: a binary64 written as a token the grammar reads | `NumberForms.floatToken(value)` | `floatText(value)` | `float_text(value)` | `FormatFloat64(value)` | `format_float(value)` |
 | An exact decimal written as text | `toString()`, the JDK's | `decimalText(value)` | `Display`, the crate's | `decimal.String()`, and `MarshalText`; `MarshalJSON` writes a JSON number | `str(value)`, the standard library's |
 | An exact fraction written as text | `toString()` | `rationalText(value)`, its numerator, a slash and its denominator, as they are | | `String()`, the standard library's | `str(value)`, the standard library's |
@@ -716,7 +719,7 @@ the same question with a corrected answer. A read of `+.inf` is unchanged.
 
 | Port | The positive infinity its helper writes, at its `main` |
 |---|---|
-| Java | `+.inf`: `NumberForms.floatToken`, `src/main/java/io/ltr8/number/NumberForms.java` lines 110 and 119, at `fbeddaf`. Its `FloatFormat` writes `.inf`, in `writeSpecial` (`FloatFormat.java`, line 851) |
+| Java | `.inf`: `NumberForms.floatToken`, `src/main/java/io/ltr8/number/NumberForms.java` line 116, at `a0173d8`, not released; its 1.0.0 writes `+.inf`. Its `FloatFormat` writes `.inf` too |
 | TypeScript | `+.inf`: `floatText`, `src/values.ts` line 365, at `760e733` |
 | Rust | `+.inf`: `float_text`, `src/write.rs` line 24, at `1ca287a` |
 | Go | `+.inf`: `FormatFloat64`, `grammar.go` line 203, at `44f8f96` |
@@ -725,4 +728,4 @@ the same question with a corrected answer. A read of `+.inf` is unchanged.
 Every port released `+.inf` at 1.0.0, so this changes a released answer in all five, each in its
 next minor version, once it moves its pin past the commit that holds the change: a change recorded
 in each port's `CHANGELOG.md`. A caller who compares the helper's text with `+.inf` compares it with
-`.inf`. No port's helper writes it yet.
+`.inf`. The Java's helper writes it on its `main`, and no other port's yet.

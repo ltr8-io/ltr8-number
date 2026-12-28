@@ -5,7 +5,8 @@ table of choices names, row by row, exactly the cases ``write_cases.choices`` fi
 It works out each read of a float a second way, with none of the writer's arithmetic: the overflow,
 the bounds and the nearest float; and each read of ``.nan`` to a binary64 or a binary32 with
 ``allow_special_values``: refused for its length where its length is broken, refused ``NAN`` at 0
-under a bound or a step, and read as the NaN otherwise. It works out each read of ``rational``,
+under a bound or a step, and read as the NaN otherwise; and that a read of a float refused ``NAN``
+or ``INFINITY`` is of a text that is that special value. It works out each read of ``rational``,
 ``complex``, ``hex-float`` and ``hex-float32``, of ltr8-io/ltr8-number#90, a second way: refused for
 its length where its length is broken; a special value whole that ``number`` would read with
 ``allow_special_values``, refused ``NAN`` or ``INFINITY`` at 0 with the switch off and
@@ -655,6 +656,16 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
                 if fault:
                     faults.append(f"{path.name}: {case['id']}: {fault}")
                 continue
+            if case["format"] in CODES and refused.get("reason") in SPECIAL:
+                # A refusal for a special value is of a text that is one: NAN of .nan, INFINITY of
+                # an infinity, either sign.
+                count += 1
+                said = WRITTEN.fullmatch(case["input"].replace("_", "").lower())
+                special = said.group(2) if said else None
+                if (special == ".nan") != (refused["reason"] == "NAN") or special is None:
+                    faults.append(f"{path.name}: {case['id']}: refused {refused['reason']},"
+                                  " of a text that is not that special value")  # fmt: skip
+                continue
             if (
                 case["format"] not in CODES
                 or refused.get("reason") in NUMBER
@@ -1115,6 +1126,24 @@ def integer_write_faults(cases: Path, readme: Path) -> tuple[int, list[str]]:
             answer = integer_write(case["format"])(case["accepted"], case.get("options", {}))
             if answer[0] != "written":
                 spelt.append(case["id"])
+    # Of integer's max_length, a count where the text breaks the bound and none where the value's
+    # digits written out broke it: the owner's ruling, the README's The length of a text.
+    for path in lc.family_files(cases):
+        for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
+            refused = case.get("refused", {})
+            if case["format"] != "integer" or refused.get("constraint") != "max_length":
+                continue
+            if "input" not in case:
+                continue
+            count += 1
+            broken = len(case["input"]) > case.get("options", {}).get("max_length", MOST_LENGTH)
+            if broken != ("count" in refused):
+                which = (
+                    "no count, where its text breaks"
+                    if broken
+                    else "a count, where its text is within"
+                )
+                faults.append(f"{path.name}: {case['id']}: {which} the bound")
     prose = " ".join(readme.read_text(encoding="utf-8").split())
     if SPELT not in prose:
         return count, [*faults, f"README.md: no list after {SPELT!r}"]
