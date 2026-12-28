@@ -18,30 +18,30 @@ here.
 Every port has released 1.0.0, on 2026-12-17. The conformance suite's stated cases are written, in
 `conformance/cases/`, and each port's own test asks them. The comparison of ports is not written.
 The switches of #71 and the bounds and the writer of #72 are in the suite; the Java has them on its
-`main`, not released, at `23a81ee`, and no other port has them. Both issues stay open until they are
-released, and the version is to be determined when ready (`docs/surface.md`, What stays open). The
-reasons `NAN` and `INFINITY`, of a special value the switches leave out, are in the suite, and no
-port gives them yet (`docs/surface.md`, A special value the switches leave out). A `complex` reads a
-real alone, in the suite, and no port reads it yet (`docs/surface.md`, A real alone). A NaN under a
-bound or a step is refused `NAN` by a read of a float, in the suite, and no port refuses it so yet
-(`docs/surface.md`, A NaN under a bound). A special value whole is refused `NAN`, `INFINITY` or
-`SPECIAL_VALUE` by `rational`, `complex` and the hexadecimal floats too, of #90, in the suite, and
-no port refuses it so yet (`docs/surface.md`, A special value to a read that holds none). An
-integer's size and the read `uint64`, of #84, are in the suite, and no port has them yet
-(`docs/surface.md`, The size of an integer, and an unsigned read). A read of a float that reads no
-infinity, a hexadecimal float or a read without `allow_special_values`, refuses a finite text that
-rounds to one for `refuse_overflow`, in the suite, and no port refuses it so yet (`docs/surface.md`,
-A finite text that rounds to an infinity). A float's bound is rounded to the read's width and judges
-the float the text rounds to, of #93, in the suite; the Java's `FloatFormat` judges so on its
-`main`, which the suite's runner does not ask, and no other port does yet (`docs/surface.md`, A
-float's bound). `binary64-text` writes the positive infinity as `.inf`, of #95, in the suite; the
-Java's helper writes it so on its `main`, not released, and no other port's does yet
-(`docs/surface.md`, The positive infinity). The suite is written to version 3 of the case format,
-of ltr8-io/ltr8-io-standards#102: every refusal for a length holds its count; `int64`, `uint64`,
-`integer`, `binary64`, `binary32`, `decimal` and `complex` write their value, each accepted case of
-theirs holding `written`; `integer-writing` and `value-writing` state values, of `rational` too,
-whose write `value` cases alone ask. A float is written in ECMAScript's layout and a decimal with
-its scale kept, by the owner's ruling of 2026-12-28. Every port pins a commit written to version 2.
+`main`, not released, at `23a81ee`, the TypeScript on its `main`, not released, since
+ltr8-io/ltr8-number-typescript#24, and no other port has them. Both issues stay open until they are
+released, and the version is to be determined when ready (`docs/surface.md`, What stays open). Each
+of these is in the suite too, and the Java and the TypeScript give it on their `main`, not released,
+and no other port yet, each under its heading in `docs/surface.md`: the reasons `NAN` and
+`INFINITY`, of a special value the switches leave out (A special value the switches leave out); a
+`complex` that reads a real alone (A real alone); a NaN under a bound or a step, refused `NAN` by a
+read of a float (A NaN under a bound); a special value whole refused `NAN`, `INFINITY` or
+`SPECIAL_VALUE` by `rational`, `complex` and the hexadecimal floats too, of #90 (A special value to
+a read that holds none); an integer's size and the read `uint64`, of #84 (The size of an integer,
+and an unsigned read); a finite text that rounds to an infinity, refused for `refuse_overflow` by a
+read of a float that reads no infinity, a hexadecimal float or a read without `allow_special_values`
+(A finite text that rounds to an infinity); a float's bound, rounded to the read's width and judging
+the float the text rounds to, of #93 (A float's bound); and the positive infinity, which
+`binary64-text` writes as `.inf`, of #95 (The positive infinity). The suite is written to version 3
+of the case format, of ltr8-io/ltr8-io-standards#102: every refusal for a length holds its count;
+`int64`, `uint64`, `integer`, `binary64`, `binary32`, `decimal` and `complex` write their value,
+each accepted case of theirs holding `written`; `integer-writing` and `value-writing` state values,
+of `rational` too, whose write `value` cases alone ask. A float is written in ECMAScript's layout
+and a decimal with its scale kept, by the owner's ruling of 2026-12-28. The Java's reader reads
+version 3, at this hub's `df0ba47`, on its `main`, not released, since ltr8-io/ltr8-number-java#38.
+Every other port pins a commit written to version 2: the TypeScript's is this hub's v1.0.0,
+`083cc52`, and its reader names each case there that its formats no longer answer as that commit
+states, each with the rule of this hub that changed it.
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.
