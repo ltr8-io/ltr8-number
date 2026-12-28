@@ -282,6 +282,45 @@ def digits_of(n: int) -> list[str]:
             return out
 
 
+def decimal_text_write(value, options):
+    """The checker's own write of ``decimal-text``, from the README's Writing and not from the
+    writer's arithmetic: the digits dropped below ``max_fraction_digits`` by a division of the
+    unscaled value alone, a tie by ``rounding``; the digits before the point counted, a value of
+    more than ``max_integer_digits`` refused; trailing zeros dropped to ``min_fraction_digits``; no
+    sign on a zero. It answers and never raises."""
+    try:
+        unscaled, exponent = int(value["unscaled"]), int(value["exponent"])
+        magnitude, negative = abs(unscaled), unscaled < 0
+        most = options.get(write_cases.MOST_PLACES)
+        if most is not None and exponent < -most:
+            dropped = -most - exponent
+            if dropped > len(str(magnitude)) + 1:
+                magnitude = 0
+            else:
+                unit = 10**dropped
+                kept, rest = divmod(magnitude, unit)
+                half_even = options.get(write_cases.ROUNDING, "half_even") == "half_even"
+                up = 2 * rest > unit or (2 * rest == unit and (kept % 2 == 1 or not half_even))
+                magnitude = kept + 1 if up else kept
+            exponent = -most
+        digits = str(magnitude)
+        whole_count = len(digits) + exponent if magnitude else 0
+        if whole_count > options.get(write_cases.MOST_WHOLE, whole_count):
+            return ("constraint", write_cases.MOST_WHOLE, None)
+        if exponent >= 0:
+            whole, fraction = digits + "0" * exponent if magnitude else "0", ""
+        else:
+            padded = digits.rjust(-exponent + 1, "0")
+            whole, fraction = padded[:exponent], padded[exponent:]
+        whole = whole.lstrip("0") or "0"
+        fraction = fraction.rstrip("0")
+        fraction += "0" * (options.get(write_cases.LEAST_PLACES, 0) - len(fraction))
+        sign = "-" if negative and magnitude else ""
+        return ("written", sign + whole + ("." + fraction if fraction else ""))
+    except Exception as e:  # an answer that names the fault, never a raise
+        return ("reason", f"no write of {value!r}: {type(e).__name__}")
+
+
 def marks(case: dict) -> list[str]:
     """The hub's own capabilities: a case whose options give allow_leading_zeros, or
     refuse_exponent, of ltr8-io/ltr8-number#71, true or false; a case of a format a grammar reads
@@ -345,6 +384,7 @@ SPEC = lc.Spec(
             reads=False,
             writes=True,
             plain_write_options=frozenset(WRITER_OPTIONS),
+            write=decimal_text_write,
             options=WRITER_OPTIONS,
             constraints=frozenset({write_cases.MOST_WHOLE}),
             value=A_DECIMAL,
