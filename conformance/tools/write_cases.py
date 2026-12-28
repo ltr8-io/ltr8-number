@@ -535,7 +535,13 @@ def most_of(options: dict) -> int:
     return options.get("max_length", MAX_LENGTH)
 
 
-TOO_LONG = {"constraint": "max_length"}
+TOO_LONG = "max_length"
+# The count of an integer refused for max_length by its value's digits, where its text is within
+# the bound. The owner ruled "agree with no count when the value written out broke it": "none"
+# holds no count there. "text" would count the text's code points, and "digits" the value's digits
+# written out, the two readings not taken. A write's text never has fewer code points than its
+# value's digits, so a write counts its text under each.
+VALUE_DIGITS_COUNT = "none"
 # The power of ten of a decimal's leading digit, held to IEEE 754 decimal128's: Etiny, its subnormal
 # floor, to Emax. A zero's exponent is held to -ETINY places, its clamp.
 ETINY, EMAX = -6176, 6144
@@ -548,10 +554,25 @@ def length_refusal(options: dict, text: str) -> dict | None:
 
 
 def length_of(options: dict, code_points: int) -> dict | None:
-    """The refusal of a text of so many code points for its length, or None."""
+    """The refusal of a text of so many code points for its length, with its count, or None."""
     if code_points < options.get("min_length", 0):
-        return {"constraint": "min_length"}
-    return TOO_LONG if code_points > most_of(options) else None
+        return {"constraint": "min_length", "count": code_points}
+    return too_long(code_points) if code_points > most_of(options) else None
+
+
+def too_long(count: int | None) -> dict:
+    """A refusal for max_length, of so many code points, or with no count where it is None."""
+    return {"constraint": TOO_LONG} if count is None else {"constraint": TOO_LONG, "count": count}
+
+
+def value_too_long(text: str, digits: int) -> dict:
+    """The refusal of an integer read whose value has more digits than max_length, its text within
+    the bound, by the reading ``VALUE_DIGITS_COUNT`` names."""
+    return too_long({"text": len(text), "digits": digits, "none": None}[VALUE_DIGITS_COUNT])
+
+
+def is_too_long(refusal) -> bool:
+    return isinstance(refusal, dict) and refusal.get("constraint") == TOO_LONG
 
 
 GRAMMARS: dict[tuple, Grammar] = {}
@@ -1225,7 +1246,7 @@ def read(target: str, options: dict, text: str):
             if target != "integer" and digits > (19 if target == "int64" else 20):
                 return "refused", {"reason": "RANGE", "index": 0}
             if target == "integer" and digits > most_of(options):
-                return "refused", TOO_LONG
+                return "refused", value_too_long(text, digits)
             value = unscaled * 10**-scale
     else:
         value = int(exact(text, g))
@@ -1257,8 +1278,9 @@ def production_answer(fmt: str, options: dict, text: str) -> dict:
 def limited(fmt: str, options: dict, text: str) -> bool:
     """Whether a case is refused for the greatest length, of its text or of the value it builds."""
     if fmt in TYPED:
-        return read(fmt, options, text) == ("refused", TOO_LONG)
-    return fmt != "scan" and length_refusal(options, text) == TOO_LONG
+        verdict, answer = read(fmt, options, text)
+        return verdict == "refused" and is_too_long(answer)
+    return fmt != "scan" and is_too_long(length_refusal(options, text))
 
 
 # The cases.

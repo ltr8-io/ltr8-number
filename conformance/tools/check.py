@@ -256,7 +256,7 @@ SPEC = lc.Spec(
             write_cases.WRITER,
             reads=False,
             writes=True,
-            writer_options=True,
+            plain_write_options=frozenset(WRITER_OPTIONS),
             options=WRITER_OPTIONS,
             constraints=frozenset({write_cases.MOST_WHOLE}),
             value=A_DECIMAL,
