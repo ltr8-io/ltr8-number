@@ -1540,11 +1540,11 @@ def other_write_faults(cases: Path, readme: Path) -> tuple[int, list[str]]:
     faults: a ``written`` other than the checker's own spelling, the README's list after
     OTHER_SPELT against the cases whose write of the value read is refused, both ways, and a step
     so refused with no case of its text refused for it."""
-    count, faults, spelt, stepped, reads = 0, [], [], [], set()
+    count, faults, spelt, stepped, reads, kinds = 0, [], [], [], {}, {}
     for path, case in each_case(cases):
         fmt, options = case["format"], case.get("options", {})
         if "input" in case and case.get("refused") == {"constraint": "multiple_of"}:
-            reads.add((fmt, case["input"], json.dumps(options, sort_keys=True)))
+            reads[(fmt, case["input"], json.dumps(options, sort_keys=True))] = case["id"]
         if fmt not in OTHER_WRITES or "accepted" not in case:
             continue
         count += 1
@@ -1562,6 +1562,13 @@ def other_write_faults(cases: Path, readme: Path) -> tuple[int, list[str]]:
         answer = OTHER_WRITES[fmt](value, options)
         if answer[0] != "written":
             spelt.append(case["id"])
+            kinds[case["id"]] = (
+                "step"
+                if answer[1] == "multiple_of"
+                else "length"
+                if answer[1] in LENGTHS
+                else "run"
+            )
             if answer[:2] == ("constraint", "multiple_of"):
                 stepped.append(
                     (case["id"], fmt, case["written"], json.dumps(options, sort_keys=True))
@@ -1585,7 +1592,102 @@ def other_write_faults(cases: Path, readme: Path) -> tuple[int, list[str]]:
         faults.append(
             f"README.md: the other spellings out of bounds are not said to be {len(spelt)}"
         )
+    faults += other_figure_faults(cases, prose, kinds, stepped, reads)
     return count, faults
+
+
+def in_words(n: int) -> str:
+    """A count below a hundred in words, as the README writes one: ``forty-two``."""
+    ones = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+    ones += ("ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen")
+    ones += ("eighteen", "nineteen")
+    tens = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+    if n < 20:
+        return ones[n]
+    return tens[n // 10 - 2] + ("" if n % 10 == 0 else "-" + ones[n % 10])
+
+
+def short_ids(ids: list[str]) -> str:
+    """Ids by their last part alone, the last after ``and``: ```.85`, `.87` and `.93```."""
+    shown = [f"`.{i.rsplit('.', 1)[1]}`" for i in ids]
+    return shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + f" and {shown[-1]}"
+
+
+def twice_rounded(text: str) -> float | None:
+    """The binary32 nearest the binary64 nearest a text's exact value; None past the binary32s."""
+    try:
+        return struct.unpack(">f", struct.pack(">f", float(Fraction(text))))[0]
+    except (OverflowError, ValueError, ZeroDivisionError):
+        return None
+
+
+def other_figure_faults(cases: Path, prose: str, kinds: dict, stepped: list, reads: dict) -> list:
+    """The README's figures and ids of the other formats' writes, each stated once, against the
+    cases: the spellings out of bounds by kind; the step's four and their partners; the two lengths
+    refuse_exponent gives; the counts of reads and of writes; and the cases of a binary32 whose
+    verdict a port that rounds twice turns, by its rounding of the text and of each bound."""
+    n = {k: sum(1 for v in kinds.values() if v == k) for k in ("length", "run", "step")}
+    step_ids = [i for i, *_ in stepped]
+    partners = [reads.get((fmt, written, options)) for _, fmt, written, options in stepped]
+    held = [i for i, p in zip(step_ids, partners, strict=True) if p and ".step-written." not in p]
+    new = [(i, p) for i, p in zip(step_ids, partners, strict=True) if p and ".step-written." in p]
+    stated = [
+        f"{in_words(n['length']).capitalize()} are of a length, {in_words(n['run'])} of a run of"
+        f" digits, refused `CHARACTER`, and {in_words(n['step'])} of the step (above).",
+        f"{in_words(n['run'])} accepted cases of theirs are spellings out of bounds of a run"
+        " (Writing).",
+        f"{in_words(len(step_ids)).capitalize()} accepted cases are so, {again_ids(step_ids)}:",
+    ]
+    for i, p in zip(step_ids, partners, strict=True):
+        if p in [q for _, q in new]:
+            continue
+        case = next(c for _, c in each_case(cases) if c["id"] == i)
+        step = case["options"]["multiple_of"]
+        stated.append(f"of {short_ids([i])}, `{case['input']}` written `{case['written']}` under a"
+                      f" step of {step}, it is `{p}`, which the group held already,")  # fmt: skip
+    if new:
+        firsts = [p for _, p in new]
+        stated.append(f"and of {short_ids([i for i, _ in new])}, `{firsts[0]}` to"
+                      f" `.{firsts[-1].rsplit('.', 1)[1]}`.")  # fmt: skip
+    if len(held) + len(new) != len(step_ids):
+        stated.append("a partner of every case refused for the step")
+    # The lengths refuse_exponent gives: the least binary64 and the decimal 1 and -6176, plain.
+    least = len(float_layout(False, *float_digits("binary64", 5e-324), True))
+    tiny = len(decimal_text_of(1, LEAST_EXPONENT, True))
+    stated += [f"the least binary64 a text of {least:,} code points,",
+               f"1 and -6176 a text of {tiny:,} code points,"]  # fmt: skip
+    # The counts of a refusal for a length, of reads and of writes.
+    counted = [c for _, c in each_case(cases) if "count" in c.get("refused", {})]
+    reads_n = sum(1 for c in counted if "value" not in c)
+    stated.append(f"{reads_n:,} reads and {len(counted) - reads_n:,} writes.")
+    faults = []
+    for sentence in stated:
+        times = prose.count(sentence)
+        if times != 1:
+            faults.append(f"README.md: {sentence!r} is stated {times} times, not once")
+    # The binary32 cases a port that rounds twice reads otherwise, under bounds alone.
+    turned = []
+    for _, case in each_case(cases):
+        options = case.get("options", {})
+        if not case["id"].startswith("at-a-bound.binary32.rounded.") or "input" not in case:
+            continue
+        if not options or set(options) - {"min", "exclusive_min", "max", "exclusive_max"}:
+            continue
+        text = twice_rounded(case["input"])
+        bounds = {k: twice_rounded(v) for k, v in options.items()}
+        if text is None or None in bounds.values():
+            continue
+        broken = next((k for k, b in bounds.items() if not {"min": text >= b,
+                       "exclusive_min": text > b, "max": text <= b,
+                       "exclusive_max": text < b}[k]), None)  # fmt: skip
+        if (broken is None) != ("accepted" in case):
+            turned.append(case["id"])
+    section = prose.split("## Allowed differences", 1)[-1].split("## ", 1)[0]
+    named = set(re.findall(r"`(at-a-bound\.binary32\.rounded\.\d+)`", section))
+    if set(turned) != named:
+        faults.append(f"README.md: Allowed differences names {sorted(named)} of a binary32 rounded"
+                      f" twice, where the cases turned are {sorted(turned)}")  # fmt: skip
+    return faults
 
 
 # The special binary64 values a write states, worked out a second way: the spelling of each value's
