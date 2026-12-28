@@ -1,12 +1,12 @@
 """The case format of the ltr8 hubs: the layout of a family's file, the checks of the contract that
 ``docs/case-format.md`` in ltr8-io-standards states, the check of a README's line stating the
-version and its tables of families, of capabilities, of choices, of limits, of the writer's reasons
-and of the writer's options, and planted faults. Each hub holds a copy of this file, byte for
-byte, written by ltr8-io-standards' ``conformance/tools/sync.py``; a change is made there and
-synced.
+version, of the contract between its markers and of its tables of families, of capabilities, of
+choices, of limits and ceilings, of the writer's reasons and of the writer's options, and planted
+faults. Each hub holds a copy of this file, byte for byte, written by ltr8-io-standards'
+``conformance/tools/sync.py``; a change is made there and synced.
 
-A hub's ``check.py`` builds a ``Spec`` of its formats and calls ``main_check``; its
-``write_cases.py`` builds ``Family`` objects and calls ``main_write``.
+A hub's ``check.py`` builds a ``Spec`` of its formats and calls ``main_check``, giving it the faults
+its own checks found; its ``write_cases.py`` builds ``Family`` objects and calls ``main_write``.
 
 This is version 3 of the case format. A hub still written to version 2 holds the copy of
 ``conformance/versions/2/`` in ltr8-io-standards, which ``sync.py`` gives it by its README's line.
@@ -19,6 +19,7 @@ usage: ltr8cases.py plant --kind answer|layout|write --cases DIR --out DIR
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import itertools
 import json
@@ -67,6 +68,10 @@ WRITER_OPTIONS = "## The writer's options"
 NO_WRITER_OPTION = "No option of this library is a writer's."
 VERSION_LINE = re.compile(r"^The cases are written to version ([1-9][0-9]*) of the case format\.$")
 BEGIN = "<!-- common: begin -->"
+END = "<!-- common: end -->"
+# The SHA-256 of this version's contract, from its first marker to its last, both held, as
+# ``sync.py`` writes it into a hub's README: its tests hold it to ``docs/case-format.md``.
+CONTRACT_DIGEST = "e8c5f4c4f164fab06d22a8c31955951528373cfc7cfb56762048e9bbbd9d7387"
 
 
 # Text values
@@ -459,10 +464,13 @@ def check_case(
     disputed: bool = False,
     defaults: dict | None = None,
     exceptions: list[str] | None = None,
+    ceilings: dict | None = None,
 ) -> None:
     """Checks a case against the contract and ``spec``. Given ``defaults``, each format's default
     ``max_length`` by the README, it holds each length the case bounds, noting in ``exceptions``
-    each accepted case whose ``written`` breaks its own bound of a length."""
+    each accepted case whose ``written`` breaks its own bound of a length. Given ``ceilings``, each
+    format's ceiling of ``max_length`` by the README, it holds that a case that sets ``max_length``
+    past it builds no parser."""
     cid = case.get("id", "?") if isinstance(case, dict) else "?"
     where = f"{family}: case {cid}"
     before = len(faults)
@@ -568,6 +576,8 @@ def check_case(
         check_write(case, fmt, where, faults)
     if defaults is not None:
         check_lengths(case, fmt, defaults, where, faults, exceptions)
+    if ceilings is not None:
+        check_ceiling(case, ceilings, where, faults)
 
 
 def said(answer: tuple) -> str:
@@ -695,6 +705,60 @@ def length_bound(case: dict, name: str, defaults: dict) -> int | None:
         return None
     default, needs = defaults[case.get("format")]
     return default if all(options.get(o) not in (None, False) for o in needs) else None
+
+
+def length_ceiling(case: dict, ceilings: dict) -> int | None:
+    """The ceiling of ``max_length`` for a case, by the README's table of ceilings: the most a
+    parser of its format can be made with, where the case sets each option the row names after
+    ``with``; None where the table gives it none."""
+    options = case.get("options")
+    options = options if isinstance(options, dict) else {}
+    if case.get("format") not in ceilings:
+        return None
+    ceiling, needs = ceilings[case.get("format")]
+    return ceiling if all(options.get(o) not in (None, False) for o in needs) else None
+
+
+def check_ceiling(case: dict, ceilings: dict, where: str, faults: list[str]) -> None:
+    """A case of a subject that sets ``max_length`` past its format's ceiling is a fault: such
+    options build no parser, so the case holds no subject and is refused its options, which
+    ``check_case`` holds before it asks this. So no case states that a parser reads or writes a text
+    past the ceiling."""
+    options = case.get("options")
+    figure = options.get("max_length") if isinstance(options, dict) else None
+    ceiling = length_ceiling(case, ceilings)
+    if type(figure) is int and ceiling is not None and figure > ceiling:
+        faults.append(
+            f"{where}: a max_length of {figure:,}, past its ceiling of {ceiling:,}, builds no"
+            " parser: the case holds no subject and is refused its options"
+        )
+
+
+def spelt_options(case: dict, fmt: Format, defaults: dict, ceilings: dict) -> dict | None:
+    """The options of the parser that writes an accepted case's ``written`` exactly: the case's own,
+    but where ``written`` breaks a bound of a length on the text that the text read keeps, a
+    spelling out of bounds. A ``max_length`` so broken, set or by its default, is then at the
+    format's ceiling, and another bound so broken, which the case sets, is left out: the README
+    gives no bound but ``max_length`` a default. None where no parser writes it, and the reader asks
+    the refused write alone: where ``written`` is past the ceiling, which no parser reads, or where
+    the ceiling is not found. A bound on a run of digits, which the shared checker cannot count, is
+    the reader's to lift as the README says."""
+    options = dict(case.get("options") or {})
+    if "written" not in case:
+        return None
+    count = len(code_points(case["written"]))
+    for name in text_lengths(fmt):
+        bound = length_bound(case, name, defaults)
+        if bound is None or not breaks(name, bound, count):
+            continue
+        if name != "max_length":
+            del options[name]
+            continue
+        ceiling = length_ceiling(case, ceilings)
+        if ceiling is None or count > ceiling:
+            return None
+        options[name] = ceiling
+    return options
 
 
 def breaks(name: str, bound: int, count: int) -> bool:
@@ -866,12 +930,14 @@ def check_file(
     value_refusals=None,
     defaults=None,
     exceptions=None,
+    ceilings=None,
 ) -> tuple[str, int]:
     """Checks a family's file, counting in ``capabilities``, where given, the cases each marks;
     noting in ``refusals``, where given, each format's reason or constraint a text is refused for,
     and in ``value_refusals`` each format's reason or constraint a ``value`` is refused for. Given
     ``defaults``, it holds each case's lengths, noting in ``exceptions`` each accepted case whose
-    ``written`` breaks its own bound (``check_case``)."""
+    ``written`` breaks its own bound, and given ``ceilings``, each ``max_length`` a case sets to
+    its ceiling (``check_case``)."""
     data = read_file(path, faults)
     if data is None:
         return path.stem, 0
@@ -886,7 +952,7 @@ def check_file(
         faults.append(f"{path.name}: cases is no array")
         return path.stem, 0
     for case in cases:
-        check_case(case, path.stem, spec, faults, disputed, defaults, exceptions)
+        check_case(case, path.stem, spec, faults, disputed, defaults, exceptions, ceilings)
         cid = case.get("id") if isinstance(case, dict) else None
         if isinstance(cid, str):
             if cid in ids:
@@ -942,6 +1008,7 @@ def check_readme(
         faults.append("README.md: a carriage return, where a line ends with a line feed alone")
     lines = raw.decode("utf-8").replace("\r\n", "\n").split("\n")
     check_version(lines, faults)
+    check_contract(raw.decode("utf-8"), faults)
     check_capabilities(lines, {**dict.fromkeys(ANSWERS, 0), **capabilities}, faults)
     check_choices(lines, ids, faults)
     if spec is not None:
@@ -956,6 +1023,8 @@ def check_readme(
             name, link, count = row.groups()
             if link != f"{name}.json":
                 faults.append(f"README.md: the row for {name} links {link}")
+            if name in listed:
+                faults.append(f"README.md: {name} has two rows in the table of families")
             listed[name] = int(count.replace(",", ""))
         found = TOTAL.match(line)
         if found:
@@ -981,24 +1050,48 @@ def check_version(lines: list[str], faults: list[str]) -> None:
         faults.append(f"README.md: the cases are written to version {stated[0]}, not {VERSION}")
 
 
+def check_contract(readme: str, faults: list[str]) -> None:
+    """The contract in the README: each marker on one line of its own, once, the first before the
+    last, and between them this version's contract byte for byte, as ``sync.py`` writes it, which
+    ``CONTRACT_DIGEST`` names. A hub's own check runs this, and ``sync.py --check`` only where it is
+    run, over a clone of every hub."""
+    lines = readme.split("\n")
+    if lines.count(BEGIN) != 1 or lines.count(END) != 1 or lines.index(BEGIN) > lines.index(END):
+        faults.append(
+            f"README.md: no one line {BEGIN!r} before one line {END!r}, between which the"
+            " contract is"
+        )
+        return
+    first, last = lines.index(BEGIN), lines.index(END)
+    block = "\n".join(lines[first : last + 1])
+    if hashlib.sha256(block.encode("utf-8")).hexdigest() != CONTRACT_DIGEST:
+        faults.append(
+            f"README.md: the contract between the markers is not the contract of version {VERSION}"
+            " as it stands: run sync.py of ltr8-io-standards, where a change to it is made"
+        )
+
+
 def check_choices(lines: list[str], ids: dict[str, str], faults: list[str]) -> None:
     """The README's table of choices met within families of the standard's answers: each row's
-    last cell names, in backquotes, ids of the suite."""
-    within = False
-    for line in lines:
-        if line.startswith("## "):
-            within = line == CHOICES
-        if not within or not line.startswith("| ") or set(line) <= set("|- "):
+    last cell names, in backquotes, ids of the suite. A table of no row is a fault: a README with
+    no such choice has no section."""
+    header, rows = False, 0
+    for line in single_section(lines, CHOICES, faults) or []:
+        if not line.startswith("| ") or set(line) <= set("|- "):
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         named = re.findall(r"`([^`]+)`", cells[-1])
         if cells[-1] == "Cases":
+            header = True
             continue
+        rows += 1
         if not named:
             faults.append(f"README.md: the choice {cells[0]!r} names no case")
         for cid in named:
             if cid not in ids:
                 faults.append(f"README.md: the choice {cells[0]!r} names {cid}, not in the suite")
+    if header and not rows:
+        no_row(CHOICES, [], "where none has no section", faults)
 
 
 def table_rows(section: list[str], header: str) -> list[list[str]] | None:
@@ -1050,20 +1143,42 @@ def section_of(lines: list[str], heading: str) -> list[str] | None:
     return lines[start:end]
 
 
+def ceiling_rows(lines: list[str]) -> list[tuple[list[str], int | None, int | None, list[str]]]:
+    """The rows of the README's table of ceilings under ``## The limits``: each row's formats, its
+    default and its ceiling, None where a cell is no figure, and the options it names after
+    ``with``."""
+    out = []
+    for cells in table_rows(section_of(lines, LIMITS) or [], "`max_length` of") or []:
+        if len(cells) != 3:
+            continue
+        items = cells[0].split(", ")
+        needs = [n for item in items if item.startswith("with ") for n in names_in(item)]
+        out.append((leading_names(cells[0]), figure(cells[1]), figure(cells[2]), needs))
+    return out
+
+
 def length_defaults(lines: list[str]) -> dict[str, tuple[int, frozenset[str]]]:
     """Each format's default ``max_length``, by the README's table of ceilings under
     ``## The limits``, with the options its row names after ``with``: the default holds of a case
     only where the case sets each of them, as ``mailbox``, with ``allow_dot_atom_domain`` says."""
-    out: dict[str, tuple[int, frozenset[str]]] = {}
-    for cells in table_rows(section_of(lines, LIMITS) or [], "`max_length` of") or []:
-        default = figure(cells[1]) if len(cells) == 3 else None
-        if default is None:
-            continue
-        items = cells[0].split(", ")
-        needs = frozenset(n for item in items if item.startswith("with ") for n in names_in(item))
-        for name in leading_names(cells[0]):
-            out[name] = (default, needs)
-    return out
+    return {
+        name: (default, frozenset(needs))
+        for names, default, _, needs in ceiling_rows(lines)
+        if default is not None
+        for name in names
+    }
+
+
+def length_ceilings(lines: list[str]) -> dict[str, tuple[int, frozenset[str]]]:
+    """Each format's ceiling of ``max_length``, by the same table, with the options its row names
+    after ``with``: the most a parser can be made with, eight times the default. A spelling out of
+    bounds of ``max_length`` is written at it, and a ``max_length`` past it builds no parser."""
+    return {
+        name: (ceiling, frozenset(needs))
+        for names, _, ceiling, needs in ceiling_rows(lines)
+        if ceiling is not None
+        for name in names
+    }
 
 
 def check_writer_reasons(
@@ -1073,7 +1188,7 @@ def check_writer_reasons(
     row's reason is a writer's reason of each format it names, a ``value`` of each is refused for
     it, and each writer's reason of each format has a row. A row whose last cell begins
     ``no case``, of a value no file of the suite can hold, has no ``value`` refused for it."""
-    section = section_of(lines, WRITER_REASONS)
+    section = single_section(lines, WRITER_REASONS, faults)
     if section is None:
         faults.append(f"README.md: no section {WRITER_REASONS!r}")
         return
@@ -1085,6 +1200,8 @@ def check_writer_reasons(
         faults.append(
             f"README.md: {WRITER_REASONS} has no table of reasons, and not {NO_WRITER_REASON!r}"
         )
+    else:
+        no_row(WRITER_REASONS, rows, f"where none says {NO_WRITER_REASON!r}", faults)
     listed: set[tuple[str, str]] = set()
     for cells in rows or []:
         if len(cells) < 2 or len(names_in(cells[0])) != 1:
@@ -1130,7 +1247,7 @@ def check_writer_options(lines: list[str], spec: Spec, faults: list[str]) -> Non
     """The README's list of the writer's options against the hub's formats, both ways: each row's
     option is one of each format it names and in that format's ``plain_write_options``, and each
     option there has a row."""
-    section = section_of(lines, WRITER_OPTIONS)
+    section = single_section(lines, WRITER_OPTIONS, faults)
     if section is None:
         faults.append(f"README.md: no section {WRITER_OPTIONS!r}")
         return
@@ -1142,6 +1259,8 @@ def check_writer_options(lines: list[str], spec: Spec, faults: list[str]) -> Non
         faults.append(
             f"README.md: {WRITER_OPTIONS} has no table of options, and not {NO_WRITER_OPTION!r}"
         )
+    else:
+        no_row(WRITER_OPTIONS, rows, f"where none says {NO_WRITER_OPTION!r}", faults)
     listed: set[tuple[str, str]] = set()
     for cells in rows or []:
         if len(cells) < 2 or len(names_in(cells[0])) != 1:
@@ -1171,7 +1290,7 @@ def check_digit_bounds(lines: list[str], spec: Spec, faults: list[str]) -> None:
     both ways: each row's option bounds a run of each format it names with the reason the row
     names, a reason of a read of the format, and each bound ``check.py`` names has a row. A hub
     whose formats have none has no such section."""
-    section = section_of(lines, DIGIT_BOUNDS)
+    section = single_section(lines, DIGIT_BOUNDS, faults)
     having = any(f.digit_bounds for f in spec.formats.values())
     if section is None:
         if having:
@@ -1180,6 +1299,8 @@ def check_digit_bounds(lines: list[str], spec: Spec, faults: list[str]) -> None:
     rows = table_rows(section, "Option")
     if rows is None:
         faults.append(f"README.md: {DIGIT_BOUNDS} has no table of options")
+    else:
+        no_row(DIGIT_BOUNDS, rows, "where none has no section", faults)
     listed: set[tuple[str, str]] = set()
     for cells in rows or []:
         if len(cells) < 3 or len(names_in(cells[0])) != 1 or len(names_in(cells[2])) != 1:
@@ -1225,8 +1346,8 @@ def check_exact_bounds(lines: list[str], spec: Spec, faults: list[str]) -> None:
     rows = table_rows(section, "Option")
     if rows is None:
         faults.append(f"README.md: {EXACT_BOUNDS} has no table of options")
-    elif not rows:
-        faults.append(f"README.md: {EXACT_BOUNDS} has a table of no row, where none has no section")
+    else:
+        no_row(EXACT_BOUNDS, rows, "where none has no section", faults)
     listed: set[tuple[str, str]] = set()
     seen: set[str] = set()
     for cells in rows or []:
@@ -1316,7 +1437,7 @@ def check_limits(
     """The README's section on the limits against the hub's formats and the suite: a reason or
     constraint of each row that each format it reads has, and that a text of each is refused
     with; a ceiling of eight times the default for each format with a ``max_length``."""
-    section = section_of(lines, LIMITS)
+    section = single_section(lines, LIMITS, faults)
     if section is None:
         faults.append(f"README.md: no section {LIMITS!r}")
         return
@@ -1326,6 +1447,9 @@ def check_limits(
             faults.append(f"README.md: {LIMITS} says no refusal is a limit, and lists some")
     elif rows is None:
         faults.append(f"README.md: {LIMITS} has no table of refusals, and not {NO_LIMIT!r}")
+    else:
+        no_row(LIMITS, rows, f"where none says {NO_LIMIT!r}", faults)
+    seen: set[tuple[str, str]] = set()
     for cells in rows or []:
         if len(cells) < 2 or not names_in(cells[0]) or len(names_in(cells[0])) != 1:
             faults.append(f"README.md: a limit's row {cells[:1]} names no one refusal")
@@ -1335,6 +1459,9 @@ def check_limits(
         if not formats:
             faults.append(f"README.md: the limit {refusal} reads no format")
         for name in formats:
+            if (refusal, name) in seen:
+                faults.append(f"README.md: the limit {refusal} of {name} is given twice")
+            seen.add((refusal, name))
             fmt = spec.formats.get(name)
             if fmt is None:
                 faults.append(f"README.md: the limit {refusal} reads {name}, which is no format")
@@ -1354,10 +1481,18 @@ def check_limits(
 
 
 def check_ceilings(section: list[str], spec: Spec, faults: list[str]) -> None:
+    """The README's table of the ceilings of ``max_length``: a row for each format that holds one,
+    of a default the format's ``check.py`` names and a ceiling eight times it, the options it names
+    after ``with`` each one of the format."""
     having = {n for n, f in spec.formats.items() if "max_length" in f.constraints}
     rows = table_rows(section, "`max_length` of")
     if rows is None and not having:
         return
+    if rows == []:
+        faults.append(
+            f"README.md: the table of ceilings under {LIMITS!r} has no row, where a hub with no"
+            " max_length has no table"
+        )
     listed: set[str] = set()
     for cells in rows or []:
         formats = leading_names(cells[0])
@@ -1368,11 +1503,27 @@ def check_ceilings(section: list[str], spec: Spec, faults: list[str]) -> None:
         if default is None or ceiling is None:
             faults.append(f"README.md: the max_length row of {formats} has no figures")
             continue
+        items = cells[0].split(", ")
+        needs = [n for item in items if item.startswith("with ") for n in names_in(item)]
+        if any(i.split(" ")[0] == "with" and not names_in(i) for i in items):
+            faults.append(f"README.md: the max_length row of {formats} is with no option")
         for name in formats:
+            fmt = spec.formats.get(name)
             if name not in having:
                 faults.append(f"README.md: {name} has no max_length constraint, and a row")
             elif name in listed:
                 faults.append(f"README.md: {name} has two max_length rows")
+            elif "max_length" not in fmt.defaults:
+                faults.append(
+                    f"README.md: the max_length row gives {name} a default, which check.py does"
+                    " not name"
+                )
+            for option in needs:
+                if fmt is not None and option not in fmt.options:
+                    faults.append(
+                        f"README.md: the max_length row of {name} is with {option}, no option of"
+                        f" {name}"
+                    )
             listed.add(name)
         if ceiling != 8 * default:
             faults.append(
@@ -1388,12 +1539,11 @@ def check_capabilities(lines: list[str], capabilities: dict[str, int], faults: l
     lists none. A capability of an answer, which a port may declare whatever the suite marks, has
     its row in every README, of 0 where no case marks it."""
     listed: dict[str, int] = {}
-    within = False
-    for line in lines:
-        if line.startswith("## "):
-            within = line == CAPABILITIES
-        row = CAPABILITY.match(line) if within else None
+    for line in single_section(lines, CAPABILITIES, faults) or []:
+        row = CAPABILITY.match(line)
         if row:
+            if row[1] in listed:
+                faults.append(f"README.md: the capability {row[1]} has two rows")
             listed[row[1]] = int(row[2].replace(",", ""))
     for name in sorted(set(capabilities) | set(listed)):
         if name not in listed:
@@ -1418,6 +1568,7 @@ def check_suite(
     readme = cases_dir / "README.md"
     lines = readme.read_text(encoding="utf-8").splitlines() if readme.exists() else []
     defaults = length_defaults(lines)
+    ceilings = length_ceilings(lines)
     refusals: set[tuple[str, str]] = set()
     value_refusals: set[tuple[str, str]] = set()
     noted: list[str] = [] if exceptions is None else exceptions
@@ -1432,6 +1583,7 @@ def check_suite(
             value_refusals=value_refusals,
             defaults=defaults,
             exceptions=noted,
+            ceilings=ceilings,
         )
         for p in family_files(cases_dir)
     )
@@ -1446,7 +1598,7 @@ def check_suite(
     disputed = cases_dir.parent / "disputed"
     if disputed.is_dir():
         for path in family_files(disputed):
-            check_file(path, spec, {}, faults, disputed=True, defaults=defaults)
+            check_file(path, spec, {}, faults, disputed=True, defaults=defaults, ceilings=ceilings)
     return counts
 
 
@@ -1456,6 +1608,12 @@ def single_section(lines: list[str], heading: str, faults: list[str]) -> list[st
     if lines.count(heading) > 1:
         faults.append(f"README.md: {heading} is given {lines.count(heading)} times")
     return section_of(lines, heading)
+
+
+def no_row(heading: str, rows: list[list[str]], instead: str, faults: list[str]) -> None:
+    """Faults a table of no row under ``heading``: ``instead`` says what the README holds then."""
+    if not rows:
+        faults.append(f"README.md: {heading} has a table of no row, {instead}")
 
 
 def once_each(heading: str, name: str, formats: list[str], seen: set, faults: list[str]) -> None:
@@ -1481,8 +1639,7 @@ def unbroken_constraints(
     if rows is None:
         faults.append(f"README.md: {UNBROKEN} has no table of constraints")
         return set()
-    if not rows:
-        faults.append(f"README.md: {UNBROKEN} has a table of no row, where none has no section")
+    no_row(UNBROKEN, rows, "where none has no section", faults)
     marked: set[tuple[str, str]] = set()
     seen: set[str] = set()
     for cells in rows:
@@ -1572,10 +1729,16 @@ def write(directory: Path, families: list[Family]) -> None:
 
 
 def main_check(
-    spec: Spec, cases_dir: Path, families: Callable[[], tuple[list, list]] | None
+    spec: Spec,
+    cases_dir: Path,
+    families: Callable[[], tuple[list, list]] | None,
+    hub_faults: list[str] | None = None,
 ) -> None:
     """Checks the suite in ``cases_dir`` against the contract and ``spec``, and, given the hub's
-    writer, that the suite and the disputed cases are as it writes them. Exits 1 on any fault."""
+    writer, that the suite and the disputed cases are as it writes them. Exits 1 on any fault.
+    ``hub_faults`` are the faults the hub's own checks found, which it has printed: given them, the
+    summary says no fault only where neither found one, and exits 1 where either did. Without them
+    it says what the shared check found, and no more."""
     faults: list[str] = []
     exceptions: list[str] = []
     counts = check_suite(cases_dir, spec, faults, exceptions)
@@ -1593,8 +1756,19 @@ def main_check(
             f"{len(exceptions):,} accepted cases whose written breaks their own bound of a length,"
             " whose write a reader expects refused for it"
         )
-    print(f"{len(counts)} files, {total:,} cases: " + ("no fault" if not faults else "FAULTS"))
-    sys.exit(1 if faults else 0)
+    print(summary(len(counts), total, faults, hub_faults))
+    sys.exit(1 if faults or hub_faults else 0)
+
+
+def summary(files: int, total: int, faults: list[str], hub_faults: list[str] | None) -> str:
+    """The last line of a check: no fault only where the shared check and the hub's own, where the
+    hub gives its faults, found none."""
+    head = f"{files} files, {total:,} cases: "
+    if hub_faults is None:
+        return head + ("FAULTS" if faults else "no fault") + " of the shared check"
+    if not faults and not hub_faults:
+        return head + "no fault"
+    return head + f"FAULTS, {len(hub_faults):,} of the hub's and {len(faults):,} of the shared"
 
 
 def main_write(here: Path, families: Callable[[], tuple[list, list]], argv=None) -> None:

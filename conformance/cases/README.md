@@ -217,8 +217,8 @@ and a write, a length of two units is a length on the text. A read whose text br
 refused for a constraint on the text, and is not read again. A read whose text is within the bound
 is refused for a constraint on the value, which broke it: it is read again and written again
 (Judging a case, Refused, with a constraint), the length left out holding its default, or the figure
-this README gives the read again, and the write's refusal is taken by its constraint and a count
-that breaks the case's bound, since the case states none.
+this README gives the read again, and not its ceiling, and the write's refusal is taken by its
+constraint and a count that breaks the case's bound, since the case states none.
 
 ## Judging a case
 
@@ -265,7 +265,9 @@ of the writer's options does not. The reader holds each answer to the case:
   the reader reads the text again with the case's options, leaving out each that names a constraint
   on the value. One that names a constraint on the text stays, and so does one that says how a text
   is read. The reader then asks the judgement of that value by all the case's options, and writes
-  that value through every write of the parser made with them all. Each write refuses as the rule of
+  that value through every write of the parser made with them all, and of no other: no bound is
+  lifted for the write again, as a spelling out of bounds lifts one, and nothing it refuses is read
+  back. Each write refuses as the rule of
   a write (below) says, in the read's order: the reader takes the case's constraint, with the case's
   `count` where it holds one, and of a length of two units the case holds no count for, with a count
   that breaks the case's bound, or a refusal for a length that the case sets, which the text the
@@ -281,16 +283,22 @@ of the writer's options does not. The reader holds each answer to the case:
   is judged and a write chooses its own spelling, nor where no read of the port gives the value, as
   where each holds the rule that is broken, or where the text, read without the constraint, is
   refused. Where a constraint left out is itself a length, its default holds in the read again, as
-  for any option the case does not set; where this README says the read again sets it to a figure of
-  its own, as the format's greatest length, the reader reads again so.
+  for any option the case does not set, and not its ceiling; where this README says the read again
+  sets it to a figure of its own, as the format's greatest length, the reader reads again so.
 - **Refused, the options.** Making the parser with the case's options is refused. This is a
   verdict alone: a case never states why options admit nothing, and the names a port gives to why
   are its own, in its language's idiom.
-- **Accepted.** Every read accepts, and the value read equals `accepted` as this README says for
-  the format; the judgement of it by the case's options names nothing. Where the case holds
-  `written`, every write of the parser the case is asked of, given the value read, writes exactly
-  that text, but where the case is a spelling out of bounds (below). A format that answers whether
-  answers `true` or `false` through every read, as `accepted` states.
+- **Accepted.** Every read accepts, and the value read equals `accepted` as this README says for the
+  format; the judgement of it by the case's options names nothing. Where the case holds `written`,
+  every write of the parser the case is asked of, given the value read, writes exactly that text,
+  but where the case is a spelling out of bounds (below). Wherever a reader asks a parser to write
+  `written`, here and in a spelling out of bounds, it asks that same parser to read `written`, and
+  holds the value it reads to the value the case's read gave, as the rule of a write says: the same
+  value. The equality is of the values, as this README states them. Where `accepted` states a form
+  and not only a value, as of a part not written or a magnitude as written, the read back is held to
+  what this README says a read back of the form gives, and not to the form: a hub whose `accepted`
+  is a form states that in its README. A `value` case is no part of this: its write may round. A
+  format that answers whether answers `true` or `false` through every read, as `accepted` states.
 - **A value.** The reader makes the port's value from `value`, as this README says, and writes it
   through every write of the parser the case is asked of: each writes exactly `written`, or each
   refuses as `refused` states. A refusal with a reason gives that reason; one with a constraint
@@ -333,11 +341,22 @@ run of digits, and the reason a run out of bounds gives, under the heading
 `## The bounds of a run of digits`, outside this contract, in a table of `Option`, `Of` and
 `Reason`: the option in backquotes, the formats, each in backquotes, and the reason, a reason of a
 read, in backquotes. The hub's checker holds the table and the bounds its `check.py` names to each
-other. A hub whose formats bound no run of digits has no such section. Where the case sets the
-bound, the parser made with the case's options but that one writes exactly `written`. Where the
-bound is a default, the reader asks of `written` the refused write alone, since the case states no
-figure to lift the default to. A length that this README says counts the value judges no spelling,
-and is no part of this exception: the value read is the value written.
+other. A hub whose formats bound no run of digits has no such section.
+
+The parser that writes `written` is made with the case's options, each bound that `written` breaks
+lifted: a `max_length` on the text, which the case sets or which holds by its default, to the
+format's ceiling (A limit), since no parser of the format is made with more, and any other bound
+that the case sets, a `min_length`, a `length`, a bound on a run of digits or of a text's exact
+value, left out. It writes exactly `written`, and reads `written` back as the value read (Accepted).
+Where `written` is longer than the ceiling, no parser can be made that reads it; where this README
+states no ceiling for the case's options, as where each row of the format in the table of ceilings
+names a `with` option the case does not set, the case has no figure to lift `max_length` to; and
+where it breaks a bound but `max_length` that holds by its default, the case states no figure to
+lift the default to: then the reader asks the refused write alone, and no parser is asked to write
+`written` or to read it back. A length that this README says counts the value judges no spelling,
+and is no part of this exception: the value read is the value written. The ceiling is this
+exception's alone: the read again of a value refused for a constraint, and its write again, take
+none (Refused, with a constraint).
 
 A bound may judge a text's exact value where the value read is rounded, as a step does: a text that
 is a multiple of the step may be read as a value whose own text is not. This README names each such
@@ -346,16 +365,16 @@ in a table of `Option` and `Of`: the option in backquotes, and the formats, each
 a bound has no default. The hub's checker holds the table and the bounds its `check.py` names to
 each other, and faults such a bound that has a default. For an accepted case that sets such a bound
 and holds `written`, the parser made with the case's options but that one writes exactly `written`,
-and the write under the case's options follows the rule of a write: it refuses as the read of
-`written` under those options refuses. The suite states that read. Where the write is refused, it
-holds a case of the same format and options whose `input` is that `written`, and whose `refused` is
-that bound alone. A reader looks for it by its format, its options and its text among the cases
-refused for that bound: the accepted case itself, whose `written` may be its `input`, is none, and
-nor is a case of another format or of other options. Where there is one so refused, the reader
-expects the write of the value read refused for that constraint, and compares no count; where there
-is none, the write writes `written`. A reader computes no step. Where the hub gives its own `write`,
-the hub's checker holds that each accepted case whose value it refuses for such a bound has that
-case.
+and reads it back as the value read (Accepted), and the write under the case's options follows the
+rule of a write: it refuses as the read of `written` under those options refuses. The suite states
+that read. Where the write is refused, it holds a case of the same format and options whose `input`
+is that `written`, and whose `refused` is that bound alone. A reader looks for it by its format, its
+options and its text among the cases refused for that bound: the accepted case itself, whose
+`written` may be its `input`, is none, and nor is a case of another format or of other options.
+Where there is one so refused, the reader expects the write of the value read refused for that
+constraint, and compares no count; where there is none, the write writes `written`. A reader
+computes no step. Where the hub gives its own `write`, the hub's checker holds that each accepted
+case whose value it refuses for such a bound has that case.
 
 **A write of a text.** For every case with `input`, a port that has a write of a text asks it of the
 parser the case is asked of. Where the case is accepted, the write appends the input exactly as
@@ -535,8 +554,9 @@ it.
   backquotes, and the formats it applies to. A hub with no limit says `No refusal of this library
   is a limit.` in its place. A second table, of `` `max_length` of ``, `Default` and `Ceiling`,
   gives the ceiling of each format that holds a `max_length`, eight times its default. A row's
-  first cell names its formats, each in backquotes, and may go on with `with` and options, each in
-  backquotes: its default is then a case's only where the case sets each of those options.
+  first cell names its formats, each in backquotes, and may go on with `with` and one or more
+  options, each in backquotes, each an option of each of its formats: its default and its ceiling
+  are then a case's only where the case sets each of those options, to other than `false`.
 - A limit is a refusal of a read: its remedy is another reader. A writer's reason that is no
   reason of a read is no limit, and a row of one is a fault. A write refused for a limit's
   constraint, or for a limit's reason that is no writer's reason, gives the port's limit refusal,
@@ -546,9 +566,16 @@ it.
 - A reader maps the list onto its port's kind of refusal, and the cases need no other key. A
   limit's bound is the figure the list states. A refusal for a `max_length` at its ceiling holds
   its `count` as every refusal for a length does.
+- A `max_length` past its ceiling builds no parser: a case that sets one holds no `input`, `octets`
+  or `value`, and is refused its options. So no parser reads a text longer than the ceiling of a
+  `max_length` on the text, and none writes one: a case states of such a text a refusal alone, of a
+  read, of a write of a value, or of the write of the value read where its `written` is past the
+  ceiling (Judging a case, A spelling out of bounds).
 - The hub's checker holds the list to the suite: each reason or constraint is one of each format
   the row reads, and a text of each format is refused with it; each ceiling is eight times its
-  default; and each format with a `max_length` has a row.
+  default, and each option a row names after `with` is one of its formats; each format with a
+  `max_length` has a row, whose default the hub's `check.py` names; and a case that sets a
+  `max_length` past its ceiling holds no subject.
 
 ## Families
 
@@ -558,7 +585,8 @@ departs from its standard, is named `choice-…`, and its row in this README's t
 document that makes the choice. Where such a choice is met within a family of the standard's
 answers, this README lists it instead, under the heading `## The choices`, in a table of one row a
 choice whose last cell names, each in backquotes, the ids of the cases that rest on it; the hub's
-checker holds each id to the suite. Every other answer is the standard's.
+checker holds each id to the suite. A hub with no such choice has no such section. Every other
+answer is the standard's.
 
 A case on which a port and the standard, or the suite's own derivation, disagree is not in the
 suite. It is in `../disputed/`, laid out as a family's file, each case holding after its other keys
