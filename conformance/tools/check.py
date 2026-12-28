@@ -1750,19 +1750,15 @@ def main() -> None:
     parser.add_argument("--cases", type=Path)
     args = parser.parse_args()
     cases = args.cases or HERE.parent / "cases"
-    shared = 0
+    faults: list[str] = []
     if not args.cases:
         faults = choice_faults(cases / "README.md")
         print(*faults, sep="\n")
-        shared = 1 if faults else 0
-    try:
-        lc.main_check(SPEC, cases, None if args.cases else write_cases.families)
-    except SystemExit as end:
-        # The shared checker has printed its faults; the workings below run all the same, over each
-        # file that parses, so that one run names every fault of a copy.
-        shared = 1 if end.code else shared
-    count, faults = guarded(float_faults, cases)
-    print(*faults, f"{count:,} reads of a float worked out: {len(faults)} faults", sep="\n")
+    # The workings run before the shared checker, over each file that parses, so that one run names
+    # every fault of a copy and the shared checker's last line counts them with its own.
+    count, float_found = guarded(float_faults, cases)
+    print(*float_found, f"{count:,} reads of a float worked out: {len(float_found)} faults",
+          sep="\n")  # fmt: skip
     sized, size_found = guarded(size_faults, cases, cases / "README.md")
     print(*size_found[:200], f"{sized:,} cases of a size or of uint64 worked out:"
           f" {len(size_found)} faults", sep="\n")  # fmt: skip
@@ -1778,7 +1774,14 @@ def main() -> None:
     others, other_found = guarded(other_write_faults, cases, cases / "README.md")
     print(*other_found[:200], f"{others:,} writes of a float, a decimal or a complex read worked"
           f" out: {len(other_found)} faults", sep="\n")  # fmt: skip
-    found = faults or size_found or held_found or text_found or integer_found or other_found
+    found = (
+        faults + float_found + size_found + held_found + text_found + integer_found + other_found
+    )
+    shared = 0
+    try:
+        lc.main_check(SPEC, cases, None if args.cases else write_cases.families, found)
+    except SystemExit as end:
+        shared = 1 if end.code else 0
     sys.exit(1 if shared or found else 0)
 
 
