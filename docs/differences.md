@@ -21,7 +21,12 @@ Ten are listed, and five change an answer.
   of `1.0000000596046447753906251`, just above the point halfway between 1 and the next binary32,
   the bound is 1 in this port and that next binary32 in the others, and `1.00000006`, and
   `0x1.000002p0` to `parseHexFloat32`, are refused here for `max` and read in the others:
-  `at-a-bound.binary32.rounded.34` and `at-a-bound.hex-float32.rounded.25`. Its step judges the
+  `at-a-bound.binary32.rounded.34` and `at-a-bound.hex-float32.rounded.25`. Under a `min` of
+  `1.0000001788139343261718749`, just below the point halfway between the binary32 after 1 and the
+  one after that, the bound is the second here and the first in the others, and
+  `1.00000011920928955078125`, the first, is refused here for `min` and read in the others:
+  `at-a-bound.binary32.rounded.42`. Where it reads another binary32 than a case states, its write
+  of the one it read is not held to the case's `written`. Its step judges the
   text's exact value, as every port's does. The range is judged first: where the overflow is
   refused, a text just below that point that also breaks a bound or the step is refused here for
   `refuseOverflow`. Under a `max` of the greatest binary32, 340282346638528859811704183484516925440,
@@ -169,7 +174,7 @@ asks, and gives the new answers once it reads a commit that holds them:
 | Python | `grammar.parse_rational` and `grammar.parse_complex`, whose `_read` refuses a text no expression matches at its stop (`src/ltr8/number/_grammar.py`, lines 246 to 248) | `parser.parse_hex_float` and `parse_hex_float32`, through the same `_read` (`src/ltr8/number/_parser.py`, line 293) |
 
 The capability `special_values_switch` marks the cases of the four whose options give
-`allow_special_values`, 1,848 of them, those of `choice-overflow` that give the switch to a
+`allow_special_values`, 1,874 of them, those of `choice-overflow` that give the switch to a
 hexadecimal float among them, and a port whose read of one of the four has no switch for the special
 values declares it. The Java's `RationalFormat` and `ComplexFormat`, on its `main` and not released,
 are such reads: each builds its grammar with no switch for the special values
@@ -182,6 +187,13 @@ the commit it pins it declares nothing. The Java's `FloatFormat` reads a hexadec
 `allowNan` and `allowInfinity`: no format of the suite is it, and the Java's `hex-float` and
 `hex-float32` are read by `NumberParser`, which has the switch. The TypeScript, the Rust, the Go and
 the Python read the four only through a grammar of the five switches, and declare nothing.
+
+The capability `rational_terms` marks the `value` cases of `rational` whose terms are not in their
+lowest, 11 of them ([`conformance/cases/README.md`](../conformance/cases/README.md), Writing). A
+port whose rational holds its terms reduced writes them reduced, and declares it: Python's
+`fractions.Fraction` and Go's `*big.Rat` are such types. No port declares it today, since no port
+but the Java writes a rational on its `main`, and the Java's `Rational` keeps its terms as given. A
+caller of a port that reduces, who must keep the terms as read, writes the text read.
 
 The capabilities `allow_leading_zeros` and `refuse_exponent` mark the cases of the two switches of
 ltr8-io/ltr8-number#71. The capabilities `digit_bounds` and `decimal_writer` mark the cases of the

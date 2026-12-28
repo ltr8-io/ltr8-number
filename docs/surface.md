@@ -684,6 +684,12 @@ case (`conformance/cases/README.md`, The exact value of a form). Each port tests
 | The check of such a write | `IntegerFormat.isWritable(value)`, of each type, and `isWritableUnsigned(bits)` | | | | |
 | Its refusal | the `NumberConstraintException` of the read, `MIN_LENGTH`, `MAX_LENGTH`, `SIZE` or a bound, and the `NumberSyntaxException` `CHARACTER` of a run past `maxIntegerDigits`; or the builder's `writeRefusal(r)`, an `IntegerFormat.WriteRefusal`, whose `length` is given the constraint, the count and the bound | | | | |
 | A write of a text: the text appended as it is, where the read admits it | `IntegerFormat.write(sink, String)`, and its check `isWritable(CharSequence)`, which judge the text as `readBigInteger` does: the answers of `integer`, and of no other format (below) | | | | |
+| `binary64` and `binary32`: a value written as its text, under the format's options | `FloatFormat.write(sink, double)` and `write(sink, float)`, of a format built with `width(Width.BINARY64)` or `width(Width.BINARY32)`; `write(sink, BigDecimal)` of a value the width holds exactly | | | | |
+| `decimal`: a value written as its text | `DecimalFormat.write(sink, BigDecimal)` | | | | |
+| `complex`: a value written as its text | `ComplexFormat.write(sink, Complex)`, and `write(sink, real, imaginary)` of two `BigDecimal` parts or two `long` parts | | | | |
+| `rational`: a value written as its text, its terms as given | `RationalFormat.write(sink, Rational)`, and `write(sink, numerator, denominator)` of two `BigInteger` terms or two `long` terms | | | | |
+| The check of each | `isWritable(value)`, of each type | | | | |
+| Its refusal | the format's `WriteRefusal`: `syntax`, `length` given the count, `bound`, and of a float `constraint` and `unwritable`, of a `double` no `float` holds, of a decimal and a complex `limit` | | | | |
 | `binary64-text`: a binary64 written as a token the grammar reads | `NumberForms.floatToken(value)` | `floatText(value)` | `float_text(value)` | `FormatFloat64(value)` | `format_float(value)` |
 | An exact decimal written as text | `toString()`, the JDK's | `decimalText(value)` | `Display`, the crate's | `decimal.String()`, and `MarshalText`; `MarshalJSON` writes a JSON number | `str(value)`, the standard library's |
 | An exact fraction written as text | `toString()` | `rationalText(value)`, its numerator, a slash and its denominator, as they are | | `String()`, the standard library's | `str(value)`, the standard library's |
@@ -699,14 +705,27 @@ the hub's `int64` is `readLong`, `uint64` is `readUnsignedLong` and `integer` is
 each of an `IntegerFormat` built with the case's options, and with a size only where the case gives
 one. Its `write(sink, String)` judges a text as `readBigInteger` does, whichever read the format is
 asked by, so it answers for `integer` alone: at `a0173d8` it gives the answer of each of the 655
-cases of `integer` that a format can be built for. Of `int64` and `uint64` it answers none of the
+cases of `integer` that a format can be built for. Of `int64` and `uint64` it holds no text to the
 type's range. A format built with no size writes `18446744073709551615`, which
 `choice-integer-size.int64.unsigned-64.3` states is `RANGE` at 0 to `int64`, and parts from 36
 cases of `int64` and 46 of `uint64`. A format built with `IntegerSize.signed(64)` or
 `IntegerSize.unsigned(64)` refuses each such text for `size`, where the case states `RANGE`, and
 gives every other answer of the 440 and 62 cases it can be built for. A reader of the Java asks no
 write of a text of `int64` or `uint64`. The Java's `DecimalFormat`, `FloatFormat`,
-`RationalFormat` and `ComplexFormat` have a write of a text too, which no case of a write asks yet.
+`RationalFormat` and `ComplexFormat` have a write of a text too, which this document does not say
+answers for their formats, so a reader asks none of them.
+
+The writes of a value of `binary64`, `binary32`, `decimal`, `complex` and `rational` were asked of
+the Java's `main` at `3dc0331`, through each format built with the case's options and a caller's
+`WriteRefusal`, on JDK 21 and JDK 28: the value read of each accepted case and each `value` case.
+Of the 2,528 writes the suite states of them, 1,491 can be asked: the others give an option the
+Java's format lacks, `allow_radix_prefixes` to any of them, a size to a float or a decimal,
+`multiple_of` to a float, and a bound on digits to a complex. Every answer agrees, count included,
+and of 1,292 accepted reads each value written with the options that judge left out gives
+`written`. At `a0173d8`, before ltr8-io/ltr8-number-java#37, two counts parted:
+`value-writing.rational.terms.5` and `.9` were refused for `max_length` with a count of 1,023 and
+299 where the suite states 1,024 and 300, the text's code points. The Java's `FloatFormat` has no
+step, so no write of a float under one, and none of the four refused for the step, is asked of it.
 
 The writer's names are the issue's. Its options that make no writer are refused as a parser's are,
 and the name of a writer's refusal under a base named for a parser, in the Java, the Rust and the

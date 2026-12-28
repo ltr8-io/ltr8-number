@@ -37,9 +37,11 @@ the float the text rounds to, of #93, in the suite; the Java's `FloatFormat` jud
 float's bound). `binary64-text` writes the positive infinity as `.inf`, of #95, in the suite; the
 Java's helper writes it so on its `main`, not released, and no other port's does yet
 (`docs/surface.md`, The positive infinity). The suite is written to version 3 of the case format,
-of ltr8-io/ltr8-io-standards#102: every refusal for a length holds its count, and `int64`, `uint64`
-and `integer` write their value, each accepted case of theirs holding `written`, and
-`integer-writing` stating values. Every port pins a commit written to version 2.
+of ltr8-io/ltr8-io-standards#102: every refusal for a length holds its count; `int64`, `uint64`,
+`integer`, `binary64`, `binary32`, `decimal` and `complex` write their value, each accepted case of
+theirs holding `written`; `integer-writing` and `value-writing` state values, of `rational` too,
+whose write `value` cases alone ask. A float is written in ECMAScript's layout and a decimal with
+its scale kept, by the owner's ruling of 2026-12-28. Every port pins a commit written to version 2.
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.

@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import decimal
 import itertools
+import json
 import math
 import random
 import re
@@ -1287,6 +1288,263 @@ def write(fmt: str, value: int, options: dict) -> tuple:
     return "constraint", answer["constraint"], count
 
 
+# The spelling of a float and of an exact decimal. The manager asked the owner: "Do you agree that a
+# format writes a float in the ECMAScript layout with negative zero kept as `-0` and a 32-bit float
+# in its own shortest digits, and a decimal with its scale kept and a lowercase `e`, including
+# `0e+3` for zero?" The owner's answer: "yes.. agree with both recommendations." The zero of an
+# exponent above 0 is back with the owner, as are the points below.
+#
+# Under refuse_exponent the manager put to the owner: "a caller who sets refuse_exponent is
+# describing a text grammar with no exponents, and would expect the format to write that grammar."
+# The owner's answer: "this is correct. if what is written can't be written to a value that can be
+# read the write should be rejected." So a write under it writes the plain layout.
+SPELLING_ASKED = (
+    "Do you agree that a format writes a float in the ECMAScript layout with negative zero kept as"
+    " `-0` and a 32-bit float in its own shortest digits, and a decimal with its scale kept and a"
+    " lowercase `e`, including `0e+3` for zero?"
+)
+SPELLING_RULED = "yes.. agree with both recommendations."
+
+# A value no read under the options gives back is written as the same number in the layout the read
+# takes: of a decimal under refuse_exponent, a power of ten above 0 written out, as the owner asked:
+# "if the source is a BigDecimal and is stored as 1x10^3 and it is being written to a decimal format
+# with refuse_exponent true, why refuse it?  1000 is a valid number that another program reading
+# with the same schema could read. So why reject it?" The two zeros, one of a power of ten above 0
+# written 0 and one below the read's clamp written at it, are the manager's reading of it.
+
+
+# The formats whose accepted reads hold written, and those that write a value case.
+WRITTEN_FORMATS = ("binary64", "binary32", "decimal", "complex")
+VALUE_FORMATS = (*WRITTEN_FORMATS, "rational")
+FLOAT_WRITES = ("binary64", "binary32")
+# The bounds a float's read judges on the float the text rounds to: its constraints on the value.
+FLOAT_BOUNDS = ("min", "exclusive_min", "max", "exclusive_max")
+
+
+def ten_power(magnitude: Fraction) -> int:
+    """The ``n`` of a magnitude above zero: 10^(n-1) <= magnitude < 10^n."""
+    n = len(str(magnitude.numerator)) - len(str(magnitude.denominator))
+    while Fraction(10) ** n <= magnitude:
+        n += 1
+    while Fraction(10) ** (n - 1) > magnitude:
+        n -= 1
+    return n
+
+
+def shortest(width: Binary, magnitude: Fraction) -> tuple[str, int]:
+    """The fewest digits ``d1...dk`` and the power ``n`` of a decimal ``0.d1...dk * 10^n`` that
+    rounds to the same float of the width as ``magnitude``, a float's own value above zero: of the
+    fewest, the nearest it, and of two as near the even one, as ECMAScript's Number::toString."""
+    word = round_exact(width, False, magnitude.numerator, magnitude.denominator)
+    n0 = ten_power(magnitude)
+    for k in range(1, 20):
+        scaled = magnitude * Fraction(10) ** (k - n0)
+        low = scaled.numerator // scaled.denominator
+        found = []
+        for c in (low, low + 1):
+            num, den = (c * 10 ** (n0 - k), 1) if n0 >= k else (c, 10 ** (k - n0))
+            if c and round_exact(width, False, num, den) == word:
+                found.append(c)
+        if found:
+            best = min(found, key=lambda c: (abs(c - scaled), c % 2))
+            digits = str(best)
+            return digits.rstrip("0"), len(digits) + n0 - k
+    raise SystemExit(f"{magnitude}: no digits read back")
+
+
+def laid_out(negative: bool, digits: str, n: int, plain: bool = False) -> str:
+    """The text of ``0.d1...dk * 10^n``, its sign before it: ECMAScript's layout, plain digits from
+    10^-6 up to but not including 10^21, no point on a whole number, and otherwise the first digit,
+    the others after a point, and an exponent with its sign; or, ``plain``, the digits always."""
+    k = len(digits)
+    if digits == "0":
+        body = "0"
+    elif k <= n and (plain or n <= 21):
+        body = digits + "0" * (n - k)
+    elif n > 0 and (plain or n <= 21):
+        body = digits[:n] + "." + digits[n:]
+    elif plain or -6 < n <= 0:
+        body = "0." + "0" * -n + digits
+    else:
+        e = n - 1
+        rest = "." + digits[1:] if k > 1 else ""
+        body = f"{digits[0]}{rest}e{'+' if e > 0 else '-'}{abs(e)}"
+    return ("-" if negative else "") + body
+
+
+def float_spelling(fmt: str, answer: str, options: dict) -> str:
+    """The text a float format writes of its bits: ``.nan`` of every NaN, whatever its sign and
+    payload; ``.inf`` and ``-.inf``; and of a finite value its fewest digits in ECMAScript's layout,
+    a zero ``0`` and a negative one ``-0``."""
+    width = WIDTHS[fmt]
+    word = int(answer, 16)
+    top = 1 << (width.width + width.p - 1)
+    negative, magnitude_word = bool(word & top), word & (top - 1)
+    infinity = ((1 << width.width) - 1) << (width.p - 1)
+    if magnitude_word > infinity:
+        return ".nan"
+    if magnitude_word == infinity:
+        return "-.inf" if negative else ".inf"
+    size = (1 + width.width + width.p - 1) // 4
+    magnitude = float_value(f"{magnitude_word:0{size}x}")
+    if magnitude == 0:
+        return "-0" if negative else "0"
+    digits, n = shortest(width, magnitude)
+    # Under refuse_exponent the plain layout, by the owner's ruling.
+    return laid_out(negative, digits, n, plain=bool(options.get(NO_EXPONENT)))
+
+
+def decimal_spelling(unscaled: int, exponent: int, options: dict) -> str:
+    """The text of the decimal ``unscaled * 10^exponent``, its scale kept: the General Decimal
+    Arithmetic's scientific string, with a lowercase ``e`` and a sign on every exponent. Plain where
+    the exponent is 0 or below and the adjusted exponent, that of the first digit, is -6 or above;
+    otherwise the first digit, the others after a point, and the adjusted exponent."""
+    if unscaled == 0 and exponent > 0:
+        exponent = 0
+    if unscaled == 0 and exponent < ETINY:
+        exponent = ETINY
+    digits = str(abs(unscaled))
+    adjusted = exponent + len(digits) - 1
+    plain = exponent <= 0 and adjusted >= -6
+    # Under refuse_exponent the plain layout, by the owner's ruling: of an exponent of 0 or below
+    # the same unscaled value and exponent read back; of one above, the same number, exponent 0.
+    if options.get(NO_EXPONENT):
+        plain = True
+    if plain and exponent >= 0:
+        body = digits + ("0" * exponent if unscaled else "")
+    elif plain:
+        padded = digits.rjust(-exponent + 1, "0")
+        body = padded[:exponent] + "." + padded[exponent:]
+    else:
+        rest = "." + digits[1:] if len(digits) > 1 else ""
+        body = f"{digits[0]}{rest}e{'+' if adjusted >= 0 else '-'}{abs(adjusted)}"
+    return ("-" if unscaled < 0 else "") + body
+
+
+def part_value(sign: str | None, magnitude: str) -> tuple[int, int]:
+    """The unscaled value and exponent of a part of a complex, as ``decimal`` reads it: its digits
+    as written, a zero of no sign, its places clamped and no power of ten above 0."""
+    text = ("-" if sign == "-" else "") + magnitude
+    unscaled, scale = decimal_value(text)
+    if unscaled == 0:
+        scale = min(max(scale, 0), -ETINY)
+    return unscaled, -scale
+
+
+def decimal_of(pair: tuple[int, int]) -> dict:
+    return {"exponent": str(pair[1]), "unscaled": str(pair[0])}
+
+
+def complex_value(form: dict) -> dict:
+    """The exact complex number of a form: each part as ``decimal`` reads it, 0 for a part not
+    written."""
+    real = part_value(form.get("real_sign"), form["real"]) if "real" in form else (0, 0)
+    imaginary = (
+        part_value(form.get("imaginary_sign"), form["imaginary"]) if "imaginary" in form else (0, 0)
+    )
+    return {"imaginary": decimal_of(imaginary), "real": decimal_of(real)}
+
+
+def complex_spelling(value: dict, options: dict) -> str:
+    """The text a complex format writes: the real part, ``+`` or ``-``, the imaginary part's
+    magnitude, and ``i``, each part spelled as a decimal is; both parts always."""
+    real, imaginary = value["real"], value["imaginary"]
+    r = decimal_spelling(int(real["unscaled"]), int(real["exponent"]), options)
+    u = int(imaginary["unscaled"])
+    i = decimal_spelling(abs(u), int(imaginary["exponent"]), options)
+    return f"{r}{'-' if u < 0 else '+'}{i}i"
+
+
+def rational_value(form: dict) -> dict:
+    """The terms of a rational's form as read: the numerator signed, a zero of no sign."""
+    numerator = int(form["numerator"].replace("_", ""))
+    numerator = -numerator if form.get("sign") == "-" else numerator
+    denominator = int(form["denominator"].replace("_", ""))
+    return {"denominator": str(denominator), "numerator": str(numerator)}
+
+
+def in_lowest_terms(value: dict) -> bool:
+    """Whether a rational's terms are its lowest, the sign on the numerator, 0/1 for zero: what a
+    port whose type reduces holds."""
+    return math.gcd(int(value["numerator"]), int(value["denominator"])) == 1
+
+
+def spelling(fmt: str, value, options: dict) -> str:
+    """The text ``fmt`` writes of ``value``, in the shape a case states it."""
+    if fmt in FLOAT_WRITES:
+        return float_spelling(fmt, value, options)
+    if fmt == "decimal":
+        return decimal_spelling(int(value["unscaled"]), int(value["exponent"]), options)
+    if fmt == "complex":
+        return complex_spelling(value, options)
+    return f"{int(value['numerator'])}/{int(value['denominator'])}"
+
+
+def value_read(fmt: str, accepted):
+    """The value a read gives, as a write takes it: a float's bits, a decimal, the exact complex
+    number of a form, or a rational's terms."""
+    if fmt == "complex":
+        return complex_value(accepted)
+    if fmt == "rational":
+        return rational_value(accepted)
+    return accepted
+
+
+def read_written(fmt: str, options: dict, text: str):
+    """The verdict and answer of the read of a written text, its answer a value."""
+    if fmt in ("rational", "complex"):
+        answer = production_answer(fmt, options, text)
+        if "refused" in answer:
+            return "refused", answer["refused"]
+        return "accepted", value_read(fmt, answer["accepted"])
+    return read(fmt, options, text)
+
+
+def held_decimal(value: dict, options: dict) -> dict:
+    """The decimal a read of a decimal's written text gives: the same, but a zero of no power of
+    ten above 0 and its places clamped at 6,176, and, under refuse_exponent, a power of ten above
+    0 written out."""
+    unscaled, exponent = int(value["unscaled"]), int(value["exponent"])
+    if unscaled == 0:
+        exponent = min(max(exponent, ETINY), 0)
+    elif exponent > 0 and options.get(NO_EXPONENT):
+        unscaled, exponent = unscaled * 10**exponent, 0
+    return {"exponent": str(exponent), "unscaled": str(unscaled)}
+
+
+def as_read(fmt: str, value, options: dict):
+    """The value the read of a value's written text gives: the value, but the one NaN for every NaN,
+    and a decimal as ``held_decimal`` gives it, each part of a complex alike."""
+    if fmt in FLOAT_WRITES:
+        quiet = "7ff8000000000000" if fmt == "binary64" else "7fc00000"
+        return quiet if float_spelling(fmt, value, {}) == ".nan" else value
+    if fmt == "decimal":
+        return held_decimal(value, options)
+    if fmt == "complex":
+        return {k: held_decimal(v, options) for k, v in value.items()}
+    return value
+
+
+def write_value(fmt: str, value, options: dict) -> tuple:
+    """The answer of a write of ``value`` by ``fmt`` under ``options``, by the rule of a write: the
+    read of the text it would write judges it, in the read's order, a length first. Its answer is
+    ``("written", text)``, ``("reason", name)``, or ``("constraint", name, count)``, the count of
+    the text where the constraint bounds a length. A text read back gives the value as
+    ``as_read`` holds it."""
+    text = spelling(fmt, value, options)
+    verdict, answer = read_written(fmt, options, text)
+    if verdict == "accepted":
+        if answer != as_read(fmt, value, options):
+            raise SystemExit(f"{value} of {fmt} under {options}: {text!r} read back as {answer}")
+        return "written", text
+    if "reason" in answer:
+        return "reason", answer["reason"]
+    count = answer.get("count")
+    if answer["constraint"] in LENGTHS and count != len(text):
+        raise SystemExit(f"{value} of {fmt} under {options}: a length counted {count}")
+    return "constraint", answer["constraint"], count
+
+
 def production_answer(fmt: str, options: dict, text: str) -> dict:
     """The answer of ``number``, ``rational`` or ``complex``: ``{"refused": ...}`` for the text's
     length first, then for its form, or ``{"accepted": form}``."""
@@ -1376,6 +1634,41 @@ def hold_writes(cases: list[dict]) -> list[str]:
                 spelt.append(case["id"])
             elif answer[1] != case["written"]:
                 raise SystemExit(f"{case['id']}: written {case['written']!r}, its write {answer}")
+    return [*spelt, *hold_value_writes(cases)]
+
+
+def hold_value_writes(cases: list[dict]) -> list[str]:
+    """``hold_writes``'s rules over the reads of the other formats that write, a float's, a
+    decimal's and a complex's: the bounds and the step are a decimal's constraints on the value,
+    and the bounds a float's, whose step judges the text's exact value and so is a constraint on
+    the text (ltr8-io/ltr8-number#93); a rule every read holds, as decimal's exponent, is read again
+    by none, and a complex has no bound. Answers the ids of their spellings out of bounds."""
+    spelt = []
+    for case in cases:
+        fmt, options = case["format"], case.get("options", {})
+        if fmt not in WRITTEN_FORMATS or "input" not in case:
+            continue
+        text = lc.as_text(case["input"])
+        broken = case.get("refused", {}).get("constraint")
+        on_value = BOUNDS if fmt == "decimal" else () if fmt == "complex" else FLOAT_BOUNDS
+        if broken in on_value:
+            kept = {k: v for k, v in options.items() if k not in BOUNDS}
+            verdict, answer = read(fmt, kept, text)
+            if verdict == "accepted":
+                written = write_value(fmt, answer, options)
+                if written[0] != "constraint" or not (
+                    written[1] == broken or (written[1] in LENGTHS and written[1] in options)
+                ):
+                    raise SystemExit(
+                        f"{case['id']}: refused for {broken}, and its value written again under"
+                        f" its options answers {written[:2]}"
+                    )
+        if "accepted" in case:
+            answer = write_value(fmt, value_read(fmt, case["accepted"]), options)
+            if answer[0] != "written":
+                spelt.append(case["id"])
+            elif answer[1] != case["written"]:
+                raise SystemExit(f"{case['id']}: written {case['written']!r}, its write {answer}")
     return spelt
 
 
@@ -1457,10 +1750,14 @@ class Writer:
             case[verdict] = answer
             if verdict == "accepted" and fmt in INTEGER_READS:
                 case["written"] = integer_text(int(answer))
+            elif verdict == "accepted" and fmt in WRITTEN_FORMATS:
+                case["written"] = spelling(fmt, answer, options)
         elif fmt == "scan":
             case.update(scan_of(g, text))
         else:
             case.update(production_answer(fmt, options, text))
+            if fmt in WRITTEN_FORMATS and "accepted" in case:
+                case["written"] = spelling(fmt, value_read(fmt, case["accepted"]), options)
             refused = case.get("refused")
             if (
                 fmt == "number"
@@ -1472,16 +1769,20 @@ class Writer:
         self.add(cases, family, case)
         return case
 
-    def value(self, cases, family, group, fmt, value: int, options=None) -> dict:
-        """A case of an integer format's write: the value, and the text written or the refusal."""
+    def value(self, cases, family, group, fmt, value, options=None) -> dict:
+        """A case of a format's write: the value, and the text written or the refusal."""
         options = options or {}
-        if fmt not in INTEGER_READS or not builds(options, fmt):
+        writes = fmt in INTEGER_READS or fmt in VALUE_FORMATS
+        if not writes or not builds(options, fmt if fmt in TYPED else None):
             raise SystemExit(f"{value} of {fmt} under {options}: no write of the format")
+        if fmt in INTEGER_READS:
+            answer = write(fmt, value, options)
+        else:
+            answer = write_value(fmt, value, options)
         case = {"id": self.next_id(family, group), "format": fmt}
         if options:
             case["options"] = options
-        case["value"] = str(value)
-        answer = write(fmt, value, options)
+        case["value"] = str(value) if fmt in INTEGER_READS else value
         if answer[0] == "written":
             case["written"] = answer[1]
         elif answer[0] == "reason":
@@ -1561,6 +1862,7 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     anchors_84()
     choice_integer_size(w)
     integer_writing(w)
+    value_writing(w)
     hold_writes([c for f in w.families for c in f.cases])
     disputed = [lc.Family(name, f"The cases of {name} on which a port and the suite differ.", cases)
                 for name, cases in w.disputed.items()]  # fmt: skip
@@ -3027,6 +3329,9 @@ H64, H64_UP = (
 # Just above the point halfway between 1 and the next binary32: once rounded, that next binary32;
 # rounded to a binary64 first, the point itself, and then 1.
 H32, H32_ONCE = "1.000000059604644775390625", "1.0000000596046447753906251"
+# Just below the point halfway between 1 + 2^-23 and 1 + 2^-22: once rounded, the first; rounded
+# twice, the point itself, a binary64, and then the even one, the second.
+H32_LOW_TWICE = "1.0000001788139343261718749"
 G64, G64_PAST, G64_INF = (
     "1.7976931348623157e308",
     "1.7976931348623158e308",
@@ -3100,6 +3405,9 @@ ROUNDED_EDGES = {
         ({**F_SIZE, "exclusive_min": "0.99999999999999999999", "max": "1.5", "multiple_of": "1"}, ["1"]),
         # A step with one bound: a parser that reads nothing.
         ({"min": G64, "multiple_of": "1e300"}, [G64, "1.79769314e308"]),
+        # A size whose ends round to an infinity of the width: no bound of a float's read, which
+        # takes a size and reads as with none, so the parser is made.
+        ({"size": {"bits": 3401, "signed": True}}, ["1", G64]),
     ],
     "binary32": [
         ({"exclusive_min": "1"}, ["1.00000001", "1.0000001"]),
@@ -3124,6 +3432,11 @@ ROUNDED_EDGES = {
         ({"exclusive_max": "-" + G32}, ["-1e39", "-" + G32]),
         ({"min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, ["1"]),
         ({**F_SIZE, "min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, ["1"]),
+        # A lower bound that a binary32 rounded twice moves past the text: 1 + 2^-23 exactly.
+        ({"min": H32_LOW_TWICE}, ["1.00000011920928955078125"]),
+        # A size whose ends round to an infinity of the width: no bound of a float's read, which
+        # takes a size and reads as with none, so the parser is made.
+        ({"size": {"bits": 129, "signed": False}}, ["1", "3.4028235e38"]),
     ],
     "hex-float": [
         ({"exclusive_min": "1"}, ["0x1.00000000000000001p0", "0x1.0000000000001p0"]),
@@ -3286,6 +3599,34 @@ def at_a_bound(w: Writer) -> None:
         for options, texts in edges:
             for text in texts:
                 w.case(cases, name, f"{fmt}.rounded", fmt, text, options)
+    # The text written of each value read whose step judges that text and refuses it, read under
+    # the same options: refused for the step, so that a reader knows the write of the value read is
+    # refused without working the step out.
+    for case in list(cases):
+        if case["format"] in FLOAT_WRITES and "accepted" in case:
+            options = case.get("options", {})
+            answer = write_value(case["format"], case["accepted"], options)
+            if answer[:2] == ("constraint", "multiple_of"):
+                # A case already stated of the same format, options and text is the partner.
+                key = (case["format"], case["written"], json.dumps(options, sort_keys=True))
+                stated = [c for f in w.families for c in f.cases] + cases
+                found = [
+                    c
+                    for c in stated
+                    if "input" in c
+                    and key
+                    == (c["format"], c["input"], json.dumps(c.get("options", {}), sort_keys=True))
+                ]
+                if found:
+                    if found[0].get("refused") != {"constraint": "multiple_of"}:
+                        raise SystemExit(
+                            f"{found[0]['id']}: the text written is not refused its step"
+                        )
+                    continue
+                partner = w.case(cases, name, f"{case['format']}.step-written", case["format"],
+                                 case["written"], options)  # fmt: skip
+                if partner.get("refused") != {"constraint": "multiple_of"}:
+                    raise SystemExit(f"{partner['id']}: the text written is not refused its step")
 
 
 # A text of each format that reads one, and each kind of octets that are no UTF-8 of a text: one that
@@ -3748,6 +4089,10 @@ def named(w: Writer, cases: list[dict]) -> None:
         for setting, given in [("off", JSON), ("on", SV)]:
             for text, options in held:
                 w.case(cases, name, f"named.{fmt}.order.{setting}", fmt, text, {**options, **given})
+        # The switch given false: the read with it off, and the capability marked.
+        plain = {"rational": "1/2", "complex": "1+2i"}.get(fmt, "0x1p0")
+        for text in [*NAMED_TEXTS[:5], plain]:
+            w.case(cases, name, f"named.{fmt}.false", fmt, text, {SPECIAL: False}, (SPECIAL,))
 
 
 # A NaN under a bound or a step, to each typed read: a float refuses it NAN at its start, as without
@@ -5964,6 +6309,198 @@ def integer_writing(w: Writer) -> None:
     # The value of choice-length-limit.integer-bound.4, -1e127 refused for min, written under its
     # options but the length it sets: refused for the default length first.
     w.value(cases, f, "integer.long", "integer", -(10**127), {**INTEGRAL, "min": "0"})
+
+
+def f64(x: float) -> str:
+    return struct.pack(">d", x).hex()
+
+
+def f32(x: float) -> str:
+    return struct.pack(">f", x).hex()
+
+
+def dec(unscaled: int, exponent: int) -> dict:
+    return {"exponent": str(exponent), "unscaled": str(unscaled)}
+
+
+def cpx(real: tuple[int, int], imaginary: tuple[int, int]) -> dict:
+    return {"imaginary": dec(*imaginary), "real": dec(*real)}
+
+
+def terms(numerator: int, denominator: int) -> dict:
+    return {"denominator": str(denominator), "numerator": str(numerator)}
+
+
+WRITING_FAMILY = "value-writing"
+# The NaNs a value may hold, each written .nan: the one NaN of the values, one of another payload,
+# and one of the sign bit.
+NANS = {
+    "binary64": ("7ff8000000000000", "7ff0000000000001", "fff8000000000000"),
+    "binary32": ("7fc00000", "7f800001", "ffc00000"),
+}
+FLOAT_VALUES = {
+    "binary64": [0.0, -0.0, 0.1, 1.5, -1.5, 100.0, 2.0**53, 1.2345678901234568e20, 1e20, 1e21,
+                 1e-6, 1e-7, 1.23e-7, 5e-324, 2.2250738585072014e-308, 1.7976931348623157e308,
+                 4.35, 1e23, 9007199254740993.0],
+    "binary32": [0.0, -0.0, 0.1, 1.5, -1.5, 100.0, 16777216.0, 1e20, 1e21, 9.999999e20, 1e-6,
+                 1e-7, 9.999999e-7, 1.4e-45, 2.8e-45, 1.17549435e-38, 3.4028235e38, 4.35, 1e10],
+}  # fmt: skip
+
+
+def value_writing(w: Writer) -> list[str]:
+    """The family of the writes of a value of binary64, binary32, decimal, complex and rational:
+    the spelling of each, the specials and the NaNs, the lengths at each edge, the bounds on runs
+    of digits, the bounds and the step, refuse_exponent, decimal's exponent and zeros, the joining
+    of a complex, and a rational's terms. Answers the ids of the rational cases whose terms are not
+    their lowest."""
+    f = WRITING_FAMILY
+    cases = w.family(
+        f,
+        "The write of a value of each format that writes one but the integers: a float's fewest "
+        "digits in ECMAScript's layout, -0 kept, a NaN of any sign or payload written .nan, and a "
+        "binary32's own digits; a decimal's scientific string, its scale kept where a read gives "
+        "it back; a complex's two parts always; a rational's terms as given. Each under each "
+        "length at its edge and one past it, the bounds on runs of digits, the bounds and the "
+        "step, and refuse_exponent, and the specials with and without allow_special_values.",
+    )
+
+    def add(fmt: str, group: str, value, options=None) -> None:
+        w.value(cases, f, f"{fmt}.{group}", fmt, value, options)
+
+    for fmt in FLOAT_WRITES:
+        pack = f64 if fmt == "binary64" else f32
+        for x in FLOAT_VALUES[fmt]:
+            add(fmt, "plain", pack(x))
+        for x in (math.inf, -math.inf):
+            add(fmt, "special", pack(x))
+            add(fmt, "special", pack(x), {SPECIAL: True})
+            add(fmt, "special", pack(x), {SPECIAL: True, "max": "10"})
+            add(fmt, "special", pack(x), {SPECIAL: True, "min": "-10"})
+        for nan in NANS[fmt]:
+            add(fmt, "special", nan)
+            add(fmt, "special", nan, {SPECIAL: True})
+            add(fmt, "special", nan, {SPECIAL: True, "min": "0"})
+        # The lengths: 1e+21 is five code points, -1.5 four.
+        for x, n in ((1e21, 5), (-1.5, 4)):
+            for options in ({"max_length": n}, {"max_length": n - 1}, {"min_length": n},
+                            {"min_length": n + 1}):  # fmt: skip
+                add(fmt, "length", pack(x), options)
+        # refuse_exponent: the plain layout, and its length.
+        for x in (1e21, 1e-7, 1.23e-7, 3.4028235e38 if fmt == "binary32" else 1e300):
+            add(fmt, "no-exponent", pack(x), {NO_EXPONENT: True})
+        tiny = 1.4e-45 if fmt == "binary32" else 5e-324
+        add(fmt, "no-exponent", pack(tiny), {NO_EXPONENT: True})
+        add(fmt, "no-exponent", pack(tiny), {NO_EXPONENT: True, "max_length": UPPER})
+        # The bounds on runs of digits, at each edge.
+        for x, options in (
+            (123.0, {INTEGER_DIGITS: 3}),
+            (1234.0, {INTEGER_DIGITS: 3}),
+            (1.5, {FRACTION_DIGITS: 1}),
+            (1.25, {FRACTION_DIGITS: 1}),
+            (12.5, {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 2}),
+            (123.5, {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 2}),
+            (1.25e30, {FRACTION_DIGITS: 1}),
+            (1.25e30, {FRACTION_DIGITS: 2}),
+        ):
+            add(fmt, "digits", pack(x), options)
+        # The bounds and the step, at each edge; the step judges the text's exact value.
+        for options, values in (
+            ({"min": "1"}, (1.0, 0.5)),
+            ({"exclusive_min": "1"}, (1.5, 1.0)),
+            ({"max": "10"}, (10.0, 10.5)),
+            ({"exclusive_max": "10"}, (9.5, 10.0)),
+            ({"multiple_of": "0.5"}, (1.5, 0.75)),
+            ({"multiple_of": "0.1"}, (0.1, 0.3, 0.15)),
+            ({"min": "-5", "max": "5", "multiple_of": "5"}, (-5.0, 0.0, 5.0, 6.0)),
+        ):
+            for x in values:
+                add(fmt, "bound", pack(x), options)
+        # The order: a length, then a run of digits, then a bound, then the step.
+        add(fmt, "order", pack(1234.0), {"max_length": 3, INTEGER_DIGITS: 3, "max": "10"})
+        add(fmt, "order", pack(1234.0), {INTEGER_DIGITS: 3, "max": "10"})
+        add(fmt, "order", pack(1234.0), {"max": "10", "multiple_of": "7"})
+
+    # decimal: the scientific string, its scale kept where a read gives it back.
+    for value in ((1, 3), (1, 20), (123, -9), (10000, -2), (12345, -10), (0, 0), (0, -2),
+                  (0, -7), (0, ETINY), (5, 0), (-150, -2), (12, -7), (123, 3), (1, -6), (1, -7),
+                  (-1, -7), (1, EMAX), (1, ETINY), (9, EMAX), (10**33 + 1, -6143)):  # fmt: skip
+        add("decimal", "plain", dec(*value))
+    for value in ((1, EMAX + 1), (10, EMAX), (1, ETINY - 1), (-1, ETINY - 1)):
+        add("decimal", "exponent", dec(*value))
+    for options in ({"max_length": 6}, {"max_length": 5}, {"min_length": 6}, {"min_length": 7}):
+        add("decimal", "length", dec(-1250, -2), options)
+    add("decimal", "length", dec(1, ETINY), {"max_length": 7})
+    add("decimal", "length", dec(1, ETINY), {"max_length": 6})
+    for value in ((123, -9), (1, -7), (-150, -2), (1, ETINY), (0, -9), (1, 3), (123, 3)):
+        add("decimal", "no-exponent", dec(*value), {NO_EXPONENT: True})
+    add("decimal", "no-exponent", dec(1, ETINY), {NO_EXPONENT: True, "max_length": UPPER})
+    for value, options in (
+        ((123, 0), {INTEGER_DIGITS: 3}),
+        ((1234, 0), {INTEGER_DIGITS: 3}),
+        ((15, -1), {FRACTION_DIGITS: 1}),
+        ((150, -2), {FRACTION_DIGITS: 1}),
+        ((125, -1), {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 2}),
+        ((1235, -1), {INTEGER_DIGITS: 3, DECIMAL_DIGITS: 2}),
+        ((125, 30), {FRACTION_DIGITS: 1}),
+        ((125, 30), {FRACTION_DIGITS: 2}),
+    ):
+        add("decimal", "digits", dec(*value), options)
+    for options, values in (
+        ({"min": "1"}, ((100, -2), (5, -1))),
+        ({"exclusive_min": "1"}, ((15, -1), (10, -1))),
+        ({"max": "10"}, ((1, 1), (1001, -2))),
+        ({"exclusive_max": "10"}, ((95, -1), (100, -1))),
+        ({"multiple_of": "0.5"}, ((150, -2), (75, -2))),
+        ({"min": "-5", "max": "5", "multiple_of": "5"}, ((-5, 0), (0, 0), (5, 0), (6, 0))),
+    ):
+        for value in values:
+            add("decimal", "bound", dec(*value), options)
+    add("decimal", "order", dec(1234, 0), {"max_length": 3, INTEGER_DIGITS: 3, "max": "10"})
+    add("decimal", "order", dec(1234, 0), {INTEGER_DIGITS: 3, "max": "10"})
+    add("decimal", "order", dec(1, EMAX + 1), {"max_length": 3})
+    add("decimal", "order", dec(1, EMAX + 1), {"max": "10"})
+    # A zero no read gives: of a power of ten above 0, written 0; below the clamp, at the clamp.
+    for value, options in (((0, 3), None), ((0, 3), {NO_EXPONENT: True}), ((0, ETINY - 1), None),
+                           ((0, ETINY - 1), {NO_EXPONENT: True, "max_length": UPPER}),
+                           ((0, ETINY - 1), {NO_EXPONENT: True})):  # fmt: skip
+        add("decimal", "zero", dec(*value), options)
+
+    # complex: both parts always, the imaginary part's sign between them, and i.
+    for real, imaginary in (((42, 0), (0, 0)), ((0, 0), (-2, 0)), ((0, 0), (1, 0)),
+                            ((1, 3), (150, -9)), ((0, -2), (0, 0)), ((3, 0), (-4, 0)),
+                            ((0, 0), (1, 21)), ((123, -9), (-4, 0)), ((-15, -1), (25, -1)),
+                            ((1, EMAX), (1, ETINY)), ((0, 3), (0, ETINY - 1))):  # fmt: skip
+        add("complex", "plain", cpx(real, imaginary))
+    for options in ({"max_length": 5}, {"max_length": 4}, {"min_length": 5}, {"min_length": 6}):
+        add("complex", "length", cpx((42, 0), (0, 0)), options)
+    for real, imaginary in (((1, -7), (0, 0)), ((0, 0), (123, -9)), ((15, -1), (-2, 0)),
+                            ((1, 3), (-1, 3))):  # fmt: skip
+        add("complex", "no-exponent", cpx(real, imaginary), {NO_EXPONENT: True})
+    add("complex", "no-exponent", cpx((1, ETINY), (0, 0)), {NO_EXPONENT: True})
+
+    # rational: the terms as given.
+    for value in ((1, 2), (-1, 2), (0, 1), (3, 1), (7, 3), (-(10**40) - 1, 10**40)):
+        add("rational", "plain", terms(*value))
+    for options in ({"max_length": 4}, {"max_length": 3}, {"min_length": 4}, {"min_length": 5}):
+        add("rational", "length", terms(-1, 2), options)
+    return rational_terms(w, cases)
+
+
+def rational_terms(w: Writer, cases: list[dict]) -> list[str]:
+    """The writes of the terms of each accepted read of a rational whose terms are not its lowest,
+    the sign on the numerator, 0/1 for zero, as a port that holds them as read writes them: the
+    same terms once each, in the order of their first read. Answers the ids of the cases."""
+    seen, ids = [], []
+    for family in w.families:
+        for case in family.cases:
+            if case["format"] == "rational" and "accepted" in case:
+                value = rational_value(case["accepted"])
+                if not in_lowest_terms(value) and value not in seen:
+                    seen.append(value)
+    for value in seen:
+        made = w.value(cases, WRITING_FAMILY, "rational.terms", "rational", value)
+        ids.append(made["id"])
+    return ids
 
 
 def anchors_84() -> None:
