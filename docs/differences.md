@@ -121,11 +121,11 @@ released answer in every port, in its next minor version, and no difference betw
 
 `binary64-text` writes the positive infinity as `.inf` since ltr8-io/ltr8-number#95
 ([`surface.md`](surface.md), The positive infinity). Every port's helper writes `+.inf` at its
-released 1.0.0 and at its `main`: the Java's `NumberForms.floatToken`, the TypeScript's
-`floatText`, the Rust's `float_text`, the Go's `FormatFloat64` and the Python's `format_float`.
-Until a port's helper follows, it answers `+.inf` where the suite states `.inf`. The Java's
-`FloatFormat` writes `.inf` on its `main`. That is a change of a released answer in every port, in
-its next minor version, and no difference between ports.
+released 1.0.0: the Java's `NumberForms.floatToken`, the TypeScript's `floatText`, the Rust's
+`float_text`, the Go's `FormatFloat64` and the Python's `format_float`, and each but the Java's at
+its `main` too. Until a port's helper follows, it answers `+.inf` where the suite states `.inf`. The
+Java's `floatToken` and `FloatFormat` write `.inf` on its `main`. That is a change of a released
+answer in every port, in its next minor version, and no difference between ports.
 
 ## Capability declarations
 
@@ -195,6 +195,22 @@ the suite that each other port pins holds none of these cases, so none declares 
 port whose grammar lacks a switch, or without the bounds or the writer, declares that capability
 when it reads a commit that holds their cases. The Go lacks `exponent_past_int32`, as above, and
 declares it then too.
+
+The capabilities `write_options`, `write_reasons` and `count` are the case format's, of version 3
+(`conformance/cases/README.md`, The capabilities). The suite holds them since it moved to that
+version, and every port pins a commit written to version 2, so none declares them yet. A port
+declares `write_options` where its write of `int64`, `uint64` or `integer` takes no options,
+`write_reasons` where its write's refusal carries no reason or constraint as data, and `count` where
+its refusal for a length carries no count. The Java's `IntegerFormat`, on its `main` and not
+released, writes under its options and refuses with its read's exceptions, whose constraint or
+reason is data; its own `NumberConstraintException` carries the bound and no count, so the Java
+declares `count` until it carries one, and its caller's `ReadRefusal` and `WriteRefusal` are each
+given the count. On its `main` two counts are not the suite's: a write of an `integer` too long for
+its text to be made is given a count below the text's, as 155 for 10^155, whose text has 156 code
+points (`integer-writing.integer.long.5`); and a read refused for `max_length` whose text is within
+the bound, where the value's digits written out broke it, is given the text's count, where the case
+holds none. ltr8-io/ltr8-number-java#37 gives the text's count exactly and, there, -1 for none. The
+other ports' `main` has no write of an integer format.
 
 The capabilities `size` and `uint64` mark the cases of the size of an integer and of the read to an
 unsigned integer of 64 bits, of ltr8-io/ltr8-number#84. No port has either, and the commit of the

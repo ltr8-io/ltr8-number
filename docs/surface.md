@@ -680,6 +680,10 @@ case (`conformance/cases/README.md`, The exact value of a form). Each port tests
 
 | Question | Java | TypeScript | Rust | Go | Python |
 |---|---|---|---|---|---|
+| `int64`, `uint64` and `integer`: a value written as its text, under the parser's options | `IntegerFormat.write(sink, long)`, and of a `byte`, a `short` and an `int`; `writeUnsigned(sink, long)` of the raw bits, for `uint64`; `write(sink, BigInteger)`; each appends to a `StringBuilder` | | | | |
+| The check of such a write | `IntegerFormat.isWritable(value)`, of each type, and `isWritableUnsigned(bits)` | | | | |
+| Its refusal | the `NumberConstraintException` of the read, `MIN_LENGTH`, `MAX_LENGTH`, `SIZE` or a bound, and the `NumberSyntaxException` `CHARACTER` of a run past `maxIntegerDigits`; or the builder's `writeRefusal(r)`, an `IntegerFormat.WriteRefusal`, whose `length` is given the constraint, the count and the bound | | | | |
+| A write of a text: the text appended as it is, where the read admits it | `IntegerFormat.write(sink, String)`, and its check `isWritable(CharSequence)`, which judge the text as `readBigInteger` does: the answers of `integer`, and of no other format (below) | | | | |
 | `binary64-text`: a binary64 written as a token the grammar reads | `NumberForms.floatToken(value)` | `floatText(value)` | `float_text(value)` | `FormatFloat64(value)` | `format_float(value)` |
 | An exact decimal written as text | `toString()`, the JDK's | `decimalText(value)` | `Display`, the crate's | `decimal.String()`, and `MarshalText`; `MarshalJSON` writes a JSON number | `str(value)`, the standard library's |
 | An exact fraction written as text | `toString()` | `rationalText(value)`, its numerator, a slash and its denominator, as they are | | `String()`, the standard library's | `str(value)`, the standard library's |
@@ -687,6 +691,22 @@ case (`conformance/cases/README.md`, The exact value of a form). Each port tests
 | Its options | `maxFractionDigits`, `minFractionDigits`, `rounding`, `maxIntegerDigits` | the same names | `max_fraction_digits`, `min_fraction_digits`, `rounding`, `max_integer_digits` | `MaxFractionDigits`, a `*int`, since its 0 is a setting; `MinFractionDigits`, `Rounding`, `MaxIntegerDigits`, whose 0 is one not set | `max_fraction_digits`, `min_fraction_digits`, `rounding`, `max_integer_digits` |
 | The rounding, a named value | `DecimalRounding.HALF_EVEN`, `HALF_AWAY_FROM_ZERO` | `'HALF_EVEN'`, `'HALF_AWAY_FROM_ZERO'` | `Rounding::HalfEven`, `Rounding::HalfAwayFromZero` | `RoundHalfEven`, `RoundHalfAwayFromZero` | `Rounding.HALF_EVEN`, `HALF_AWAY_FROM_ZERO` |
 | A value past `max_integer_digits`, and its figure | `NumberConstraintException`, `MAX_INTEGER_DIGITS`, `bound()` the figure | `NumberConstraintError`, `'MAX_INTEGER_DIGITS'`, `bound` | `Constraint::MaxIntegerDigits` | `*ConstraintError` of `MaxIntegerDigits` | `NumberConstraintError`, `MAX_INTEGER_DIGITS` |
+
+The contract has a port's write of a text asked of every case with `input`, of the parser the case
+is asked of, where this document says the write answers for the format
+([`conformance/cases/README.md`](../conformance/cases/README.md), A write of a text). In the Java,
+the hub's `int64` is `readLong`, `uint64` is `readUnsignedLong` and `integer` is `readBigInteger`,
+each of an `IntegerFormat` built with the case's options, and with a size only where the case gives
+one. Its `write(sink, String)` judges a text as `readBigInteger` does, whichever read the format is
+asked by, so it answers for `integer` alone: at `a0173d8` it gives the answer of each of the 655
+cases of `integer` that a format can be built for. Of `int64` and `uint64` it answers none of the
+type's range. A format built with no size writes `18446744073709551615`, which
+`choice-integer-size.int64.unsigned-64.3` states is `RANGE` at 0 to `int64`, and parts from 36
+cases of `int64` and 46 of `uint64`. A format built with `IntegerSize.signed(64)` or
+`IntegerSize.unsigned(64)` refuses each such text for `size`, where the case states `RANGE`, and
+gives every other answer of the 440 and 62 cases it can be built for. A reader of the Java asks no
+write of a text of `int64` or `uint64`. The Java's `DecimalFormat`, `FloatFormat`,
+`RationalFormat` and `ComplexFormat` have a write of a text too, which no case of a write asks yet.
 
 The writer's names are the issue's. Its options that make no writer are refused as a parser's are,
 and the name of a writer's refusal under a base named for a parser, in the Java, the Rust and the
@@ -716,7 +736,7 @@ the same question with a corrected answer. A read of `+.inf` is unchanged.
 
 | Port | The positive infinity its helper writes, at its `main` |
 |---|---|
-| Java | `+.inf`: `NumberForms.floatToken`, `src/main/java/io/ltr8/number/NumberForms.java` lines 110 and 119, at `fbeddaf`. Its `FloatFormat` writes `.inf`, in `writeSpecial` (`FloatFormat.java`, line 851) |
+| Java | `.inf`: `NumberForms.floatToken`, `src/main/java/io/ltr8/number/NumberForms.java` lines 116 and 125, of a `float` and a `double`, at `a0173d8`, not released; its 1.0.0 writes `+.inf`. Its `FloatFormat` writes `.inf` too |
 | TypeScript | `+.inf`: `floatText`, `src/values.ts` line 365, at `760e733` |
 | Rust | `+.inf`: `float_text`, `src/write.rs` line 24, at `1ca287a` |
 | Go | `+.inf`: `FormatFloat64`, `grammar.go` line 203, at `44f8f96` |
@@ -725,4 +745,4 @@ the same question with a corrected answer. A read of `+.inf` is unchanged.
 Every port released `+.inf` at 1.0.0, so this changes a released answer in all five, each in its
 next minor version, once it moves its pin past the commit that holds the change: a change recorded
 in each port's `CHANGELOG.md`. A caller who compares the helper's text with `+.inf` compares it with
-`.inf`. No port's helper writes it yet.
+`.inf`. The Java's helper writes it on its `main`, and no other port's yet.

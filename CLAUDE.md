@@ -34,8 +34,12 @@ rounds to one for `refuse_overflow`, in the suite, and no port refuses it so yet
 A finite text that rounds to an infinity). A float's bound is rounded to the read's width and judges
 the float the text rounds to, of #93, in the suite; the Java's `FloatFormat` judges so on its
 `main`, which the suite's runner does not ask, and no other port does yet (`docs/surface.md`, A
-float's bound). `binary64-text` writes the positive infinity as `.inf`, of #95, in the suite, and no
-port's helper writes it so yet (`docs/surface.md`, The positive infinity).
+float's bound). `binary64-text` writes the positive infinity as `.inf`, of #95, in the suite; the
+Java's helper writes it so on its `main`, not released, and no other port's does yet
+(`docs/surface.md`, The positive infinity). The suite is written to version 3 of the case format,
+of ltr8-io/ltr8-io-standards#102: every refusal for a length holds its count, and `int64`, `uint64`
+and `integer` write their value, each accepted case of theirs holding `written`, and
+`integer-writing` stating values. Every port pins a commit written to version 2.
 
 What the library answers is settled here: `conformance/cases/README.md` states it, and
 `docs/surface.md` names each question in each port. A change to either is an issue here first.

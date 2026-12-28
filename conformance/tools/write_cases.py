@@ -535,7 +535,13 @@ def most_of(options: dict) -> int:
     return options.get("max_length", MAX_LENGTH)
 
 
-TOO_LONG = {"constraint": "max_length"}
+TOO_LONG = "max_length"
+# The count of an integer refused for max_length by its value's digits, where its text is within
+# the bound. The owner ruled "agree with no count when the value written out broke it": "none"
+# holds no count there. "text" would count the text's code points, and "digits" the value's digits
+# written out, the two readings not taken. A write's text never has fewer code points than its
+# value's digits, so a write counts its text under each.
+VALUE_DIGITS_COUNT = "none"
 # The power of ten of a decimal's leading digit, held to IEEE 754 decimal128's: Etiny, its subnormal
 # floor, to Emax. A zero's exponent is held to -ETINY places, its clamp.
 ETINY, EMAX = -6176, 6144
@@ -548,10 +554,25 @@ def length_refusal(options: dict, text: str) -> dict | None:
 
 
 def length_of(options: dict, code_points: int) -> dict | None:
-    """The refusal of a text of so many code points for its length, or None."""
+    """The refusal of a text of so many code points for its length, with its count, or None."""
     if code_points < options.get("min_length", 0):
-        return {"constraint": "min_length"}
-    return TOO_LONG if code_points > most_of(options) else None
+        return {"constraint": "min_length", "count": code_points}
+    return too_long(code_points) if code_points > most_of(options) else None
+
+
+def too_long(count: int | None) -> dict:
+    """A refusal for max_length, of so many code points, or with no count where it is None."""
+    return {"constraint": TOO_LONG} if count is None else {"constraint": TOO_LONG, "count": count}
+
+
+def value_too_long(text: str, digits: int) -> dict:
+    """The refusal of an integer read whose value has more digits than max_length, its text within
+    the bound, by the reading ``VALUE_DIGITS_COUNT`` names."""
+    return too_long({"text": len(text), "digits": digits, "none": None}[VALUE_DIGITS_COUNT])
+
+
+def is_too_long(refusal) -> bool:
+    return isinstance(refusal, dict) and refusal.get("constraint") == TOO_LONG
 
 
 GRAMMARS: dict[tuple, Grammar] = {}
@@ -1225,7 +1246,7 @@ def read(target: str, options: dict, text: str):
             if target != "integer" and digits > (19 if target == "int64" else 20):
                 return "refused", {"reason": "RANGE", "index": 0}
             if target == "integer" and digits > most_of(options):
-                return "refused", TOO_LONG
+                return "refused", value_too_long(text, digits)
             value = unscaled * 10**-scale
     else:
         value = int(exact(text, g))
@@ -1237,6 +1258,33 @@ def read(target: str, options: dict, text: str):
         return "refused", {"reason": "RANGE", "index": 0}
     broken = constraint(options, lambda: Fraction(value))
     return ("refused", {"constraint": broken}) if broken else ("accepted", str(value))
+
+
+def integer_text(value: int) -> str:
+    """The text an integer format writes: RFC 8259's ``int``, no plus sign, no leading zero, no
+    separator and no prefix, whatever the switches, and ``0`` for zero."""
+    return str(value)
+
+
+def write(fmt: str, value: int, options: dict) -> tuple:
+    """The answer of an integer format's write of ``value`` under ``options``, by the rule of a
+    write: the read of the text it would write, which judges it in the read's order, a length
+    first. ``("written", text)``, ``("reason", name)``, with no index, or ``("constraint", name,
+    count)``, the count of the text where the constraint bounds a length and None where not. No
+    value of the case format's shapes is past what the form can spell, so no writer's reason
+    refuses one."""
+    text = integer_text(value)
+    verdict, answer = read(fmt, options, text)
+    if verdict == "accepted":
+        if answer != text:
+            raise SystemExit(f"{value} of {fmt} under {options}: read back as {answer}")
+        return "written", text
+    if "reason" in answer:
+        return "reason", answer["reason"]
+    count = answer.get("count")
+    if answer["constraint"] in LENGTHS and count != len(text):
+        raise SystemExit(f"{value} of {fmt} under {options}: a length counted {count}")
+    return "constraint", answer["constraint"], count
 
 
 def production_answer(fmt: str, options: dict, text: str) -> dict:
@@ -1257,8 +1305,78 @@ def production_answer(fmt: str, options: dict, text: str) -> dict:
 def limited(fmt: str, options: dict, text: str) -> bool:
     """Whether a case is refused for the greatest length, of its text or of the value it builds."""
     if fmt in TYPED:
-        return read(fmt, options, text) == ("refused", TOO_LONG)
-    return fmt != "scan" and length_refusal(options, text) == TOO_LONG
+        verdict, answer = read(fmt, options, text)
+        return verdict == "refused" and is_too_long(answer)
+    return fmt != "scan" and is_too_long(length_refusal(options, text))
+
+
+# The constraints on the value an integer read judges: the bounds, the step and the size; and
+# integer's max_length where the text is within it and the value's digits written out broke it, a
+# refusal that holds no count. A length the text breaks is a constraint on the text.
+ON_THE_VALUE = (*BOUNDS, SIZE)
+
+
+def on_the_value(case: dict) -> bool:
+    """Whether a case of an integer read is refused for a constraint on the value."""
+    refused = case.get("refused", {})
+    if refused.get("constraint") in ON_THE_VALUE:
+        return True
+    return refused.get("constraint") == TOO_LONG and "count" not in refused
+
+
+def value_of_refused(case: dict) -> int | None:
+    """The value of a case of an integer read refused for a constraint on the value: the text read
+    again with the case's options, leaving out each that names one; None where that read too is
+    refused, or the case is of no such refusal."""
+    if case["format"] not in INTEGER_READS or not on_the_value(case) or "input" not in case:
+        return None
+    # The read again leaves out the constraints on the value, and integer's max_length where it is
+    # the one broken, which then holds its default.
+    left_out = (
+        (*ON_THE_VALUE, TOO_LONG) if case["refused"]["constraint"] == TOO_LONG else ON_THE_VALUE
+    )
+    options = {k: v for k, v in case.get("options", {}).items() if k not in left_out}
+    verdict, answer = read(case["format"], options, lc.as_text(case["input"]))
+    return int(answer) if verdict == "accepted" else None
+
+
+def hold_writes(cases: list[dict]) -> list[str]:
+    """The contract's rules of a write again, held over the integer reads, which stop the writer
+    where a case breaks one; answers the ids of the spellings out of bounds.
+
+    - A case refused for a constraint on the value read: its value written again under all the
+      case's options is refused for the case's constraint, or for a length the case sets, and for
+      nothing else; never for a length held by its default (A value written again past a default
+      length).
+    - An accepted case whose ``written`` breaks a bound of its own, a length or a run of digits, set
+      or by default, which the text read keeps: a spelling out of bounds, whose write of the value
+      read is refused for that bound."""
+    spelt = []
+    for case in cases:
+        fmt, options = case["format"], case.get("options", {})
+        if fmt not in INTEGER_READS:
+            continue
+        value = value_of_refused(case)
+        if value is not None:
+            answer = write(fmt, value, options)
+            broken = case["refused"]["constraint"]
+            bound = options.get(TOO_LONG, MAX_LENGTH)
+            if (
+                answer[0] != "constraint"
+                or not (answer[1] == broken or (answer[1] in LENGTHS and answer[1] in options))
+                or (broken == TOO_LONG and answer[1] == TOO_LONG and not answer[2] > bound)
+            ):
+                raise SystemExit(
+                    f"{case['id']}: refused for {broken}, and its value written again under its"
+                    f" options answers {answer[:2]}: state that write as a value case of its own"
+                )
+        if "accepted" in case:
+            answer = write(fmt, int(case["accepted"]), options)
+            if answer[0] != "written":
+                spelt.append(case["id"])
+            elif answer[1] != case["written"]:
+                raise SystemExit(f"{case['id']}: written {case['written']!r}, its write {answer}")
+    return spelt
 
 
 # The cases.
@@ -1337,6 +1455,8 @@ class Writer:
         if fmt in TYPED:
             verdict, answer = read(fmt, options, text)
             case[verdict] = answer
+            if verdict == "accepted" and fmt in INTEGER_READS:
+                case["written"] = integer_text(int(answer))
         elif fmt == "scan":
             case.update(scan_of(g, text))
         else:
@@ -1349,6 +1469,27 @@ class Writer:
                 and (refused is None) != (RFC_8259.fullmatch(text) is not None)
             ):
                 raise SystemExit(f"{text!r}: the grammar and RFC 8259's expression disagree")
+        self.add(cases, family, case)
+        return case
+
+    def value(self, cases, family, group, fmt, value: int, options=None) -> dict:
+        """A case of an integer format's write: the value, and the text written or the refusal."""
+        options = options or {}
+        if fmt not in INTEGER_READS or not builds(options, fmt):
+            raise SystemExit(f"{value} of {fmt} under {options}: no write of the format")
+        case = {"id": self.next_id(family, group), "format": fmt}
+        if options:
+            case["options"] = options
+        case["value"] = str(value)
+        answer = write(fmt, value, options)
+        if answer[0] == "written":
+            case["written"] = answer[1]
+        elif answer[0] == "reason":
+            case["refused"] = {"reason": answer[1]}
+        elif answer[2] is None:
+            case["refused"] = {"constraint": answer[1]}
+        else:
+            case["refused"] = {"constraint": answer[1], "count": answer[2]}
         self.add(cases, family, case)
         return case
 
@@ -1419,6 +1560,8 @@ def families() -> tuple[list[lc.Family], list[lc.Family]]:
     complete_72(w.families)
     anchors_84()
     choice_integer_size(w)
+    integer_writing(w)
+    hold_writes([c for f in w.families for c in f.cases])
     disputed = [lc.Family(name, f"The cases of {name} on which a port and the suite differ.", cases)
                 for name, cases in w.disputed.items()]  # fmt: skip
     return w.families, disputed
@@ -2458,7 +2601,10 @@ def choice_length_limit(w: Writer) -> None:
                          ({"multiple_of": "3"}, "0e128")]:  # fmt: skip
         add("decimal-bound", "decimal", text, bounds)
     for bounds, text in [({"max": "10"}, "1e127"), ({"max": "10"}, "1e128"),
-                         ({"max": "10"}, "1e700000000"), ({"min": "0"}, "-1e127"),
+                         ({"max": "10"}, "1e700000000"),
+                         # Its value is written in 129 code points: past the default length, so the
+                         # case sets one that takes it, and integer-writing states the write.
+                         ({"min": "0", "max_length": MAX_LENGTH + 1}, "-1e127"),
                          ({"min": "0"}, "-1e128"), ({"multiple_of": "3"}, "1e127"),
                          ({"multiple_of": "3"}, "1e128"), ({"max": "10"}, "1.5"),
                          ({"min": LONG_BOUND}, "1e127"), ({"min": LONG_BOUND}, "1e128")]:  # fmt: skip
@@ -5723,6 +5869,101 @@ SIZE_BUILD_ANCHORS = [
     ({**U8, "min": "254.25", "max": "254.75"}, True),
     ({**U8, "exclusive_max": "256"}, False), ({**U8, "exclusive_min": "-1"}, False),
 ]  # fmt: skip
+
+
+WRITING_FAMILY = "integer-writing"
+
+
+def integer_writing(w: Writer) -> None:
+    """The writes of int64, uint64 and integer: each value written as RFC 8259's int, under no
+    option and under each that bears on a write, at each edge and one past it, and the order of
+    the refusals."""
+    f = WRITING_FAMILY
+    cases = w.family(
+        f,
+        "The writes of int64, uint64 and integer, of a value to its text: zero, one, each end of"
+        " int64's and uint64's range, and integers of 1,024 digits and more; the same text under"
+        " each switch, which a write uses none of; under min_length and max_length, at each edge"
+        " and one past it, the count the code points of the text it would write, a sign among"
+        " them; under max_integer_digits, at its edge and one past it, refused CHARACTER, and the"
+        " two other bounds on a run of digits, which no integer's text has; under a size and the"
+        " bounds and the step, at each edge and one past it; the order of the refusals, a length"
+        " first, then a run of digits, a size, the bounds and the step; and values written past"
+        " the default length that a refused read states no value of.",
+    )
+    ends = {"int64": (LONG_MIN, LONG_MAX), UINT64: (0, ULONG_MAX), "integer": (LONG_MIN, ULONG_MAX)}
+    for fmt in INTEGER_READS:
+        lo, hi = ends[fmt]
+        values = [0, 1, 42, 1000, hi]
+        values += [-1, -42, -1000, lo] if lo < 0 else []
+        for value in values:
+            w.value(cases, f, f"{fmt}.plain", fmt, value)
+        for switch in (*GRAMMAR_SWITCHES, "allow_integral_decimals"):
+            for value in [0, 1000, -1000] if lo < 0 else [0, 1000]:
+                w.value(cases, f, f"{fmt}.switch", fmt, value, {switch: True})
+        every = dict.fromkeys((*GRAMMAR_SWITCHES, "allow_integral_decimals"), True)
+        w.value(cases, f, f"{fmt}.switch", fmt, 1000, every)
+        for value, options in [(7, {"min_length": 1}), (7, {"min_length": 2}), (42, {"min_length": 2}),
+                               (100, {"min_length": 4}), (1000, {"min_length": 4}),
+                               (12345, {"max_length": 5}), (123456, {"max_length": 5}),
+                               (1, {"max_length": 1}), (10, {"max_length": 1}),
+                               (7, {"min_length": 1, "max_length": 1})]:  # fmt: skip
+            w.value(cases, f, f"{fmt}.length", fmt, value, options)
+            if lo < 0:
+                w.value(cases, f, f"{fmt}.length", fmt, -value, options)
+        for value, bound in [(9, 1), (10, 1), (999, 3), (1000, 3), (hi, 19), (hi, 20)]:
+            w.value(cases, f, f"{fmt}.digits", fmt, value, {INTEGER_DIGITS: bound})
+            if lo < 0:
+                w.value(cases, f, f"{fmt}.digits", fmt, -value, {INTEGER_DIGITS: bound})
+        for options in [{DECIMAL_DIGITS: 1}, {FRACTION_DIGITS: 1},
+                        {INTEGER_DIGITS: 4, DECIMAL_DIGITS: 1, FRACTION_DIGITS: 1}]:  # fmt: skip
+            w.value(cases, f, f"{fmt}.digits", fmt, 1000, options)
+        for bits, signed in [(8, True), (8, False), (1, False), (64, True), (64, False)]:
+            size = {SIZE: {"bits": bits, "signed": signed}}
+            least, most = size_range(size)
+            for value in (least - 1, least, most, most + 1):
+                if ends[fmt][0] <= value <= ends[fmt][1]:
+                    w.value(cases, f, f"{fmt}.size", fmt, value, size)
+        for bound, values in [({"min": "0"}, (-1, 0)), ({"exclusive_min": "0"}, (0, 1)),
+                              ({"max": "10"}, (10, 11)), ({"exclusive_max": "10"}, (9, 10)),
+                              ({"multiple_of": "3"}, (9, 10)),
+                              ({"min": "-5", "max": "5", "multiple_of": "5"}, (-5, 0, 5, 6))]:  # fmt: skip
+            for value in values:
+                if lo <= value:
+                    w.value(cases, f, f"{fmt}.bound", fmt, value, bound)
+        if lo == 0:
+            # A value below a min, which -1 is to the signed formats.
+            for value in (0, 1):
+                w.value(cases, f, f"{fmt}.bound", fmt, value, {"min": "1"})
+        # The order: a length, a run of digits, a size, the bounds and the step. Each case's value
+        # breaks two of them, and is refused for the first.
+        for value, options in [
+            (1000, {"max_length": 3, INTEGER_DIGITS: 3}),
+            (1000, {INTEGER_DIGITS: 3, SIZE: {"bits": 8, "signed": False}}),
+            (1000, {SIZE: {"bits": 8, "signed": False}, "max": "10"}),
+            (1000, {"max": "10", "multiple_of": "3"}),
+            (1000, {"max_length": 3, "max": "10"}),
+            (5, {"min_length": 2, "max": "3"}),
+            (5, {"min_length": 2, SIZE: {"bits": 2, "signed": False}}),
+            (5, {"min_length": 2, "multiple_of": "3"}),
+        ]:
+            w.value(cases, f, f"{fmt}.order", fmt, value, options)
+    # integer's values of many digits: at the default length and past it, a sign counted, and at
+    # the upper bound. 10^155 is the least power of ten whose fewest digits, reckoned from its bits,
+    # are one short of its text's.
+    for value, options in [(10**127, {}), (-(10**127), {}), (10**128, {}), (10**155 - 1, {}),
+                           (10**155, {}), (-(10**155), {}), (10**200, {}),
+                           (10**127, {"max_length": MAX_LENGTH + 1}),
+                           (-(10**127), {"max_length": MAX_LENGTH + 1}),
+                           (10**1023, {"max_length": UPPER}), (-(10**1023), {"max_length": UPPER}),
+                           (10**1024, {"max_length": UPPER}), (2**3400, {"max_length": UPPER}),
+                           (2**3401, {"max_length": UPPER}),
+                           (10**1023, {"max_length": UPPER, INTEGER_DIGITS: UPPER}),
+                           (10**1024, {"max_length": UPPER, INTEGER_DIGITS: UPPER})]:  # fmt: skip
+        w.value(cases, f, "integer.long", "integer", value, options)
+    # The value of choice-length-limit.integer-bound.4, -1e127 refused for min, written under its
+    # options but the length it sets: refused for the default length first.
+    w.value(cases, f, "integer.long", "integer", -(10**127), {**INTEGRAL, "min": "0"})
 
 
 def anchors_84() -> None:

@@ -5,7 +5,8 @@ table of choices names, row by row, exactly the cases ``write_cases.choices`` fi
 It works out each read of a float a second way, with none of the writer's arithmetic: the overflow,
 the bounds and the nearest float; and each read of ``.nan`` to a binary64 or a binary32 with
 ``allow_special_values``: refused for its length where its length is broken, refused ``NAN`` at 0
-under a bound or a step, and read as the NaN otherwise. It works out each read of ``rational``,
+under a bound or a step, and read as the NaN otherwise; and that a read of a float refused ``NAN``
+or ``INFINITY`` is of a text that is that special value. It works out each read of ``rational``,
 ``complex``, ``hex-float`` and ``hex-float32``, of ltr8-io/ltr8-number#90, a second way: refused for
 its length where its length is broken; a special value whole that ``number`` would read with
 ``allow_special_values``, refused ``NAN`` or ``INFINITY`` at 0 with the switch off and
@@ -15,8 +16,11 @@ each write of ``binary64-text`` a second way, from the value's bits: ``.nan``, `
 integer's size, and each of ``uint64``, of ltr8-io/ltr8-number#84, a second way, from the text and
 the options alone: whether the options make a parser, and the length, the form, ``SPECIAL_VALUE``,
 ``DECIMAL``, the size, an integer's digits, ``RANGE``, the bounds and the step, in that order; and
-it holds the README's count of the cases of a ``bits`` below zero. Exits 1 on any fault, naming
-each.
+it holds the README's count of the cases of a ``bits`` below zero. It writes each value of
+``int64``, ``uint64`` and ``integer`` a second way, from the rule of a write and not from a read,
+``integer_write``, which the shared checker holds every ``value`` case of the three to; and it holds
+each accepted case's ``written`` to the value's one text, and the README's list of the spellings out
+of bounds to the accepted cases whose write that refuses. Exits 1 on any fault, naming each.
 
 usage: check.py [--cases DIR]
 
@@ -169,13 +173,20 @@ def formed(name: str, value, reasons=SYNTAX) -> lc.Format:
         defaults=LIMIT,
         value=value,
         options_refused=True,
+        digit_bounds=RUNS,
     )
 
 
+# Each option that bounds a run of digits, which every format a grammar reads takes, and the reason
+# a run past it gives, a reason of a read: the README's The bounds of a run of digits.
+RUNS = dict.fromkeys(write_cases.DIGIT_BOUNDS, "CHARACTER")
+
+
 def typed(
-    name: str, value, switch: str | None = None, reasons=TYPED, rules=frozenset()
+    name: str, value, switch: str | None = None, reasons=TYPED, rules=frozenset(), **writes
 ) -> lc.Format:
-    """A format a parser reads, with the bounds, the step, a switch and constraints of its own."""
+    """A format a parser reads, with the bounds, the step, a switch and constraints of its own;
+    given ``writes``, a format that writes too."""
     options = {**GRAMMAR, **BOUNDS, **SIZE}
     if switch:
         options[switch] = lc.a_bool
@@ -190,7 +201,125 @@ def typed(
         defaults=LIMIT | (rules & FLOAT_RULES),
         value=value,
         options_refused=True,
+        digit_bounds=RUNS,
+        **writes,
     )
+
+
+def integer_format(name: str, reasons) -> lc.Format:
+    """An integer read, which writes its value as RFC 8259's int. Of integer, max_length counts the
+    text, and of a decimal read with allow_integral_decimals the value's digits written out too."""
+    two = frozenset({"max_length"}) if name == "integer" else frozenset()
+    return typed(name, an_integer_of(name), "allow_integral_decimals", reasons, SIZED,
+                 writes=True, written=True, two_unit_lengths=two,
+                 write=integer_write(name))  # fmt: skip
+
+
+# The value an integer format writes: an integer of its range, in RFC 8259's int with no minus on a
+# zero, the one text each value has.
+CANONICAL = r"0|-?[1-9][0-9]*"
+
+
+def an_integer_of(fmt: str):
+    """A check of an integer of the format's range, as a value read answers it or a value to be
+    written states it: any integer for integer."""
+    shape = lc.a_string(CANONICAL)
+
+    def check(v):
+        fault = shape(v)
+        if fault:
+            return fault
+        if fmt in INTEGER_RANGES and not INTEGER_RANGES[fmt][0] <= int(v) <= INTEGER_RANGES[fmt][1]:
+            return f"an integer outside {fmt}'s range"
+        return None
+
+    return check
+
+
+INTEGER_RANGES = {"int64": (-(2**63), 2**63 - 1), "uint64": (0, 2**64 - 1)}
+
+
+def integer_write(fmt: str):
+    """The checker's own write of an integer format, from the rule of a write and not from a read:
+    the value's text is its sign and its digits; a length counts its code points, min_length then
+    max_length, the default 128; max_integer_digits counts its digits and is refused CHARACTER;
+    then the size, by its bits; then the bounds and the step. It answers and never raises."""
+
+    def write(value, options):
+        try:
+            v = int(value)
+            magnitude = "".join(reversed(digits_of(abs(v))))
+            text = ("-" if v < 0 else "") + magnitude
+            n = len(text)
+            if n < options.get("min_length", 0):
+                return ("constraint", "min_length", n)
+            if n > options.get("max_length", MOST_LENGTH):
+                return ("constraint", "max_length", n)
+            if len(magnitude) > options.get("max_integer_digits", n):
+                return ("reason", "CHARACTER")
+            if "size" in options:
+                bits, signed = options["size"]["bits"], options["size"]["signed"]
+                low, high = (-(1 << (bits - 1)), 1 << (bits - 1)) if signed else (0, 1 << bits)
+                if not low <= v < high:
+                    return ("constraint", "size", None)
+            low, high = INTEGER_RANGES.get(fmt, (v, v))
+            if not low <= v <= high:
+                return ("reason", "RANGE")
+            broken = broken_bound(options, Fraction(v))
+            return ("constraint", broken, None) if broken else ("written", text)
+        except Exception as e:  # an answer that names the fault, never a raise
+            return ("reason", f"no write of {value!r}: {type(e).__name__}")
+
+    return write
+
+
+def digits_of(n: int) -> list[str]:
+    """The decimal digits of a natural number, the lowest first."""
+    out = []
+    while True:
+        n, d = divmod(n, 10)
+        out.append("0123456789"[d])
+        if not n:
+            return out
+
+
+def decimal_text_write(value, options):
+    """The checker's own write of ``decimal-text``, from the README's Writing and not from the
+    writer's arithmetic: the digits dropped below ``max_fraction_digits`` by a division of the
+    unscaled value alone, a tie by ``rounding``; the digits before the point counted, a value of
+    more than ``max_integer_digits`` refused; trailing zeros dropped to ``min_fraction_digits``; no
+    sign on a zero. It answers and never raises."""
+    try:
+        unscaled, exponent = int(value["unscaled"]), int(value["exponent"])
+        magnitude, negative = abs(unscaled), unscaled < 0
+        most = options.get(write_cases.MOST_PLACES)
+        if most is not None and exponent < -most:
+            dropped = -most - exponent
+            if dropped > len(str(magnitude)) + 1:
+                magnitude = 0
+            else:
+                unit = 10**dropped
+                kept, rest = divmod(magnitude, unit)
+                half_even = options.get(write_cases.ROUNDING, "half_even") == "half_even"
+                up = 2 * rest > unit or (2 * rest == unit and (kept % 2 == 1 or not half_even))
+                magnitude = kept + 1 if up else kept
+            exponent = -most
+        digits = str(magnitude)
+        whole_count = len(digits) + exponent if magnitude else 0
+        if whole_count > options.get(write_cases.MOST_WHOLE, whole_count):
+            return ("constraint", write_cases.MOST_WHOLE, None)
+        if exponent >= 0:
+            whole, fraction = digits + "0" * exponent if magnitude else "0", ""
+        else:
+            padded = digits.rjust(-exponent + 1, "0")
+            whole, fraction = padded[:exponent], padded[exponent:]
+        whole = whole.lstrip("0") or "0"
+        fraction = fraction.rstrip("0")
+        fraction += "0" * (options.get(write_cases.LEAST_PLACES, 0) - len(fraction))
+        sign = "-" if negative and magnitude else ""
+        return ("written", sign + whole + ("." + fraction if fraction else ""))
+    except Exception as e:  # an answer that names the fault, never a raise
+        return ("reason", f"no write of {value!r}: {type(e).__name__}")
 
 
 def marks(case: dict) -> list[str]:
@@ -234,6 +363,7 @@ SPEC = lc.Spec(
             defaults=LIMIT,
             value=lc.an_object({"end": lc.an_int()}),
             options_refused=True,
+            digit_bounds=RUNS,
         ),
         "rational": formed("rational", A_RATIONAL, HELD),
         "complex": formed("complex", A_COMPLEX, HELD),
@@ -242,11 +372,9 @@ SPEC = lc.Spec(
             "hex-float32", lc.a_string(BITS32), "refuse_overflow", HELD, FLOAT_RULES
         ),
         "binary32": typed("binary32", lc.a_string(BITS32), "refuse_overflow", NUMBER, FLOAT_RULES),
-        "int64": typed("int64", lc.a_string(INTEGER), "allow_integral_decimals", rules=SIZED),
-        "integer": typed(
-            "integer", lc.a_string(INTEGER), "allow_integral_decimals", UNRANGED, SIZED
-        ),
-        "uint64": typed("uint64", lc.a_string(NATURAL), "allow_integral_decimals", rules=SIZED),
+        "int64": integer_format("int64", TYPED),
+        "integer": integer_format("integer", UNRANGED),
+        "uint64": integer_format("uint64", TYPED),
         "binary64": typed("binary64", lc.a_string(BITS), "refuse_overflow", NUMBER, FLOAT_RULES),
         "decimal": typed("decimal", A_DECIMAL, rules=frozenset({"exponent"})),
         "binary64-text": lc.Format(
@@ -256,7 +384,8 @@ SPEC = lc.Spec(
             write_cases.WRITER,
             reads=False,
             writes=True,
-            writer_options=True,
+            plain_write_options=frozenset(WRITER_OPTIONS),
+            write=decimal_text_write,
             options=WRITER_OPTIONS,
             constraints=frozenset({write_cases.MOST_WHOLE}),
             value=A_DECIMAL,
@@ -266,6 +395,21 @@ SPEC = lc.Spec(
     marks=marks,
 )
 assert all(re.fullmatch(DECIMAL, v) for c in write_cases.CONSTRAINT_OPTIONS for v in c.values())
+
+
+def each_case(cases: Path):
+    """Each case of each family file that parses as the contract's file, with its path: the
+    workings below run over every such file, whether or not the shared checker found a fault, and a
+    file that does not parse is the shared checker's to name."""
+    for path in lc.family_files(cases):
+        try:
+            data = json.loads(path.read_text(encoding="ascii"))
+        except (UnicodeDecodeError, ValueError):
+            continue
+        listed = data.get("cases") if isinstance(data, dict) else None
+        for case in listed if isinstance(listed, list) else []:
+            if isinstance(case, dict) and isinstance(case.get("format"), str):
+                yield path, case
 
 
 # The reads of a float, worked out a second way.
@@ -481,9 +625,9 @@ def nan_fault(case: dict) -> str | None:
     options = case.get("options", {})
     length = len(case["input"])
     if length < options.get("min_length", 0):
-        wanted = {"constraint": "min_length"}
+        wanted = {"constraint": "min_length", "count": length}
     elif length > options.get("max_length", MOST_LENGTH):
-        wanted = {"constraint": "max_length"}
+        wanted = {"constraint": "max_length", "count": length}
     elif any(b in options for b in BOUNDS):
         wanted = {"reason": "NAN", "index": 0}
     else:
@@ -496,49 +640,56 @@ def nan_fault(case: dict) -> str | None:
 def float_faults(cases: Path) -> tuple[int, list[str]]:
     """How many reads of a float were worked out, and the faults found in them."""
     count, faults = 0, []
-    for path in lc.family_files(cases):
-        for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
-            refused, options = case.get("refused", {}), case.get("options", {})
-            if case["format"] in CODES and (
-                "options" in refused or not made(options, case["format"])
-            ):
-                # Options that make no parser, a bound that rounds to an infinity among them, and
-                # a read under options that make none.
-                count += 1
-                if made(options, case["format"]) == ("options" in refused):
-                    faults.append(f"{path.name}: {case['id']}: options that make a parser, or"
-                                  " not, otherwise than the README says")  # fmt: skip
-                continue
-            if (
-                case["format"] in ("binary64", "binary32")
-                and case.get("input") == ".nan"
-                and options.get("allow_special_values")
-                and "options" not in refused
-            ):
-                count += 1
-                fault = nan_fault(case)
-                if fault:
-                    faults.append(f"{path.name}: {case['id']}: {fault}")
-                continue
-            if case["format"] in CODES and refused == {"constraint": "refuse_overflow"}:
-                # Every case refused for the overflow is worked out, whatever refuses it first.
-                count += 1
-                fault = overflow_fault(case)
-                if fault:
-                    faults.append(f"{path.name}: {case['id']}: {fault}")
-                continue
-            if (
-                case["format"] not in CODES
-                or refused.get("reason") in NUMBER
-                or (case["format"] in HEX_FLOATS and refused.get("reason") == "SPECIAL_VALUE")
-                or refused.get("constraint") in LENGTHS
-                or "options" in refused
-            ):
-                continue
+    for path, case in each_case(cases):
+        refused, options = case.get("refused", {}), case.get("options", {})
+        if case["format"] in CODES and ("options" in refused or not made(options, case["format"])):
+            # Options that make no parser, a bound that rounds to an infinity among them, and
+            # a read under options that make none.
             count += 1
-            fault = float_fault(case)
+            if made(options, case["format"]) == ("options" in refused):
+                faults.append(f"{path.name}: {case['id']}: options that make a parser, or"
+                              " not, otherwise than the README says")  # fmt: skip
+            continue
+        if (
+            case["format"] in ("binary64", "binary32")
+            and case.get("input") == ".nan"
+            and options.get("allow_special_values")
+            and "options" not in refused
+        ):
+            count += 1
+            fault = nan_fault(case)
             if fault:
                 faults.append(f"{path.name}: {case['id']}: {fault}")
+            continue
+        if case["format"] in CODES and refused == {"constraint": "refuse_overflow"}:
+            # Every case refused for the overflow is worked out, whatever refuses it first.
+            count += 1
+            fault = overflow_fault(case)
+            if fault:
+                faults.append(f"{path.name}: {case['id']}: {fault}")
+            continue
+        if case["format"] in CODES and refused.get("reason") in SPECIAL:
+            # A refusal for a special value is of a text that is one: NAN of .nan, INFINITY of
+            # an infinity, either sign.
+            count += 1
+            said = WRITTEN.fullmatch(case["input"].replace("_", "").lower())
+            special = said.group(2) if said else None
+            if (special == ".nan") != (refused["reason"] == "NAN") or special is None:
+                faults.append(f"{path.name}: {case['id']}: refused {refused['reason']},"
+                              " of a text that is not that special value")  # fmt: skip
+            continue
+        if (
+            case["format"] not in CODES
+            or refused.get("reason") in NUMBER
+            or (case["format"] in HEX_FLOATS and refused.get("reason") == "SPECIAL_VALUE")
+            or refused.get("constraint") in LENGTHS
+            or "options" in refused
+        ):
+            continue
+        count += 1
+        fault = float_fault(case)
+        if fault:
+            faults.append(f"{path.name}: {case['id']}: {fault}")
     return count, faults
 
 
@@ -554,9 +705,9 @@ def held_fault(case: dict) -> str | None:
     the step and ``refuse_overflow``; and every other text is refused for none of those three."""
     options, text = case.get("options", {}), case["input"]
     if len(text) < options.get("min_length", 0):
-        wanted = {"constraint": "min_length"}
+        wanted = {"constraint": "min_length", "count": len(text)}
     elif len(text) > options.get("max_length", MOST_LENGTH):
-        wanted = {"constraint": "max_length"}
+        wanted = {"constraint": "max_length", "count": len(text)}
     else:
         read = recognized(text, options)
         if read[0] != "special":
@@ -570,18 +721,17 @@ def held_faults(cases: Path) -> tuple[int, list[str]]:
     """How many reads of rational, complex and the hexadecimal floats were worked out, and the
     faults found in them."""
     count, faults = 0, []
-    for path in lc.family_files(cases):
-        for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
-            if (
-                case["format"] not in HOLDS_NONE
-                or not isinstance(case.get("input"), str)
-                or "options" in case.get("refused", {})
-            ):
-                continue
-            count += 1
-            fault = held_fault(case)
-            if fault:
-                faults.append(f"{path.name}: {case['id']}: {fault}")
+    for path, case in each_case(cases):
+        if (
+            case["format"] not in HOLDS_NONE
+            or not isinstance(case.get("input"), str)
+            or "options" in case.get("refused", {})
+        ):
+            continue
+        count += 1
+        fault = held_fault(case)
+        if fault:
+            faults.append(f"{path.name}: {case['id']}: {fault}")
     return count, faults
 
 
@@ -837,9 +987,9 @@ def integer_answer(fmt: str, text: str, options: dict) -> dict:
     """What a read of an integer answers, as ``{"refused": ...}``, ``{"accepted": ...}``, or
     ``{"syntax": True}`` where the grammar refuses the text at an index not worked out here."""
     if len(text) < options.get("min_length", 0):
-        return {"refused": {"constraint": "min_length"}}
+        return {"refused": {"constraint": "min_length", "count": len(text)}}
     if len(text) > options.get("max_length", MOST_LENGTH):
-        return {"refused": {"constraint": "max_length"}}
+        return {"refused": {"constraint": "max_length", "count": len(text)}}
     read = numeral(text, options)
     if read[0] == "syntax":
         if len(read) == 3:
@@ -873,6 +1023,8 @@ def integer_answer(fmt: str, text: str, options: dict) -> dict:
     # An integer's value's digits are held to max_length where an exponent makes them, and a
     # based integer by its text alone.
     most = options.get("max_length", MOST_LENGTH)
+    # Its text is within the bound, so the refusal holds no count: the owner's ruling, the README's
+    # The length of a text.
     if fmt == "integer" and marker is not None and (vast or len(str(abs(value))) > most):
         return {"refused": {"constraint": "max_length"}}
     if fmt in TYPE_RANGES and (vast or not TYPE_RANGES[fmt][0] <= value <= TYPE_RANGES[fmt][1]):
@@ -884,9 +1036,9 @@ def integer_answer(fmt: str, text: str, options: dict) -> dict:
 def decimal_answer(text: str, options: dict) -> dict | None:
     """What a read of a decimal answers, as with no size; None where the grammar refuses it."""
     if len(text) < options.get("min_length", 0):
-        return {"refused": {"constraint": "min_length"}}
+        return {"refused": {"constraint": "min_length", "count": len(text)}}
     if len(text) > options.get("max_length", MOST_LENGTH):
-        return {"refused": {"constraint": "max_length"}}
+        return {"refused": {"constraint": "max_length", "count": len(text)}}
     read = numeral(text, options)
     if read[0] == "special":
         return {"refused": {"reason": read[1], "index": 0}}
@@ -941,21 +1093,128 @@ def size_faults(cases: Path, readme: Path) -> tuple[int, list[str]]:
     """How many cases of a size or of uint64 were worked out, and the faults found in them and in
     the figures the README states of them."""
     count, faults, negative = 0, [], 0
-    for path in lc.family_files(cases):
-        for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
-            options = case.get("options", {})
-            if "size" not in options and case["format"] != "uint64":
-                continue
-            count += 1
-            if "size" in options and options["size"]["bits"] < 0:
-                negative += 1
-            fault = size_fault(case)
-            if fault:
-                faults.append(f"{path.name}: {case['id']}: {fault}")
+    for path, case in each_case(cases):
+        options = case.get("options", {})
+        if "size" not in options and case["format"] != "uint64":
+            continue
+        count += 1
+        if "size" in options and options["size"]["bits"] < 0:
+            negative += 1
+        fault = size_fault(case)
+        if fault:
+            faults.append(f"{path.name}: {case['id']}: {fault}")
     text = readme.read_text(encoding="utf-8").replace("\n", " ")
     stated = [int(m.replace(",", "")) for m in NEGATIVE_BITS.findall(text)]
     if stated != [negative]:
         faults.append(f"README.md: {negative:,} cases give a bits below zero, not {stated}")
+    return count, faults
+
+
+# The writes of the integer formats, worked out a second way: each accepted case's written is the
+# value read in its one text, and the write of that value under the case's options, by the checker's
+# own write, is refused exactly for the cases the README lists as spellings out of bounds.
+SPELT = "the contract's spelling out of bounds:"
+COUNTS_IN_WORDS = {18: "Eighteen", 39: "Thirty-nine"}
+SMALL_IN_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
+ON_THE_VALUE = ("max_length", *write_cases.BOUNDS, "size")
+
+
+def again_ids(ids: list[str]) -> str:
+    """Ids as the README lists them: the first whole, each other by its last part where it shares
+    the rest, the last after ``and``."""
+    stem = ids[0].rsplit(".", 1)[0]
+    shown = [ids[0], *(f".{i.rsplit('.', 1)[1]}" if i.rsplit(".", 1)[0] == stem else i
+                       for i in ids[1:])]  # fmt: skip
+    return (
+        f"`{shown[0]}`"
+        if len(shown) == 1
+        else (", ".join(f"`{i}`" for i in shown[:-1]) + f" and `{shown[-1]}`")
+    )
+
+
+def two_unit_faults(uncounted: list[dict], prose: str) -> list[str]:
+    """The README's figures of integer's max_length with no count, against the cases, each stated
+    once: how many, and those read again at the default whose write is refused for max_length with
+    a count past the case's bound, by this checker's own read and write."""
+    again, faults = [], []
+    for case in uncounted:
+        options = case.get("options", {})
+        kept = {k: v for k, v in options.items() if k not in ON_THE_VALUE}
+        answer = integer_answer("integer", case["input"], kept)
+        if "accepted" not in answer:
+            continue
+        again.append(case["id"])
+        written = integer_write("integer")(answer["accepted"], options)
+        bound = options.get("max_length", MOST_LENGTH)
+        if written[:2] != ("constraint", "max_length") or not written[2] > bound:
+            faults.append(f"{case['id']}: written again {written}, not refused for max_length past"
+                          f" {bound}")  # fmt: skip
+    n, k = len(uncounted), len(again)
+    stated = [
+        f"{COUNTS_IN_WORDS.get(n, f'{n:,}')} cases of `integer` are so.",
+        f"Of the {n} refused for `max_length` with no count,",
+        f"the read again at the default gives a value to {SMALL_IN_WORDS.get(k, str(k))},"
+        f" {again_ids(again)},"
+        if again
+        else "the read again at the default gives no value,",
+        f"the other {n - k} are refused again,",
+        f"The {n} refusals of `integer` for `max_length` that hold no count",
+    ]
+    for sentence in stated:
+        times = prose.count(sentence)
+        if times != 1:
+            faults.append(f"README.md: {sentence!r} is stated {times} times, not once")
+    return faults
+
+
+def integer_write_faults(cases: Path, readme: Path) -> tuple[int, list[str]]:
+    """How many accepted cases of an integer format were written a second way, and the faults: a
+    ``written`` other than the value's text, and the README's list of the spellings out of bounds
+    against the cases whose write of the value read is refused, both ways."""
+    count, faults, spelt = 0, [], []
+    for path, case in each_case(cases):
+        if case["format"] not in INTEGER_READS or "accepted" not in case:
+            continue
+        count += 1
+        value = int(case["accepted"])
+        text = ("-" if value < 0 else "") + "".join(reversed(digits_of(abs(value))))
+        if case["written"] != text:
+            faults.append(f"{path.name}: {case['id']}: written {case['written']!r}, not {text!r}")
+        answer = integer_write(case["format"])(case["accepted"], case.get("options", {}))
+        if answer[0] != "written":
+            spelt.append(case["id"])
+    # Of integer's max_length, a count where the text breaks the bound and none where the value's
+    # digits written out broke it: the owner's ruling, the README's The length of a text.
+    uncounted = []
+    for path, case in each_case(cases):
+        refused = case.get("refused", {})
+        if case["format"] != "integer" or refused.get("constraint") != "max_length":
+            continue
+        if "input" not in case:
+            continue
+        count += 1
+        if "count" not in refused:
+            uncounted.append(case)
+        broken = len(case["input"]) > case.get("options", {}).get("max_length", MOST_LENGTH)
+        if broken != ("count" in refused):
+            which = (
+                "no count, where its text breaks" if broken else "a count, where its text is within"
+            )
+            faults.append(f"{path.name}: {case['id']}: {which} the bound")
+    prose = " ".join(readme.read_text(encoding="utf-8").split())
+    if SPELT not in prose:
+        return count, [*faults, f"README.md: no list after {SPELT!r}"]
+    listed = re.findall(r"`([^`]+)`", prose.split(SPELT, 1)[1].split(". A reader", 1)[0])
+    faults += [f"README.md: {i} is listed as a spelling out of bounds {listed.count(i)} times"
+               for i in sorted(set(listed)) if listed.count(i) > 1]  # fmt: skip
+    faults += two_unit_faults(uncounted, prose)
+    faults += [f"README.md: {i} is listed as a spelling out of bounds, and is none"
+               for i in listed if i not in spelt]  # fmt: skip
+    faults += [f"README.md: {i}, a spelling out of bounds, is not listed"
+               for i in spelt if i not in listed]  # fmt: skip
+    words = COUNTS_IN_WORDS.get(len(spelt), f"{len(spelt):,}")
+    if f"{words} accepted cases state a `written`" not in prose:
+        faults.append(f"README.md: the spellings out of bounds are not said to be {words}")
     return count, faults
 
 
@@ -983,13 +1242,12 @@ def binary64_text_fault(case: dict) -> str | None:
 def binary64_text_faults(cases: Path) -> tuple[int, list[str]]:
     """How many writes of ``binary64-text`` were worked out, and the faults found in them."""
     count, faults = 0, []
-    for path in lc.family_files(cases):
-        for case in json.loads(path.read_text(encoding="ascii"))["cases"]:
-            if case["format"] == "binary64-text":
-                count += 1
-                fault = binary64_text_fault(case)
-                if fault:
-                    faults.append(f"{path.name}: {case['id']}: {fault}")
+    for path, case in each_case(cases):
+        if case["format"] == "binary64-text":
+            count += 1
+            fault = binary64_text_fault(case)
+            if fault:
+                faults.append(f"{path.name}: {case['id']}: {fault}")
     return count, faults
 
 
@@ -1020,29 +1278,42 @@ def main() -> None:
     parser.add_argument("--cases", type=Path)
     args = parser.parse_args()
     cases = args.cases or HERE.parent / "cases"
+    shared = 0
     if not args.cases:
         faults = choice_faults(cases / "README.md")
         print(*faults, sep="\n")
-        if faults:
-            sys.exit(1)
+        shared = 1 if faults else 0
     try:
         lc.main_check(SPEC, cases, None if args.cases else write_cases.families)
     except SystemExit as end:
-        if end.code:
-            raise
-    # The suite is of the contract's form, so each case can be taken apart.
-    count, faults = float_faults(cases)
+        # The shared checker has printed its faults; the workings below run all the same, over each
+        # file that parses, so that one run names every fault of a copy.
+        shared = 1 if end.code else shared
+    count, faults = guarded(float_faults, cases)
     print(*faults, f"{count:,} reads of a float worked out: {len(faults)} faults", sep="\n")
-    sized, size_found = size_faults(cases, cases / "README.md")
+    sized, size_found = guarded(size_faults, cases, cases / "README.md")
     print(*size_found[:200], f"{sized:,} cases of a size or of uint64 worked out:"
           f" {len(size_found)} faults", sep="\n")  # fmt: skip
-    held, held_found = held_faults(cases)
+    held, held_found = guarded(held_faults, cases)
     print(*held_found[:200], f"{held:,} reads of a production that holds no special value worked"
           f" out: {len(held_found)} faults", sep="\n")  # fmt: skip
-    texts, text_found = binary64_text_faults(cases)
+    texts, text_found = guarded(binary64_text_faults, cases)
     print(*text_found, f"{texts:,} writes of binary64-text worked out: {len(text_found)} faults",
           sep="\n")  # fmt: skip
-    sys.exit(1 if faults or size_found or held_found or text_found else 0)
+    integers, integer_found = guarded(integer_write_faults, cases, cases / "README.md")
+    print(*integer_found[:200], f"{integers:,} writes of an integer read worked out:"
+          f" {len(integer_found)} faults", sep="\n")  # fmt: skip
+    found = faults or size_found or held_found or text_found or integer_found
+    sys.exit(1 if shared or found else 0)
+
+
+def guarded(working, *args) -> tuple[int, list[str]]:
+    """A working's count and faults; a working that stops on a case it cannot take apart, which a
+    fault the shared checker names may leave, is a fault itself, and the next working runs."""
+    try:
+        return working(*args)
+    except Exception as e:  # each working's guard: its stop is reported, and the others go on
+        return 0, [f"{working.__name__} stopped: {type(e).__name__}: {e}"]
 
 
 if __name__ == "__main__":
