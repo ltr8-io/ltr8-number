@@ -408,6 +408,9 @@ def judged_text(text: str, options: dict):
         return None if read[1] == "SPECIAL_VALUE" else ("reason", read[1])
     if read[0] == "syntax" and len(read) > 1:
         return ("reason", read[1])
+    if read == ("syntax",) and any(b in options for b in write_cases.DIGIT_BOUNDS):
+        # A text written is well formed: what refuses it is a run of digits past its bound.
+        return ("reason", "CHARACTER")
     if read[0] != "number":
         return ("reason", f"a text written that the grammar does not read: {text!r}")
     return None
@@ -454,17 +457,25 @@ def float_write(fmt: str):
     return write
 
 
+def decimal_held(unscaled: int, exponent: int, plain: bool) -> tuple[int, int]:
+    """The decimal a write keeps where a read under the same options gives it back, and otherwise
+    the same number in the layout the read takes: a zero of no power of ten above 0 and its places
+    clamped at the read's own, and under ``refuse_exponent`` a power of ten above 0 written out."""
+    if unscaled == 0:
+        return 0, min(max(exponent, LEAST_EXPONENT), 0)
+    if exponent > 0 and plain:
+        return unscaled * 10**exponent, 0
+    return unscaled, exponent
+
+
 def decimal_text_of(unscaled: int, exponent: int, plain: bool) -> str:
     """The README's spelling of a decimal: the scientific string of the General Decimal Arithmetic,
-    with a lowercase ``e`` and a signed exponent, or plain digits. A point the owner has yet to
-    rule raises ``LookupError``."""
+    with a lowercase ``e`` and a signed exponent, or plain digits, of the decimal
+    ``decimal_held`` gives."""
+    unscaled, exponent = decimal_held(unscaled, exponent, plain)
     digits = "".join(reversed(digits_of(abs(unscaled))))
     sign = "-" if unscaled < 0 else ""
     adjusted = exponent + len(digits) - 1
-    if exponent > 0 and (unscaled == 0 or plain):
-        raise LookupError("a point the owner has yet to rule")
-    if unscaled == 0 and exponent < LEAST_EXPONENT:
-        raise LookupError("a point the owner has yet to rule")
     if exponent == 0:
         return sign + digits
     if exponent < 0 and (plain or adjusted >= LEAST_ADJUSTED):
@@ -481,8 +492,13 @@ def decimal_write(value, options):
     of it, which must give the value back. It answers and never raises."""
     try:
         unscaled, exponent = int(value["unscaled"]), int(value["exponent"])
-        text = decimal_text_of(unscaled, exponent, options.get("refuse_exponent") is True)
+        plain = options.get("refuse_exponent") is True
+        text = decimal_text_of(unscaled, exponent, plain)
+        unscaled, exponent = decimal_held(unscaled, exponent, plain)
         answer = decimal_answer(text, options)
+        if answer is None and any(b in options for b in write_cases.DIGIT_BOUNDS):
+            # A text written is well formed: what refuses it is a run of digits past its bound.
+            return ("reason", "CHARACTER")
         if answer is None:
             return ("reason", f"a text written that the grammar does not read: {text!r}")
         if "refused" in answer:
@@ -889,6 +905,8 @@ def float_faults(cases: Path) -> tuple[int, list[str]]:
     """How many reads of a float were worked out, and the faults found in them."""
     count, faults = 0, []
     for path, case in each_case(cases):
+        if "value" in case:
+            continue  # a write, which float_writes works out
         refused, options = case.get("refused", {}), case.get("options", {})
         if case["format"] in CODES and ("options" in refused or not made(options, case["format"])):
             # Options that make no parser, a bound that rounds to an infinity among them, and
@@ -1466,6 +1484,92 @@ def integer_write_faults(cases: Path, readme: Path) -> tuple[int, list[str]]:
     return count, faults
 
 
+# The writes of the other formats that write a read's value, worked out a second way: each accepted
+# case's written is the checker's own spelling of the value read, and the write of that value under
+# the case's options is refused exactly for the cases the README lists after OTHER_SPELT; each of
+# those refused for the step has a case that reads its written text under its options, refused for
+# the step.
+OTHER_SPELT = "the spellings out of bounds of the other formats that write:"
+OTHER_WRITES = {
+    "binary64": float_write("binary64"),
+    "binary32": float_write("binary32"),
+    "decimal": decimal_write,
+    "complex": complex_write,
+}
+# The options a write of a value is judged by, which a spelling leaves out.
+JUDGING = ("min_length", "max_length", *write_cases.DIGIT_BOUNDS, *write_cases.BOUNDS)
+
+
+def complex_read(accepted: dict, options: dict) -> dict:
+    """The complex number a read's form holds, each part read by this checker's own read of a
+    decimal under the case's options, those that judge left out and the length the part's own, its
+    sign applied, and a part not written zero."""
+    kept = {k: v for k, v in options.items() if k not in JUDGING}
+    parts = {}
+    for part in ("real", "imaginary"):
+        held = {"exponent": "0", "unscaled": "0"}
+        if part in accepted:
+            text = accepted[part]
+            held = dict(decimal_answer(text, {**kept, "max_length": len(text)})["accepted"])
+            if accepted.get(f"{part}_sign") == "-":
+                held["unscaled"] = str(-int(held["unscaled"]))
+        parts[part] = held
+    return parts
+
+
+def other_write_faults(cases: Path, readme: Path) -> tuple[int, list[str]]:
+    """How many accepted cases of a float, a decimal or a complex were written a second way, and the
+    faults: a ``written`` other than the checker's own spelling, the README's list after
+    OTHER_SPELT against the cases whose write of the value read is refused, both ways, and a step
+    so refused with no case of its text refused for it."""
+    count, faults, spelt, stepped, reads = 0, [], [], [], set()
+    for path, case in each_case(cases):
+        fmt, options = case["format"], case.get("options", {})
+        if "input" in case and case.get("refused") == {"constraint": "multiple_of"}:
+            reads.add((fmt, case["input"], json.dumps(options, sort_keys=True)))
+        if fmt not in OTHER_WRITES or "accepted" not in case:
+            continue
+        count += 1
+        value = case["accepted"]
+        if fmt == "complex":
+            value = complex_read(value, options)
+        # The spelling alone: no bound judges it, and no length, not even the default.
+        spelling = {**{k: v for k, v in options.items() if k not in JUDGING}, "max_length": 10**9}
+        if fmt in CODES:
+            spelling["allow_special_values"] = True
+        text = OTHER_WRITES[fmt](value, spelling)
+        if text != ("written", case.get("written")):
+            faults.append(f"{path.name}: {case['id']}: written {case.get('written')!r}, the"
+                          f" checker's spelling {text}")  # fmt: skip
+        answer = OTHER_WRITES[fmt](value, options)
+        if answer[0] != "written":
+            spelt.append(case["id"])
+            if answer[:2] == ("constraint", "multiple_of"):
+                stepped.append(
+                    (case["id"], fmt, case["written"], json.dumps(options, sort_keys=True))
+                )
+    for i, fmt, written, options in stepped:
+        if (fmt, written, options) not in reads:
+            faults.append(f"{i}: its write refused for the step, and no case reads {written!r}"
+                          " refused for it")  # fmt: skip
+    prose = " ".join(readme.read_text(encoding="utf-8").split())
+    if OTHER_SPELT not in prose:
+        return count, [*faults, f"README.md: no list after {OTHER_SPELT!r}"]
+    listed = re.findall(r"`([^`]+)`", prose.split(OTHER_SPELT, 1)[1].split(". A reader", 1)[0])
+    faults += [f"README.md: {i} is listed after {OTHER_SPELT!r} {listed.count(i)} times"
+               for i in sorted(set(listed)) if listed.count(i) > 1]  # fmt: skip
+    faults += [f"README.md: {i} is listed as a spelling out of bounds, and is none"
+               for i in listed if i not in spelt]  # fmt: skip
+    faults += [f"README.md: {i}, a spelling out of bounds, is not listed"
+               for i in spelt if i not in listed]  # fmt: skip
+    words = f"{len(spelt):,} accepted cases of the other formats that write state a `written`"
+    if words not in prose:
+        faults.append(
+            f"README.md: the other spellings out of bounds are not said to be {len(spelt)}"
+        )
+    return count, faults
+
+
 # The special binary64 values a write states, worked out a second way: the spelling of each value's
 # bits, read by struct, and the text read back by the reading above under allow_special_values
 # alone. A finite binary64 is written in the port's own spelling, which no case states.
@@ -1551,7 +1655,10 @@ def main() -> None:
     integers, integer_found = guarded(integer_write_faults, cases, cases / "README.md")
     print(*integer_found[:200], f"{integers:,} writes of an integer read worked out:"
           f" {len(integer_found)} faults", sep="\n")  # fmt: skip
-    found = faults or size_found or held_found or text_found or integer_found
+    others, other_found = guarded(other_write_faults, cases, cases / "README.md")
+    print(*other_found[:200], f"{others:,} writes of a float, a decimal or a complex read worked"
+          f" out: {len(other_found)} faults", sep="\n")  # fmt: skip
+    found = faults or size_found or held_found or text_found or integer_found or other_found
     sys.exit(1 if shared or found else 0)
 
 

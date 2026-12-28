@@ -3369,6 +3369,9 @@ H64, H64_UP = (
 # Just above the point halfway between 1 and the next binary32: once rounded, that next binary32;
 # rounded to a binary64 first, the point itself, and then 1.
 H32, H32_ONCE = "1.000000059604644775390625", "1.0000000596046447753906251"
+# Just below the point halfway between 1 + 2^-23 and 1 + 2^-22: once rounded, the first; rounded
+# twice, the point itself, a binary64, and then the even one, the second.
+H32_LOW_TWICE = "1.0000001788139343261718749"
 G64, G64_PAST, G64_INF = (
     "1.7976931348623157e308",
     "1.7976931348623158e308",
@@ -3466,6 +3469,8 @@ ROUNDED_EDGES = {
         ({"exclusive_max": "-" + G32}, ["-1e39", "-" + G32]),
         ({"min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, ["1"]),
         ({**F_SIZE, "min": "0.999999999", "max": "0.9999999999", "multiple_of": "1"}, ["1"]),
+        # A lower bound that a binary32 rounded twice moves past the text: 1 + 2^-23 exactly.
+        ({"min": H32_LOW_TWICE}, ["1.00000011920928955078125"]),
     ],
     "hex-float": [
         ({"exclusive_min": "1"}, ["0x1.00000000000000001p0", "0x1.0000000000001p0"]),
@@ -3628,6 +3633,18 @@ def at_a_bound(w: Writer) -> None:
         for options, texts in edges:
             for text in texts:
                 w.case(cases, name, f"{fmt}.rounded", fmt, text, options)
+    # The text written of each value read whose step judges that text and refuses it, read under
+    # the same options: refused for the step, so that a reader knows the write of the value read is
+    # refused without working the step out.
+    for case in list(cases):
+        if case["format"] in FLOAT_WRITES and "accepted" in case:
+            options = case.get("options", {})
+            answer = write_value(case["format"], case["accepted"], options)
+            if answer[:2] == ("constraint", "multiple_of"):
+                partner = w.case(cases, name, f"{case['format']}.step-written", case["format"],
+                                 case["written"], options)  # fmt: skip
+                if partner.get("refused") != {"constraint": "multiple_of"}:
+                    raise SystemExit(f"{partner['id']}: the text written is not refused its step")
 
 
 # A text of each format that reads one, and each kind of octets that are no UTF-8 of a text: one that
@@ -4090,6 +4107,10 @@ def named(w: Writer, cases: list[dict]) -> None:
         for setting, given in [("off", JSON), ("on", SV)]:
             for text, options in held:
                 w.case(cases, name, f"named.{fmt}.order.{setting}", fmt, text, {**options, **given})
+        # The switch given false: the read with it off, and the capability marked.
+        plain = {"rational": "1/2", "complex": "1+2i"}.get(fmt, "0x1p0")
+        for text in [*NAMED_TEXTS[:5], plain]:
+            w.case(cases, name, f"named.{fmt}.false", fmt, text, {SPECIAL: False}, (SPECIAL,))
 
 
 # A NaN under a bound or a step, to each typed read: a float refuses it NAN at its start, as without
