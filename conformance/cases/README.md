@@ -117,7 +117,10 @@ A case is a JSON object with these keys, in this order:
     `options`, or under none where it holds none.
 - Then:
   - with `input` or `octets`, exactly one of `refused` and `accepted`, and `written` beside
-    `accepted` exactly when this README says the format writes;
+    `accepted` exactly where this README says, of the format, that an accepted read holds it. A
+    format may write values, through `value` cases, while its reads hold none, as where two hosts'
+    types write two texts for one value read: one that reduces a rational and one that keeps its
+    terms as read;
   - with `value`, exactly one of `refused` and `written`;
   - with none of the three, `refused`, holding `options`: the options build no parser.
 - `refused`: an object with exactly one of these, in this order:
@@ -318,13 +321,15 @@ refusal is compared. A write that refuses with another kind than this, or with a
 constraint, fails the case, and so does one that refuses where the case states `written`, or writes
 where it states a refusal. A port that declares `write_reasons` is held to the verdict alone.
 
-**A spelling out of bounds.** A case may hold a bound that judges a text's spelling, a length or a
-run of digits, by setting it or by its default, which the text read keeps and `written` breaks: a
-duration read from `P1D` under a `max_length` of 3 is written `PT24H`. Then the write of the value
-read is refused for that bound. For a length, it is refused with the constraint the bound is named
-for, and the code points of `written` as its `count`. For a run of digits, it is refused with the
-reason this README gives the bound, and no index is compared. This README names each option of a
-format that bounds a run of digits, and the reason a run out of bounds gives, under the heading
+**A spelling out of bounds.** A case may hold a bound that judges a text's spelling, a length, a run
+of digits or a text's exact value, by setting it or, but for a text's exact value, by its default,
+which the text read keeps and `written` breaks: a duration read from `P1D` under a `max_length` of 3
+is written `PT24H`. Then the write of the value read is refused for that bound. For a length, it is
+refused with the constraint the bound is named for, and the code points of `written` as its `count`.
+For a run of digits, it is refused with the reason this README gives the bound, and no index is
+compared. For a text's exact value, it is refused with the constraint the bound is named for, and no
+count, where the suite states it so (below). This README names each option of a format that bounds a
+run of digits, and the reason a run out of bounds gives, under the heading
 `## The bounds of a run of digits`, outside this contract, in a table of `Option`, `Of` and
 `Reason`: the option in backquotes, the formats, each in backquotes, and the reason, a reason of a
 read, in backquotes. The hub's checker holds the table and the bounds its `check.py` names to each
@@ -333,6 +338,24 @@ bound, the parser made with the case's options but that one writes exactly `writ
 bound is a default, the reader asks of `written` the refused write alone, since the case states no
 figure to lift the default to. A length that this README says counts the value judges no spelling,
 and is no part of this exception: the value read is the value written.
+
+A bound may judge a text's exact value where the value read is rounded, as a step does: a text that
+is a multiple of the step may be read as a value whose own text is not. This README names each such
+option of a format under the heading `## The bounds of a text's exact value`, outside this contract,
+in a table of `Option` and `Of`: the option in backquotes, and the formats, each in backquotes. Such
+a bound has no default. The hub's checker holds the table and the bounds its `check.py` names to
+each other, and faults such a bound that has a default. For an accepted case that sets such a bound
+and holds `written`, the parser made with the case's options but that one writes exactly `written`,
+and the write under the case's options follows the rule of a write: it refuses as the read of
+`written` under those options refuses. The suite states that read. Where the write is refused, it
+holds a case of the same format and options whose `input` is that `written`, and whose `refused` is
+that bound alone. A reader looks for it by its format, its options and its text among the cases
+refused for that bound: the accepted case itself, whose `written` may be its `input`, is none, and
+nor is a case of another format or of other options. Where there is one so refused, the reader
+expects the write of the value read refused for that constraint, and compares no count; where there
+is none, the write writes `written`. A reader computes no step. Where the hub gives its own `write`,
+the hub's checker holds that each accepted case whose value it refuses for such a bound has that
+case.
 
 **A write of a text.** For every case with `input`, a port that has a write of a text asks it of the
 parser the case is asked of. Where the case is accepted, the write appends the input exactly as
@@ -346,10 +369,16 @@ format, and not of each case, no case of the format holds `written` or `value`, 
 of its value is asked as the write of that text.
 
 The suite asks a write of a value only of a value a read gives or a `value` case states. A hub
-states, for each constraint of a format that writes a value, at least one `value` case refused for
-it, and the hub's checker holds it, so that a write that skips a judgement of its format fails. The
-write again of a value refused for a constraint on the value reaches such a write too. A write that
-skips a judgement only on a path that no case reaches passes still, and a port's own tests hold it.
+states, for each constraint of a format that writes a value, that a write of a value can break, at
+least one `value` case refused for it, and the hub's checker holds it, so that a write that skips a
+judgement of its format fails. The write again of a value refused for a constraint on the value
+reaches such a write too. A write that skips a judgement only on a path that no case reaches passes
+still, and a port's own tests hold it. This README lists each constraint of a format that writes a
+value that no write of a value can break, and why, under the heading
+`## The constraints no write breaks`, outside this contract, in a table of `Constraint`, `Of` and a
+last cell that says why: the constraint in backquotes, and the formats, each in backquotes. No
+`value` case is refused for one, and the hub's checker holds both. A README with none has no such
+section.
 
 **A write by parts.** Which parts a write takes, and in which types, is each port's own, as a
 read's value function is, and no case states them. A port that has a write by parts asks it of
@@ -391,6 +420,9 @@ its sink. A comparison that no planted answer fails compares nothing. The tests 
   ends whatever the library answers, and a test plants each answer that would keep it going: a start
   before the last end, an end not past its start, and an end past the range. A fault of the library
   fails a case by name, and does not hang the run or exhaust its memory;
+- the case a reader takes as the partner of a bound of a text's exact value is one refused for that
+  bound: an accepted case whose `written` is its `input` is not taken for its own partner, and a
+  case of another format or of other options is not taken;
 - this README's sections are checked inside the entry point that every test uses.
 
 **A writer's reason** is a reason this README lists under the heading `## The writer's reasons`, and
@@ -1621,18 +1653,18 @@ them: a zero is written as A decimal below says.
   case refused for a bound is read again with the bounds left out, and its value written under all
   the case's options is refused for that bound, or for a length the case sets. The writer stops on
   one that is not.
-- **The step and a write.** A float's text need not be a multiple of the step where the text read
-  was: the float is the same, and the exact values differ. Four accepted cases are so,
-  `at-a-bound.binary64.rounded.85`, `.87`, `.91` and `.93`:
+- **The step and a write.** A float's step judges the text's exact value, a bound of a text's
+  exact value (The bounds of a text's exact value), and a float's text need not be a multiple of the
+  step where the text read was: the float is the same, and the exact values differ. Four accepted
+  cases are so, `at-a-bound.binary64.rounded.85`, `.87`, `.91` and `.93`:
   `1.99999999999999988897769753748434595763683319091796875` read under a step of that value is
-  written `2`, which is no multiple of it. Each has a case beside it that reads the text written
-  under the same options and is refused for `multiple_of`, so that a reader knows the write of the
-  value read is refused for the step, with no count, without working the step out: of `.91`,
-  `9007199254740993` written `9007199254740992`, it is `at-a-bound.binary64.rounded.92`, which the
-  group held already, and of the other three `at-a-bound.binary64.step-written.1` to `.3`. They are
-  spellings out of bounds below. The contract's sentence of a spelling out of bounds names a length
-  and a run of digits, and not yet a step: that the step is one is the manager's reading until it
-  does.
+  written `2`, which is no multiple of it. For each, the suite holds a case of the same format and
+  options whose `input` is that `written`, refused for `multiple_of` alone: of `.91`,
+  `9007199254740993` written `9007199254740992` under a step of 3, it is
+  `at-a-bound.binary64.rounded.92`, which the group held already, and of `.85`, `.87` and `.93`,
+  `at-a-bound.binary64.step-written.1` to `.3`. So a reader expects the write of each value read
+  refused for `multiple_of`, compares no count, and computes no step. The four are spellings out of
+  bounds below.
 
 `decimal` writes an exact decimal, `unscaled` and `exponent` (Values).
 
@@ -1844,6 +1876,21 @@ three bounds is refused `CHARACTER` too, and the groups `value-writing.*.digits`
 edge; five accepted cases of theirs are spellings out of bounds of a run (Writing). `decimal-text`'s
 `max_integer_digits` is a constraint of its own, on a value rounded, and no bound of a run that a
 text read keeps.
+
+## The constraints no write breaks
+
+| Constraint | Of | Why no write of a value breaks it |
+|---|---|---|
+| `refuse_overflow` | `binary64`, `binary32` | a finite float's shortest text reads back to the same finite float, and an infinity is a special value, refused for the reason `INFINITY` or written under `allow_special_values`: the constraint judges a text's rounding, in a read alone |
+
+## The bounds of a text's exact value
+
+| Option | Of |
+|---|---|
+| `multiple_of` | `binary64`, `binary32` |
+
+A float's step judges the exact value of the text read, and its bounds the float the text rounds
+to (A float's bound). Of a `decimal` the read is exact, and its step judges the value read.
 
 ## Allowed differences
 

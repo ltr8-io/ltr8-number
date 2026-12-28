@@ -635,6 +635,7 @@ SPEC = lc.Spec(
             writes=True,
             written=True,
             write=float_write("binary32"),
+            exact_bounds=frozenset({"multiple_of"}),
         ),
         "int64": integer_format("int64", TYPED),
         "integer": integer_format("integer", UNRANGED),
@@ -648,6 +649,7 @@ SPEC = lc.Spec(
             writes=True,
             written=True,
             write=float_write("binary64"),
+            exact_bounds=frozenset({"multiple_of"}),
         ),
         "decimal": typed(
             "decimal",
