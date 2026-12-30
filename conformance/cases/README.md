@@ -1564,10 +1564,9 @@ one otherwise raises it at this hub:
 4. `-0` is 0, which every size holds, unsigned ones of 1 bit among them, and which `uint64` reads.
 5. `uint64` is a read alone. No format of this suite writes an integer, so `docs/surface.md` says
    what a write answers and no case states it.
-6. The Go's `Bits` of 0, as `docs/surface.md` suggests it, is a size not set, as its `MaxLength`'s
-   0 is, so the Go would build a parser where the 16 cases of a `bits` of 0 make none. That is for
-   the Go's pull request to settle, under Allowed differences if it is one; this hub lists none for
-   it yet.
+6. The Go's `IntegerSize` is given as a pointer, `Size`, nil where no size is set, and its `Bits`
+   of 0 is refused, as every port refuses a size of 0 bits, so the 16 cases of a `bits` of 0 make
+   no parser in the Go either. This hub lists no difference for it.
 7. The field of a refusal that holds the signedness is named by each port in its pull request, and
    the constraint for its option in the port's casing, by the hub's rule of names.
 8. The cases are one family, `choice-integer-size`, written after the others, so that no existing
@@ -1853,9 +1852,9 @@ its writer takes four options:
   purpose: a writer that builds a power of ten of the scale, or writes out the digits of a value it
   rounds or refuses, fails or does not finish them. The JDK's `setScale`, which builds that power,
   takes about a second on JDK 25 at a scale of 10^7 and throws an `ArithmeticException` at 10^9.
-  The TypeScript's writer, on its `main`, not released, refuses with a `RangeError`, before any of
-  it is built, a text longer than 2^29 - 24 characters, of a vast exponent where the bound on that
-  side is unset; no case gives such a value
+  Every port's writer, on its `main`, not released, refuses, before any of it is built, a text
+  longer than 2^29 - 24 code points, of a vast exponent where the bound on that side is unset: the
+  TypeScript's with a `RangeError`, of so many characters; no case gives such a value
   ([`../../docs/differences.md`](../../docs/differences.md)).
 
 Beside the writer, a port's exact decimal may write itself as text. No format asks it, and the
@@ -2035,11 +2034,13 @@ the switch `false`.
 
 A `value` case of `rational` whose terms are not in their lowest, with a common factor or a zero
 over a denominator other than 1, marks `rational_terms` (Writing). A port whose rational reduces its
-terms declares it lacking and skips those cases whole. The Go's `main` holds its released parser and
-writes no rational yet. The Python's `RationalFormat`, on its `main`, not released, reads to a
-`fractions.Fraction`, and its `write` of one writes the terms the host holds, reduced; its
-`write_value` writes the two terms it is given as they are given, so a reader that writes each
-`value` case by `write_value` can ask these cases (`docs/differences.md`, Capability declarations).
+terms declares it lacking and skips those cases whole. The Python's `RationalFormat`, on its
+`main`, not released, reads to a `fractions.Fraction`, and its `write` of one writes the terms the
+host holds, reduced; its `write_value` writes the two terms it is given as they are given. The
+Go's `RationalFormat`, on its `main`, not released, reads to a `*big.Rat`, and its `Append` of one
+writes the lowest terms; its `AppendTerms` writes the two terms it is given as they are given. So a
+reader of either that writes each `value` case by its write of two terms asks these cases, and
+neither declares the capability (`docs/differences.md`, Capability declarations).
 
 The last three are the contract's (Capabilities, in the contract above). A `value` case of a
 format but `decimal-text` that holds an option marks `write_options`, since none of theirs is a
