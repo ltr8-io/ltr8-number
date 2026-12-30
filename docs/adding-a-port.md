@@ -82,8 +82,8 @@ all that its author needs.
   all the case's options (`conformance/cases/README.md`, Writing). It asks the cases of `binary64`,
   `binary32`, `decimal`, `complex` and `rational` so too, the constraints on the value being those
   Writing names for each format; a write of a float refused for its step, which judges the text's
-  exact value, is known from the case beside it that reads the text written. A port whose rational
-  reduces its terms declares `rational_terms`.
+  exact value, is known from the case beside it that reads the text written. A port with no write
+  of a rational's two terms as given declares `rational_terms`.
 - The port's own tests hold what no case states: the exact value of a form, a form read on to a
   float, an option that is no integer, an exact decimal written as text, and a write of a host
   integer that no `value` of the suite can state, as an unsigned 64-bit value held in a signed

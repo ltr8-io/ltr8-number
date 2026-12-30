@@ -163,8 +163,8 @@ Nothing here is decided by the Java's merge, and each of these is the owner's:
 - The version. The owner, on #72: "the next version will include all fixes with the version number
   to be determined when ready." No number is set for it here, and the Java sets none.
 
-#71 and #72 stay open until their fix is released, as an issue of code does. The Python has both
-on its `main`, not released. The Rust and the Go have neither yet.
+#71 and #72 stay open until their fix is released, as an issue of code does. Every port has both
+on its `main`, not released.
 
 What the issue leaves unstated, this hub has chosen, and the cases README lists it under The
 choices: the range of the writer's `max_integer_digits`, that of `min_fraction_digits` with
@@ -336,8 +336,8 @@ on them.
 
 [`conformance/cases/README.md`](../conformance/cases/README.md), The size of an integer and Typed
 reads, states what each reads, and the capabilities `size` and `uint64` let a port without them
-decline their cases. The Java, the TypeScript and the Python have both on their `main`, not
-released, and no other port has either yet. `SIZE` is a new constraint, and `uint64` a new read, so
+decline their cases. Every port has both on its `main`, not released, and declares neither.
+`SIZE` is a new constraint, and `uint64` a new read, so
 each port adds them in its next minor version, released by every port together, and not in a patch
 (this hub's `CLAUDE.md`, Versions). No version is set here.
 
@@ -428,10 +428,8 @@ Refusals of the grammar and `scan`, states it:
    `NAN` and its infinity refused `INFINITY`. Whether the hub states such a form is open, and is the
    owner's.
 
-The names in the table are those each port is to give the two reasons. The Java, the TypeScript and
-the Python give them on their `main`, not released, and no other port gives them yet. The suite of
-the commit each other port pins asks `CHARACTER` of these texts; a port gives the new reasons once
-it moves its pin past the commit that holds them, in its next minor version.
+The names in the table are those each port gives the two reasons. Every port gives them on its
+`main`, not released, whose pin holds them; its next minor version releases them.
 
 ### A special value to a read that holds none
 
@@ -537,8 +535,7 @@ options do not contradict each other; only the NaN has no place under a bound.
 
 The names are those of the table above: no new reason, constraint or option. Every port released
 the old answer at 1.0.0, so this changes a released answer in all five, each in its next minor
-version, once it moves its pin past the commit that holds the change. The Java, the TypeScript
-and the Python give it on their `main`, not released, and no other port yet.
+version. Every port gives it on its `main`, not released, whose pin holds the change.
 
 The judgement of a value. The TypeScript's 1.0.0 has `parser.violation(value)`, which judges `NaN`
 as `.nan` is read, and answers the first bound set, so it compares a NaN. No case states what it
@@ -589,27 +586,23 @@ it:
    value, so it answers an infinity past the greatest float. No format of the suite reads a part of
    a `complex` to a float.
 
-The names are those of the table above: no new reason, constraint or option. What each port answers
-at its `main`: every one but the Java, the TypeScript and the Python refuses the overflow only where
-its option is set, and its option is off unless set, so the parser of no option reads `1e999` as an
-infinity. Its hexadecimal float is read the same way, by the same test of the option, so the parser
-of no option reads `0x1p1024` as an infinity too, with `allow_special_values` or without it. The
-TypeScript's 1.0.0 and the Python's read both so. The Java's `main`, the TypeScript's and the
-Python's hold the rule.
+The names are those of the table above: no new reason, constraint or option. Every port's `main`
+holds the rule. Every port's released 1.0.0 refuses the overflow only where its option is set, and
+its option is off unless set, so the parser of no option reads `1e999` as an infinity, and
+`0x1p1024` too, with `allow_special_values` or without it.
 
 | Port | Where the overflow is refused, at its `main` | Its hexadecimal float, at its `main` |
 |---|---|---|
 | Java | `NumberParser.java` lines 368 and 424, at `3dc0331`: `overflowRefused(grammar.infinity) && !special && ...isInfinite(value)`, where `overflowRefused(read)`, line 137, is the builder's `refuseOverflow` or a read that reads no infinity; its `FloatFormat` reads through such a parser, built of its grammar at line 204, so a format without `allowInfinity` refuses an overflow whatever `refuseOverflow` is. This is the rule | `parseHexFloat` and `parseHexFloat32`, lines 456 and 495, test `overflowRefused(hexInfinity && grammar.infinity)`, at lines 464 and 502, and so refuse the overflow under every switch; `FloatFormat` alone sets the package-private `hexInfinity`, line 204, so that a hexadecimal float under `allowHexFloats` and `allowInfinity` reads as an infinity |
 | TypeScript | `src/floatFormat.ts` line 353, at `3760d2c`, not released: `finite && !Number.isFinite(value) && (!readsInfinity \|\| refuseOverflow)`, in `judgedFloat`, line 347, whose `readsInfinity` is the switch `allowSpecialValues` for a `number`, line 399. This is the rule. Its 1.0.0, `src/parser.ts` line 409: `by.refuseOverflow && !Number.isFinite(value)` | `judgedHex`, line 405, of `readHexFloat`, calls `judgedFloat` with `readsInfinity` false, at line 412, and so refuses the overflow under every switch. Its 1.0.0's `readHexadecimal`, `src/parser.ts` line 438, tests the same `overflows`, at line 450, and answers the infinity without the option |
-| Rust | `src/read.rs` line 107, at `1ca287a`: `refuse && value.is_infinite()`, the builder's `refuse_overflow` false unless given (`src/parser.rs` line 55) | `hex_float`, `src/parser.rs` line 130, calls the same `check_overflow` with `self.refuse_overflow`, at line 132 |
-| Go | `parser.go` line 216, at `44f8f96`: `p.refuseOverflow && math.IsInf(value, 0) && f.Kind() != KindInfinity` | `ParseHexFloat` and `ParseHexFloat32`, lines 199 and 205, read through the same `float`, and so the same test at line 216 |
+| Rust | `src/format.rs` line 827, at `e7a9489`, not released: `value.is_infinite() && (!self.grammar.special_values \|\| self.refuse_overflow)`, in the `FloatFormat`'s read of a number. This is the rule. Its 1.0.0, `src/read.rs` line 107: `refuse && value.is_infinite()`, the builder's `refuse_overflow` false unless given | `judged_hex`, line 857, of `read_hex_float` and `read_hex_float32`, refuses `value.is_infinite()`, at line 863, and so refuses the overflow under every switch. Its 1.0.0's `hex_float`, `src/parser.rs` line 130, called the same `check_overflow` with `self.refuse_overflow` |
+| Go | `float.go` line 164, at `75714b2`, not released: `math.IsInf(value, 0) && p.kind != KindInfinity && (hexFloat \|\| !f.readsInfinity())`, whose `readsInfinity`, line 151, is the switch `AllowSpecialValues` with `RefuseOverflow` unset. This is the rule. Its 1.0.0, `parser.go` line 216: `p.refuseOverflow && math.IsInf(value, 0) && f.Kind() != KindInfinity` | `ParseHexFloat` and `ParseHexFloat32` of a `FloatFormat` pass `hexFloat` true to the same test, and so refuse the overflow under every switch. Its 1.0.0's `ParseHexFloat` and `ParseHexFloat32`, `parser.go` lines 199 and 205, read through the same test at line 216 |
 | Python | `src/ltr8/number/_float_format.py` line 388, at `4b082c8`, not released: `math.isinf(value) and (self._overflow or not grammar.allow_special_values)`, in `_judged`, line 375. This is the rule. Before ltr8-io/ltr8-number-python#21, `src/ltr8/number/_parser.py` line 311, at `4569d15`: `self._refuse_overflow and math.isinf(value)`, the option `False` unless given (line 104) | `_hex`, line 395, of `read_hex_float`, refuses `math.isinf(value)`, at line 400, and so refuses the overflow under every switch. Before that change, `_hex_float`, `_parser.py` line 291, read through the same `_nearest`, at line 298, and so the same test at line 311 |
 
 Every port released that answer at 1.0.0, so this changes a released answer in all five, each in its
-next minor version, once it moves its pin past the commit that holds the change. The Java, the
-TypeScript and the Python give it on their `main`, not released, and no other port yet. In the Java
-it also closes the exception to the rule that a format writes what it reads: a format that reads no
-infinity no longer reads one from `-1e999`.
+next minor version. Every port gives it on its `main`, not released, whose pin holds the change.
+In the Java it also closes the exception to the rule that a format writes what it reads: a format
+that reads no infinity no longer reads one from `-1e999`.
 
 ### A float's bound
 
@@ -778,8 +771,11 @@ no writer are a `RangeError`, as a format's are, and its refusal is a `NumberCon
 `'MAX_INTEGER_DIGITS'`, whose `bound` is the figure. The Python's column is its `main`'s, not
 released, built by these names in its own case: its options that make no writer are a `ValueError`,
 or a `TypeError` for a wrong type, as a format's are, and its refusal is a `NumberConstraintError`
-of `'MAX_INTEGER_DIGITS'`, whose `bound` is the figure. The Rust's and the Go's columns are
-proposed, and neither has the writer.
+of `'MAX_INTEGER_DIGITS'`, whose `bound` is the figure. The Rust's and the Go's columns are their
+`main`'s, not released: the Rust's options that make no writer are a `BuildError`, and its refusal
+is `DecimalWriterError::Refused` of the `NumberParserError` of `Constraint::MaxIntegerDigits`; the
+Go's options that make no writer are an `error` of `NewDecimalWriter`, and its refusal a
+`*ConstraintError` of `ConstraintMaxIntegerDigits`, whose `Bound` is the figure.
 
 A writer answers a value of any scale its host's decimal holds: a value far below half a unit of
 the last place kept rounds to zero, and one of a vast positive exponent is refused under
@@ -816,12 +812,10 @@ the same question with a corrected answer. A read of `+.inf` is unchanged.
 |---|---|
 | Java | `.inf`: `NumberForms.floatToken`, `src/main/java/io/ltr8/number/NumberForms.java` lines 116 and 125, of a `float` and a `double`, at `a0173d8`, not released; its 1.0.0 writes `+.inf`. Its `FloatFormat` writes `.inf` too |
 | TypeScript | `.inf`: `floatText`, `src/values.ts` line 374, at `3760d2c`, not released; its 1.0.0 writes `+.inf`. Its float format writes `.inf` too |
-| Rust | `+.inf`: `float_text`, `src/write.rs` line 24, at `1ca287a` |
-| Go | `+.inf`: `FormatFloat64`, `grammar.go` line 203, at `44f8f96` |
+| Rust | `.inf`: `float_text`, `src/write.rs` line 25, at `e7a9489`, not released; its 1.0.0 writes `+.inf`. Its `FloatFormat` writes `.inf` too |
+| Go | `.inf`: `FormatFloat64`, `grammar.go` line 380, at `75714b2`, not released; its 1.0.0 writes `+.inf`. Its `FloatFormat` writes `.inf` too |
 | Python | `.inf`: `format_float`, `src/ltr8/number/_format.py` line 24, at `4b082c8`, not released; its 1.0.0 writes `+.inf`. Its `FloatFormat` writes `.inf` too |
 
 Every port released `+.inf` at 1.0.0, so this changes a released answer in all five, each in its
-next minor version, once it moves its pin past the commit that holds the change: a change recorded
-in each port's `CHANGELOG.md`. A caller who compares the helper's text with `+.inf` compares it with
-`.inf`. The Java's helper, the TypeScript's and the Python's write it on their `main`, and no other
-port's yet.
+next minor version: a change recorded in each port's `CHANGELOG.md`. A caller who compares the
+helper's text with `+.inf` compares it with `.inf`. Every port's helper writes it on its `main`.

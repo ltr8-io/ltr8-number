@@ -36,19 +36,24 @@ Twelve are listed, and five change an answer.
   in the other ports as the greatest binary32 and its negative, within the bounds. The difference
   holds until the port carries its own conversion. The rule is in
   [`conformance/cases/README.md`](../conformance/cases/README.md), Allowed differences.
-- **The Go port reads a `max_length` of 0 as one not set**, and so makes a grammar of the default,
-  128. The other ports refuse to make one, since no number has a length of 0. A Go program states
-  its options in a struct, whose fields are 0 until they are set, and Go's own packages read a 0
-  there as the default. The port cannot tell a 0 that was written from one that was not. A negative
-  length is refused, as in every port. The rule is in the same section, over eleven cases.
-- **The Go port reads a bound on digits of 0 as one not set**, `MaxIntegerDigits`,
-  `MaxDecimalIntegerDigits` and `MaxFractionDigits` of `GrammarOptions` and the writer's
-  `MaxIntegerDigits`, for the same reason, and so makes the grammar or the writer as if it were
-  unset. The other ports refuse to make one, since each bound is 1 to 1,024. The writer's
-  `MaxFractionDigits` of 0 is a setting, rounding to an integer, so it is a `*int` and the Go reads
-  it as every port does. These are ltr8-io/ltr8-number#72's, and the Go has none of them yet. The
-  Java, the TypeScript and the Python have them on their `main`, not released, and refuse a bound
-  of 0. The rule is in the same section, over thirty-four cases.
+- **The Go port reads a `max_length` of 0 in `GrammarOptions` as one not set**, and so makes a
+  grammar of the default, 128. The other ports refuse to make one, since no number has a length of
+  0. A Go program states a grammar's options in a struct, whose fields are 0 until they are set,
+  and Go's own packages read a 0 there as the default. The port cannot tell a 0 that was written
+  from one that was not. A negative length is refused, as in every port. The options of each of
+  the Go's formats, `IntegerOptions`, `FloatOptions`, `DecimalOptions`, `RationalOptions` and
+  `ComplexOptions`, hold the length as a `*int64`, nil where it is not set, and refuse a 0 as every
+  port does. So the difference is of the two formats the Go reads through a `Grammar`, `number` and
+  `scan`: `choice-length-limit.refused.1` and `.19`. The rule is in the same section.
+- **The Go port reads a bound on digits of 0 in `GrammarOptions` as one not set**,
+  `MaxIntegerDigits`, `MaxDecimalIntegerDigits` and `MaxFractionDigits`, for the same reason, and so
+  makes the grammar as if it were unset. The other ports refuse to make one, since each bound is 1
+  to 1,024. Each format's bounds, and the writer's `MaxFractionDigits`, `MinFractionDigits` and
+  `MaxIntegerDigits`, are each a `*int64`, nil where it is not set, and the Go refuses a format's
+  bound or the writer's `MaxIntegerDigits` of 0 as every port does. So the difference is of
+  `number` and `scan` too: `choice-digit-bounds.options.zero.1` to `.6`. The bounds and the writer
+  are ltr8-io/ltr8-number#72's, and every port has them on its `main`, not released. The rule is in
+  the same section.
 - **The Java's `IntegerFormat` takes a bound as a `long` or a `BigInteger`**, which holds no
   exponent: its `min`, `exclusiveMin`, `max`, `exclusiveMax` and `multipleOf` are each an integer
   of the host, written out. So a bound of more than 1,024 digits written out, `1e8192`, `-1e8192`
@@ -84,7 +89,7 @@ Twelve are listed, and five change an answer.
   The rule is in [`conformance/cases/README.md`](../conformance/cases/README.md), Writing. The
   writer of `decimal-text`, of ltr8-io/ltr8-number#72, is no part of this: its text is stated by the
   suite, and the same in every port. Nor is a decimal format's write, whose text the suite states
-  too: the TypeScript's and the Python's, each on its `main`, not released, write 1 and 3 as `1e+3`.
+  too: each port's, on its `main`, not released, writes 1 and 3 as `1e+3`.
 - **The writer of `decimal-text` takes each port's own exact decimal**: the Java a `BigDecimal`,
   the TypeScript and the Go their `Decimal`, the Rust a `BigDecimal` of `bigdecimal`, and the
   Python a `decimal.Decimal`. Each rounds it exactly, and the text is the same. A caller with a
@@ -112,12 +117,17 @@ Twelve are listed, and five change an answer.
   built it. The limit is V8's, and holds on every host alike. No case gives such a value, so no
   answer of the suite differs ([`surface.md`](surface.md), A write). The owner, on 2026-12-28:
   "yes.. accept the decimal writer's fixed limit and merge 24."
-- **The Python's writer of `decimal-text` refuses a text of the same length.** Its `DecimalWriter`,
-  on its `main`, not released, refuses with a plain `ValueError`, before any of the text is built, a
-  text longer than 2^29 - 24 code points, the TypeScript's limit, on every host alike. Its message
-  holds the text's length and the limit, and no constraint names it. The limit is the manager's
-  choice for this port, for the TypeScript's reason, so that every host writes the same texts. No
-  case gives such a value, so no answer of the suite differs ([`surface.md`](surface.md), A write).
+- **The Python's, the Rust's and the Go's writers of `decimal-text` refuse a text of the same
+  length**, longer than 2^29 - 24 code points, before any of the text is built, on every host
+  alike. The Python's `DecimalWriter`, on its `main`, not released, refuses it with a plain
+  `ValueError`, whose message holds the text's length and the limit. The Rust's `DecimalWriter`, on
+  its `main`, not released, refuses it as `DecimalWriterError::TooLong`, which holds the text's
+  length, of the limit `DecimalWriter::LONGEST`. The Go's `DecimalWriter`, on its `main`, not
+  released, refuses it with a plain `error`, made by `fmt.Errorf`, whose message holds the text's
+  length and the limit. No constraint names it in any of the three. The limit is the manager's
+  choice for the Python, for the TypeScript's reason, so that every host writes the same texts, and
+  the Rust and the Go hold the same figure. No case gives such a value, so no answer of the suite
+  differs ([`surface.md`](surface.md), A write).
 - **The Java's `uint64` answers a `long` of the raw bits.** The Java has no unsigned 64-bit type.
   Its read to `uint64` answers a `long` that holds the value's 64 bits, which read as signed are
   another number: `18446744073709551615` is the `long` whose bits are all ones, -1 as a `long`, as
@@ -128,9 +138,8 @@ Twelve are listed, and five change an answer.
   Go answer their own unsigned types, and the TypeScript and the Python the value itself, a `bigint`
   and an `int`, and lose nothing. The answer is the same number in every port: a reader of the Java
   compares the `long`'s unsigned text, as `Long.toUnsignedString` writes it, with the case's. This
-  is of ltr8-io/ltr8-number#84, and the Java, the TypeScript and the Python have the read on their
-  `main`, not released, and no other port yet ([`surface.md`](surface.md), The size of an integer,
-  and an unsigned read).
+  is of ltr8-io/ltr8-number#84, and every port has the read on its `main`, not released
+  ([`surface.md`](surface.md), The size of an integer, and an unsigned read).
 - **The figure of `uint64`'s `RANGE` at its upper end.** A limit's figure is a signed 64-bit
   integer in the Java, the Rust and the Go: `long bound()`, an `i64` and an `int64`, none of which
   holds 2^64 - 1. There the figure of a value past `uint64`'s upper end is the end's raw bits, -1.
@@ -139,31 +148,30 @@ Twelve are listed, and five change an answer.
 
 A reason a port's write gives only for a host value that no value of the suite's shape can state is
 named here, and the port's own tests hold it (`conformance/cases/README.md`, The writer's reasons).
-Three are given, each where a format of binary32 is handed a value of the host's binary64 that no
-binary32 holds exactly: the TypeScript's float format, on its `main`, not released, refuses such a
+Each port gives `WIDTH`, on its `main`, not released, where a format of binary32 is handed a value
+of the host's binary64 that no binary32 holds exactly: the TypeScript's float format refuses such a
 `number` through its write refusal's `unwritable`, the library's a `NumberTextError` of `WIDTH`;
-the Java's `FloatFormat`, on its `main`, not released, refuses such a `double` through its
-`WriteRefusal`'s `unwritable`, the library's a `NumberTextException` of `WIDTH`; and the Python's
-`FloatFormat` of `width="binary32"`, on its `main`, not released, refuses such a `float` through its
-write refusal's `unwritable`, the library's a `NumberTextError` of `WIDTH`, a `ValueError` and no
-`NumberParserError`. None is a writer's reason of the suite.
+the Java's `FloatFormat` refuses such a `double` through its `WriteRefusal`'s `unwritable`, the
+library's a `NumberTextException` of `WIDTH`; the Python's `FloatFormat` of `width="binary32"`
+refuses such a `float` through its write refusal's `unwritable`, the library's a `NumberTextError`
+of `WIDTH`, a `ValueError` and no `NumberParserError`; the Rust's `FloatFormat` of
+`Width::Binary32` refuses such an `f64` as `NumberParserError::Unwritable` of
+`UnwritableReason::Width`; and the Go's `FloatFormat` of `WidthBinary32` refuses such a `float64`
+with a `*TextError` of `TextReasonWidth`, `"WIDTH"`, which is no `ParserError`. The Go gives a
+`*TextError` of `TextReasonNil`, `"NIL"`, too, where a write is given a nil pointer, which is no
+value. None is a writer's reason of the suite.
 
-The Java's own `FloatFormat` judges a float's bound as the suite does since ltr8-io/ltr8-number#93
-([`surface.md`](surface.md), A float's bound), and so does the TypeScript's float format, on its
-`main`, not released, but for the rounding twice of a binary32's bound above, and the Python's
-`FloatFormat`, on its `main`, not released. The Java's released 1.0.0, and the released versions of
-the other four ports, judge the text's exact value. That is a change of a released answer in every
-port, in its next minor version, and no difference between ports.
+Every port's float format, on its `main`, not released, judges a float's bound as the suite does
+([`surface.md`](surface.md), A float's bound), the TypeScript's but for the rounding twice of a
+binary32's bound above. Every port's released 1.0.0 judges the text's exact value. That is a change
+of a released answer in every port, in its next minor version, and no difference between ports.
 
 `binary64-text` writes the positive infinity as `.inf` since ltr8-io/ltr8-number#95
 ([`surface.md`](surface.md), The positive infinity). Every port's helper writes `+.inf` at its
 released 1.0.0: the Java's `NumberForms.floatToken`, the TypeScript's `floatText`, the Rust's
-`float_text`, the Go's `FormatFloat64` and the Python's `format_float`, and each but the Java's, the
-TypeScript's and the Python's at its `main` too. Until a port's helper follows, it answers `+.inf`
-where the suite states `.inf`. The Java's `floatToken` and `FloatFormat` write `.inf` on its `main`,
-and the TypeScript's `floatText` and float format on its, and the Python's `format_float` and
-`FloatFormat` on its. That is a change of a released answer in every port, in its next minor
-version, and no difference between ports.
+`float_text`, the Go's `FormatFloat64` and the Python's `format_float`. Each of the five, and each
+port's float format, writes `.inf` on its `main`, not released. That is a change of a released
+answer in every port, in its next minor version, and no difference between ports.
 
 ## Capability declarations
 
@@ -175,38 +183,33 @@ marks: [`conformance/cases/README.md`](../conformance/cases/README.md) lists the
 | Java | `octets`: every read takes a `CharSequence`, and none takes octets |
 | TypeScript | `octets`: every read takes a `string`, and none takes octets |
 | Rust | `lone_surrogates`: its text is UTF-8 or bytes, and neither holds one |
-| Go | `lone_surrogates`: its text is bytes, and the three that UTF-8 would give a surrogate are no UTF-8 |
+| Go | `lone_surrogates`: its text is bytes, and the three that UTF-8 would give a surrogate are no UTF-8; `exponent_past_int32`: its public decimal takes an exponent of an `int32` (above) |
 | Python | `octets`: every read takes a `str`, and none takes `bytes` |
 
 The reasons `NAN` and `INFINITY` of a special value the switches leave out mark no capability. Their
-cases ask a grammar every port has, of a text every port refuses today, so a port gives them once it
-reads a commit that holds them, and declares nothing. Nor does a NaN under a bound or a step,
-refused `NAN` by a read of a float: its cases ask a read every port has, so a port gives `NAN` once
-it reads a commit that holds them, and declares nothing. It is no difference between ports. No
-capability of their own marks the cases of a finite text that rounds to an infinity, refused for
+cases ask a grammar every port has, of a text every port refuses, and every port gives them on its
+`main`, not released, and declares nothing. Nor does a NaN under a bound or a step, refused `NAN`
+by a read of a float: its cases ask a read every port has, and every port gives `NAN` on its
+`main`, not released, and declares nothing. It is no difference between ports. No capability of
+their own marks the cases of a finite text that rounds to an infinity, refused for
 `refuse_overflow` by a read without `allow_special_values`; those that give the switch to a
-hexadecimal float mark `special_values_switch` (below). They ask a read every port has, so a port
-gives the answer once it reads a commit that holds them. Every port but the Java, the TypeScript and
-the Python reads such a text as an infinity today, and those three refuse it on their `main`, not
-released ([`surface.md`](surface.md), A finite text that rounds to an infinity). It is no difference
-between ports.
+hexadecimal float mark `special_values_switch` (below). They ask a read every port has. Every port
+refuses such a text so on its `main`, not released ([`surface.md`](surface.md), A finite text that
+rounds to an infinity). It is no difference between ports.
 
 Nor does the answer itself to a special value whole to `rational`, `complex`, `hex-float` and
 `hex-float32`, of ltr8-io/ltr8-number#90, refused `NAN` or `INFINITY` without `allow_special_values`
 and `SPECIAL_VALUE` with it ([`surface.md`](surface.md), A special value to a read that holds none).
-Every port's reader asks the four through a read made from a grammar of the five switches,
-`allow_special_values` among them, so each can give every case's options as stated. Each but the
-Java, the TypeScript and the Python answers `CHARACTER` today, at its production's own stop, with
-the switch or without it, as the suite it pins asks, and gives the new answers once it reads a
-commit that holds them. The Java and the TypeScript give them on their `main`, not released, whose
-pins hold them, and the Python on its `main`, not released, whose pin does not:
+Every port's reader asks the four through a read that takes the five switches,
+`allow_special_values` among them, so each can give every case's options as stated. Every port
+gives the new answers on its `main`, not released, and its pin holds them:
 
 | Port | `rational` and `complex` | `hex-float` and `hex-float32` |
 |---|---|---|
 | Java | `NumberGrammar.parseRational` and `parseComplex`; `NumberGrammar.refusal` names a special value whole for every rule (`src/main/java/io/ltr8/number/NumberGrammar.java`, line 397, at `3dc0331`) | `NumberParser.parseHexFloat` and `parseHexFloat32`, by `Rule.HEX_FLOAT` of the same method (`NumberParser.java`, lines 458 and 497) |
 | TypeScript | `grammar.parseRational` and `grammar.parseComplex`, and the reads of `rationalFormat` and `complexFormat`, through `judgedRule` (`src/reading.ts`, line 59, at `3760d2c`), which names a special value whole at line 70; at 1.0.0, `CHARACTER`, of the grammar's settings (`src/grammar.ts`, lines 296 to 303) | `readHexFloat` of a float format, through the same `judgedRule` (`src/floatFormat.ts`, line 406); at 1.0.0, `CHARACTER`, by `parser.parseHexFloat` and `parseHexFloat32` (`src/parser.ts`, line 443) |
-| Rust | `grammar.parse_rational` and `grammar.parse_complex` (`src/grammar.rs`, lines 72 to 89) | `parser.parse_hex_float` and `parse_hex_float32`, through the grammar's `parse_hex_float` (`src/parser.rs`, line 131) |
-| Go | `grammar.ParseRational` and `grammar.ParseComplex` (`grammar.go`, lines 168 to 193) | `parser.ParseHexFloat` and `ParseHexFloat32`, through the grammar's `parse` (`parser.go`, line 211) |
+| Rust | `RationalFormat::read` and `ComplexFormat::read`, and their `read_value` and `read_str` (`src/terms.rs`, lines 134 and 366, at `e7a9489`) | `FloatFormat::read_hex_float` and `read_hex_float32` (`src/format.rs`, lines 906 and 922) |
+| Go | `RationalFormat.Parse` and `ParseRationalValue`, and `ComplexFormat`'s `ParseComplexValue` and `ParseString` (`rational.go` and `complex.go`, at `75714b2`) | `ParseHexFloat` and `ParseHexFloat32` of a `FloatFormat` (`reads.go`, lines 374 and 427) |
 | Python | `grammar.parse_rational` and `grammar.parse_complex`, and the reads of `RationalFormat` and `ComplexFormat`, through `_judge_rational` and `_judge_complex` (`src/ltr8/number/_grammar.py`, lines 401 and 428, at `4b082c8`), which name a special value whole by `_special`, line 369; before ltr8-io/ltr8-number-python#21, `CHARACTER`, by `_read`, which refuses a text no expression matches at its stop (`_grammar.py`, lines 246 to 248, at `4569d15`) | `FloatFormat.read_hex_float`, of the format's width, through `_judge_hex_float` (`_grammar.py`, line 441), which calls the same `_special`; before that change, `CHARACTER`, by `parser.parse_hex_float` and `parse_hex_float32`, through the same `_read` (`src/ltr8/number/_parser.py`, line 293) |
 
 The capability `special_values_switch` marks the cases of the four whose options give
@@ -215,84 +218,67 @@ hexadecimal float among them, and a port whose read of one of the four has no sw
 values declares it. The Java's `RationalFormat` and `ComplexFormat`, on its `main` and not released,
 are such reads: each builds its grammar with no switch for the special values
 (`RationalFormat.java`, line 864; `ComplexFormat.java`, line 846), and so answers `NAN` or
-`INFINITY` under the rule, as with the switch off. The formats are the surface the Java's reader is
-to ask; when it asks them for `rational` and `complex`, the Java declares
-`special_values_switch` and skips the cases it marks. Its reader asks `NumberGrammar` today, so at
-the commit it pins it declares nothing. The Java's `FloatFormat` reads a hexadecimal float under
-`allowHexFloats` beside a `number`, and reads `.nan` and the infinities as a `number`, under
-`allowNan` and `allowInfinity`: no format of the suite is it, and the Java's `hex-float` and
-`hex-float32` are read by `NumberParser`, which has the switch. The Rust and the Go read the four
-only through a grammar of the five switches, and declare nothing. The TypeScript's formats, on its
-`main`, not released, take the grammar's switches, `allowSpecialValues` among them, so it lacks no
-switch for the four and declares nothing. The Python's formats, on its `main`, not released, take
-the grammar's switches too, `allow_special_values` among them, so it lacks no switch for the four
-either.
+`INFINITY` under the rule, as with the switch off. The Java's reader asks every case of the four
+through `NumberGrammar` and `NumberParser`, which have the switch, and asks each format only of the
+cases whose options the format takes, so it declares nothing: it asks no case of `rational` or
+`complex` that gives `allow_special_values` of the format. The Java's `FloatFormat` reads a
+hexadecimal float under `allowHexFloats` beside a `number`, and reads `.nan` and the infinities as
+a `number`, under `allowNan` and `allowInfinity`: no format of the suite is it, and the Java's
+`hex-float` and `hex-float32` are read by `NumberParser`, which has the switch. The TypeScript's,
+the Python's, the Rust's and the Go's formats, on each one's `main`, not released, take the
+grammar's switches, the special values' among them, so none lacks a switch for the four, and none
+declares it.
 
 The capability `rational_terms` marks the `value` cases of `rational` whose terms are not in their
 lowest, 11 of them ([`conformance/cases/README.md`](../conformance/cases/README.md), Writing). A
-port whose rational holds its terms reduced writes them reduced, and declares it: Python's
-`fractions.Fraction` and Go's `*big.Rat` are such types. No port declares it today. The Java and the
-TypeScript write a rational on their `main`, and the `Rational` of each keeps its terms as given.
-The Python's `RationalFormat`, on its `main`, not released, reads to a `Fraction`, and its `write`
-of a `Fraction` writes the terms the host holds, reduced; but its `write_value`, of a numerator and
-a denominator, writes the two terms as given, `6/4` of 6 and 4, so a reader that writes each `value`
-case by `write_value` can ask all 21 `value` cases of `rational`, the 11 above among them. The Go
-writes no rational on its `main`. A caller of a port that reduces, who must keep the terms as read,
-writes the text read.
+port that has no write of a rational's two terms as given declares it. No port declares it. The
+Java, the TypeScript and the Rust write a rational on their `main`, not released, and the
+`Rational` of each keeps its terms as given. The Python's `RationalFormat`, on its `main`, not
+released, reads to a `Fraction`, and its `write` of a `Fraction` writes the terms the host holds,
+reduced; but its `write_value`, of a numerator and a denominator, writes the two terms as given,
+`6/4` of 6 and 4. The Go's `RationalFormat`, on its `main`, not released, reads to a `*big.Rat`,
+and its `Append` of one writes the lowest terms the host holds; but its `AppendTerms`, of two
+`*big.Int` terms, writes them as given. So a reader that writes each `value` case by the write of
+two terms asks all 21 `value` cases of `rational`, the 11 above among them. A caller of a port
+whose rational reduces, who must keep the terms as read, writes the text read, or reads the terms
+by `read_value` in the Python or `ParseRationalValue` in the Go.
 
 The capabilities `allow_leading_zeros` and `refuse_exponent` mark the cases of the two switches of
 ltr8-io/ltr8-number#71. The capabilities `digit_bounds` and `decimal_writer` mark the cases of the
 bounds on digits and of the writer of ltr8-io/ltr8-number#72. The capability `exponent_past_int32`
 marks the cases of `decimal-text` whose value's exponent is 2,147,483,648.
 
-The Java has the switches, the bounds and the writer on its `main`, not released. It pins this hub's
-`df0ba47`, written to version 3 of the case format, which holds the cases of all five, declares none
-of them, and asks every case they mark: a `BigDecimal` builds the exponent 2,147,483,648, with a
-scale of -2^31. The TypeScript has them on its `main`, not released, too, and its pin, this hub's
-`b055eb9`, holds their cases: it declares none of them, and asks every case they mark. The Python
-has them on its `main`, not released, too. The commit of the suite that each port but the Java and
-the TypeScript pins holds none of these cases, so none declares any of them. A port whose grammar
-lacks a switch, or without the bounds or the writer, declares that capability when it reads a commit
-that holds their cases. The Go lacks `exponent_past_int32`, as above, and declares it then too.
+Every port has the switches, the bounds and the writer on its `main`, not released, and pins this
+hub's `2d0f2c2`, written to version 3 of the case format, which holds the cases of all five. The
+Java, the TypeScript, the Python and the Rust declare none of them, and ask every case they mark: a
+`BigDecimal` builds the exponent 2,147,483,648 in the Java, with a scale of -2^31. The Go declares
+`exponent_past_int32` alone, as above, and asks every case of the other four.
 
 The capabilities `write_options`, `write_reasons` and `count` are the case format's, of version 3
 (`conformance/cases/README.md`, The capabilities). The suite holds them since it moved to that
 version. A port declares `write_options` where its write of `int64`, `uint64` or `integer` takes no
 options, `write_reasons` where its write's refusal carries no reason or constraint as data, and
-`count` where its refusal for a length carries no count. The Java's reader reads version 3, at this
-hub's `df0ba47`, on its `main`, not released, since ltr8-io/ltr8-number-java#38, and declares none
-of the three. Its `IntegerFormat` writes under its options and refuses with its read's exceptions,
-whose constraint or reason is data, and its own `NumberConstraintException` carries the count, by
-`count()`, since that change; its caller's `ReadRefusal` and `WriteRefusal` are each given the count
-too. The TypeScript's reader reads version 3 too, at this hub's `b055eb9`, on its `main`, not
-released, since ltr8-io/ltr8-number-typescript#25, and declares none of the three. Every other port
-pins a commit written to version 2, so none declares them yet. On the Java's
-`main` each count is the suite's, since ltr8-io/ltr8-number-java#37: a write of an `integer` too
-long for its text to be made is given the text's count, as 156 for 10^155
-(`integer-writing.integer.long.5`); and a read refused for `max_length` whose text is within the
-bound, where the value's digits written out broke it, is given -1, none, as the case holds none. The
-TypeScript's `integerFormat`, on its `main`, not released, writes under its options and refuses with
-its read's errors, whose constraint or reason is data, and its `NumberConstraintError` carries
-`count`, absent where the value's digits written out broke `maxLength`, and its reader asks its
-writes and compares their counts. The Python's `IntegerFormat`, on its `main`, not released,
-writes under its options and refuses with its read's errors, whose constraint or reason is data,
-and its `NumberConstraintError` carries `count`, `None` where the value's digits written out broke
-`max_length`. The Rust's and the Go's `main` has no write of an integer format.
+`count` where its refusal for a length carries no count. Every port's reader reads version 3, at
+this hub's `2d0f2c2`, on its `main`, not released, and declares none of the three. The readers of
+the Python, the Rust and the Go are each a reader shared by the ports of its language, with an
+adapter of the port's own; the Java and the TypeScript have a reader of their own. Each port's
+integer format writes under its options and refuses with its read's refusals, whose constraint or
+reason is data, and each port's refusal for a length carries the count: the Java's
+`NumberConstraintException` by `count()`, its caller's `ReadRefusal` and `WriteRefusal` each given
+it too; the TypeScript's and the Python's `NumberConstraintError` by `count`; the Rust's
+`NumberParserError` and the Go's `*ConstraintError` too. A write of an `integer` too long for its
+text to be made is given the text's count, as 156 for 10^155 (`integer-writing.integer.long.5`);
+and a read refused for `max_length` whose text is within the bound, where the value's digits
+written out broke it, is given none, as the case holds none: -1 in the Java and the Go, absent in
+the TypeScript, and `None` in the Python and the Rust.
 
 The capabilities `size` and `uint64` mark the cases of the size of an integer and of the read to an
-unsigned integer of 64 bits, of ltr8-io/ltr8-number#84. The Java has both on its `main`, not
-released, and its pin, `df0ba47`, holds their cases, so it declares neither and asks every case they
-mark. The TypeScript has both on its `main`, not released, and its pin, `b055eb9`, holds their
-cases, so it declares neither and asks every case they mark. The Python has both on its `main`, not
-released. No other port has either. The commit of the suite that each port but the Java and the
-TypeScript pins holds none of their cases, so none declares them. A port without them declares each
-when it reads a commit that holds their cases.
+unsigned integer of 64 bits, of ltr8-io/ltr8-number#84. Every port has both on its `main`, not
+released, and its pin, `2d0f2c2`, holds their cases, so none declares either, and each asks every
+case they mark.
 
 No capability marks the cases of a real alone read as a `complex`. They ask a read every port has,
-of a text every port but the Java, the TypeScript and the Python refuses today, so a port reads them
-once it reads a commit that holds them, and declares nothing. The form of a real alone has no
-imaginary part, and every port's form but the Java's, the TypeScript's and the Python's has one
-always today; each of those three has it optional on its `main`, not released. By the owner's ruling
-its imaginary part becomes optional in every port, as the real part is, which breaks a caller's
-source in the Java, the TypeScript and the Rust ([`surface.md`](surface.md), A real alone). It is no
-difference between ports.
+and every port reads a real alone on its `main`, not released, and declares nothing. By the owner's
+ruling a complex number's imaginary part is optional in every port, as the real part is, which
+breaks a caller's source in the Java, the TypeScript and the Rust ([`surface.md`](surface.md), A
+real alone). It is no difference between ports.

@@ -50,9 +50,8 @@ The library is written in Java, TypeScript, Rust, Go and Python, and every port 
 The two switches of the grammar of
 [ltr8-number#71](https://github.com/ltr8-io/ltr8-number/issues/71), and the bounds on digits and the
 writer of an exact decimal of [ltr8-number#72](https://github.com/ltr8-io/ltr8-number/issues/72),
-are held by the conformance suite. The Java, the TypeScript and the Python have them on their
-`main`, not released, and no other port has them: [`docs/surface.md`](docs/surface.md) gives their
-names, and what stays open.
+are held by the conformance suite. Every port has them on its `main`, not released:
+[`docs/surface.md`](docs/surface.md) gives their names, and what stays open.
 
 This table is the record of what is released, and is changed with each release. Each port's
 README says how to install and use it.
