@@ -264,8 +264,8 @@ the port makes it.
 | `integer` | `IntegerFormat.readBigInteger` | `read`, `tryRead`, of `integerFormat`, a `bigint` | `parser.parse::<BigInt>` | `parser.ParseBigInt`, a `*big.Int` | `IntegerFormat.read`, `try_read`, an `int` |
 | `binary64` | `FloatFormat.readDouble` | `read`, `tryRead`, of `floatFormat`, a `number` | `parser.parse::<f64>` | `parser.ParseFloat64`, a `float64` | `FloatFormat.read`, `try_read`, a `float` |
 | `binary32` | `FloatFormat.readFloat` of a format of `Width.BINARY32`, a `float` | `read`, `tryRead`, of a `floatFormat` of `width: 'BINARY32'`, a `number` | `parser.parse::<f32>`, an `f32` | `parser.ParseFloat32`, a `float32` | `read`, `try_read`, of a `FloatFormat` of `width="binary32"`, a `float` |
-| `hex-float` | `FloatFormat.readDouble` under `allowHexFloats`, a `double`, which reads a `number` too | `readHexFloat`, `tryReadHexFloat`, of `floatFormat`, a `number` | `parser.parse_hex_float`, an `f64` | `parser.ParseHexFloat`, a `float64` | `FloatFormat.read_hex_float`, `try_read_hex_float`, a `float` |
-| `hex-float32` | `FloatFormat.readFloat` of `Width.BINARY32` under `allowHexFloats`, a `float`, which reads a `number` too | `readHexFloat`, `tryReadHexFloat`, of a `floatFormat` of `width: 'BINARY32'`, a `number` | `parser.parse_hex_float32`, an `f32` | `parser.ParseHexFloat32`, a `float32` | `read_hex_float`, `try_read_hex_float`, of a `FloatFormat` of `width="binary32"`, a `float` |
+| `hex-float` | `FloatFormat.readDouble` under `allowHexFloats`, a `double`, which reads a `number` too; a format of `allowHexFloats` and `allowRadixPrefixes` both is not built | `readHexFloat`, `tryReadHexFloat`, of `floatFormat`, a `number` | `parser.parse_hex_float`, an `f64` | `parser.ParseHexFloat`, a `float64` | `FloatFormat.read_hex_float`, `try_read_hex_float`, a `float` |
+| `hex-float32` | `FloatFormat.readFloat` of `Width.BINARY32` under `allowHexFloats`, a `float`, which reads a `number` too; a format of `allowHexFloats` and `allowRadixPrefixes` both is not built | `readHexFloat`, `tryReadHexFloat`, of a `floatFormat` of `width: 'BINARY32'`, a `number` | `parser.parse_hex_float32`, an `f32` | `parser.ParseHexFloat32`, a `float32` | `read_hex_float`, `try_read_hex_float`, of a `FloatFormat` of `width="binary32"`, a `float` |
 | `decimal` | `DecimalFormat.readBigDecimal` | `read`, `tryRead`, of `decimalFormat`, a `Decimal` | `parser.parse::<BigDecimal>` | `parser.ParseDecimal`, a `Decimal` | `DecimalFormat.read`, `try_read`, a `Decimal` |
 | An integer of -(2^53 - 1) to 2^53 - 1, which the suite has no format for |  | `readSafeInteger`, `tryReadSafeInteger`, of `integerFormat`, a `number` |  |  |  |
 | Why and where a text is refused, answered without raising | none: each format's own `ReadRefusal`, given to its builder by `readRefusal`, `ReadRefusal.throwing()` until given, answers the exception the read throws, handed the text, the range, the format and why, by `syntax`, `length`, `bound` and `limit` among its methods | none: each format's own `readRefusal`, an object of methods, the library's `INTEGER_READ_REFUSAL` and the rest until given, answers the error the read throws, handed the text, the range, the format and why, by `syntax`, `length`, `bound` and `limit` among its methods | the `Err` of every read | the `error` of every read | none: each format's own `ReadRefusal`, given as `read_refusal`, the format's `DEFAULT_READ_REFUSAL` until given, answers the exception the read raises, handed the text, the range, the format and why, by `syntax` and `length`, and by `size`, `bound`, `constraint` and `limit` of the formats that have them |
@@ -748,17 +748,17 @@ answers for a format. The Python's formats, on its `main`, not released, each ha
 which judges a text as the format's `read_str` does, and this document does not say that any of
 them answers for a format either.
 
-The writes of a value of `binary64`, `binary32`, `decimal`, `complex` and `rational` were asked of
-the Java's `main` at `3dc0331`, through each format built with the case's options and a caller's
-`WriteRefusal`, on JDK 21 and JDK 28: the value read of each accepted case and each `value` case.
-Of the 2,528 writes the suite states of them, 1,491 can be asked: the others give an option the
-Java's format lacks, `allow_radix_prefixes` to any of them, a size to a float or a decimal,
-`multiple_of` to a float, and a bound on digits to a complex. Every answer agrees, count included,
-and of 1,292 accepted reads each value written with the options that judge left out gives
-`written`. At `a0173d8`, before ltr8-io/ltr8-number-java#37, two counts parted:
-`value-writing.rational.terms.5` and `.9` were refused for `max_length` with a count of 1,023 and
-299 where the suite states 1,024 and 300, the text's code points. The Java's `FloatFormat` has no
-step, so no write of a float under one, and none of the four refused for the step, is asked of it.
+The Java's reader asks the writes of a value of `binary64`, `binary32`, `decimal`, `complex` and
+`rational` through each format built with the case's options and a caller's `WriteRefusal`: the
+value read of each accepted case and each `value` case. At the Java's `main`, `188d28d`, of the
+2,528 writes the suite states of them, 1,976 are asked: the others give an option the Java's format
+lacks, a size to a float or a decimal, `multiple_of` to a float, and `allow_special_values` to a
+decimal or a complex. Every answer agrees, count included, and each value read and written with
+the options that judge left out gives `written`. At `a0173d8`, before ltr8-io/ltr8-number-java#37,
+two counts parted: `value-writing.rational.terms.5` and `.9` were refused for `max_length` with a
+count of 1,023 and 299 where the suite states 1,024 and 300, the text's code points. The Java's
+`FloatFormat` has no step, so no write of a float under one, and none of the four refused for the
+step, is asked of it.
 
 The writer's names are the issue's. Its options that make no writer are refused as a parser's are,
 and the name of a writer's refusal under a base named for a parser, in the Java, the Rust and the

@@ -4,7 +4,7 @@ A difference between two ports is a defect in one of them unless it is listed he
 what differs, why, and whether it changes an answer: one that does has a rule in the conformance
 suite, named in the entry, so that the suite expects it and nothing else.
 
-Twelve are listed, and five change an answer.
+Thirteen are listed, and five change an answer.
 
 ## Ones that change an answer
 
@@ -128,6 +128,16 @@ Twelve are listed, and five change an answer.
   choice for the Python, for the TypeScript's reason, so that every host writes the same texts, and
   the Rust and the Go hold the same figure. No case gives such a value, so no answer of the suite
   differs ([`surface.md`](surface.md), A write).
+- **The Java's `FloatFormat` of a hexadecimal float takes no radix prefix.** Its `build()` refuses
+  `allowRadixPrefixes` together with `allowHexFloats` with an `IllegalArgumentException`, on its
+  `main`, not released: a text of `0x` would be a based integer under the one and a hexadecimal
+  float under the other, and the hub states no format of both. The Java's `FloatFormat`,
+  `DecimalFormat`, `RationalFormat` and `ComplexFormat` each take `allowRadixPrefixes`, off where
+  it is unset: a float and a decimal format read a based integer, and a rational and a complex
+  format read nothing more by it, since a based integer is no term of a `rational` and no part of
+  a `complex`. The suite's `hex-float` and `hex-float32` read no based integer, so the switch
+  changes nothing there, and the Java's reader asks their cases of a format built without it. No
+  answer of the suite differs.
 - **The Java's `uint64` answers a `long` of the raw bits.** The Java has no unsigned 64-bit type.
   Its read to `uint64` answers a `long` that holds the value's 64 bits, which read as signed are
   another number: `18446744073709551615` is the `long` whose bits are all ones, -1 as a `long`, as
