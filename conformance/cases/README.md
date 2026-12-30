@@ -129,7 +129,10 @@ A case is a JSON object with these keys, in this order:
     with its syntax refusal, of that reason, at that index, and `index` is absent exactly where
     this README says the reason names no position. With `value`, the reason is a reason of a read
     of the format or one of its writer's reasons (Judging a case, A writer's reason), the port's
-    write refuses the value for it, and `index` is absent: a value has no position.
+    write refuses the value for it, and `index` is absent: a value has no position, and the case
+    states no text the write would have made. Where the reason is a read's, the port's refusal
+    still carries its index into that text (Indexes and lengths), which the reader does not
+    compare.
   - `constraint`, a string, the name of the option broken, as `options` names it, which the case
     sets or which has a default; or of a rule this README lists for the format: one its parser holds
     every value to, which no option sets. The port refuses with its constraint refusal, naming that
@@ -139,7 +142,7 @@ A case is a JSON object with these keys, in this order:
     refused for it whether or not it is of the format, and a text not of the format gives no value.
     With `value`, the port's write refuses the value for it: the value breaks it, or the text the
     write would write breaks a length. A port names a constraint as it names the option or the rule,
-    in its own casing: `allow_idn` is `ALLOW_IDN` or `allowIdn`, and nothing else.
+    in its own casing: `max_length` is `MAX_LENGTH` or `maxLength`, and nothing else.
   - beside a `constraint` that bounds a length, `min_length`, `max_length` or `length`, and
     beside no other, `count`: an integer of zero or more, the count the bound was held to
     (Indexes and lengths). A read's refusal for a length of two units that the text is within
@@ -184,8 +187,22 @@ the octet index of the code-point index `i` is the length of the UTF-8 encoding 
 first `i` code points. A port whose own index counts another unit, UTF-16 units in Java and
 JavaScript or octets in Go and Rust, converts it before comparing. The conversion is exact: an
 index stands before a character or at the end, never inside one. A port's index that falls
-outside the text, or inside a character, fails the case: the reader never reads it as no index.
-A refusal's index is into the text read, the caller's own.
+outside the text, or inside a character, fails the case; the reader takes for no index only the
+port's sign of none, below.
+
+A refusal's index has one rule, in every port. It counts from the start of the text, and not from
+the start of a range of it that is read or written: of a read and of a write of a text, the text is
+the caller's own. A refusal whose reason names no place carries no index: a port gives -1 where its
+index is an integer that cannot be absent, as in Java and Go, and an absent index otherwise, as
+`undefined` and `None`. A caller passes it through unchanged and reads no character by it. A write
+of a text is refused as the read of that text, with the read's index. A write of a value refused for
+a reason a read gives is refused as the read of the text the write would have made: the same reason,
+and the same index, into that text. A writer's reason names no place. The index a caller's refusal
+is handed counts from the start of the text it is handed with: where a write of a range hands it the
+range's text, the index is into that text, and the library's own refusal, which carries the caller's
+whole text, counts from that text's start. A case states the index of a read and of a write of a
+text; it states none of a write of a value, since it states no text the write would have made, and
+the reader compares none there, so that a port's own tests hold it.
 
 A length a format judges a text by, a whole number of quanta or a maximum, counts code points too,
 unless this README says otherwise for the format. Most texts are ASCII, where every unit agrees. A
@@ -302,9 +319,9 @@ of the writer's options does not. The reader holds each answer to the case:
 - **A value.** The reader makes the port's value from `value`, as this README says, and writes it
   through every write of the parser the case is asked of: each writes exactly `written`, or each
   refuses as `refused` states. A refusal with a reason gives that reason; one with a constraint
-  names it, with the case's `count` where it holds one. A write's refusal may name an index into
-  the text it would have written, as where a value read by one format is written by a narrower
-  one; a case names none, and the reader compares none.
+  names it, with the case's `count` where it holds one. A write's refusal for a reason of a read
+  names the index that read gives, into the text the write would have written (Indexes and
+  lengths); a case names none, and the reader compares none.
 
 **The rule of a write.** A write of a value appends a text that the same parser reads back as the
 same value. It judges the value as that read would judge the text it would write, in the read's
@@ -381,11 +398,12 @@ parser the case is asked of. Where the case is accepted, the write appends the i
 given: not `accepted`, and not `written`. Where it is refused, the write refuses as the read does,
 with the same reason and index, or the same constraint and `count`, and no count where the case
 holds none. A case with `octets` asks no write of a text. A write of a range of a larger text counts
-a refusal's index from the larger text's start, as a read of a range does. Which of this README's
-formats a port's write of a text answers for is the hub's `docs/surface.md`'s to say. A format whose
-value holds its text as given may be written by this write alone: where this README says so of the
-format, and not of each case, no case of the format holds `written` or `value`, and a port's write
-of its value is asked as the write of that text.
+a refusal's index from the larger text's start, as a read of a range does; a caller's refusal handed
+the range's text alone is handed the index into that text (Indexes and lengths). Which of this
+README's formats a port's write of a text answers for is the hub's `docs/surface.md`'s to say. A
+format whose value holds its text as given may be written by this write alone: where this README
+says so of the format, and not of each case, no case of the format holds `written` or `value`, and a
+port's write of its value is asked as the write of that text.
 
 The suite asks a write of a value only of a value a read gives or a `value` case states. A hub
 states, for each constraint of a format that writes a value, that a write of a value can break, at
@@ -491,10 +509,10 @@ or refused, the reason or the constraint, the text and the count. Without one, a
 past a bound on the value, as a count of seconds past its default `max`, passes it. What else the
 checker cannot see, the hub's own `check.py` holds where it can.
 
-What a refusal carries, by this contract, is its reason and, of a read, its index; or its
-constraint, and a length's count. A refusal
+What a refusal carries, by this contract, is its reason and its index, or no index where the
+reason names no place (Indexes and lengths); or its constraint, and a length's count. A refusal
 holds nothing of the input, in every port, and is safe to log. Its message states the reason, the
-index, counted in the caller's own text, and a length or a count. No message, field or cause holds
+index, counted from the start of the text, and a length or a count. No message, field or cause holds
 a character or an octet of the input, quoted or otherwise: no field returns the text, and no
 refusal keeps a host's error as its cause. An argument the caller gave, a limit, an index or a code
 point, is outside the rule. A caller that shows its text quotes it itself, with
