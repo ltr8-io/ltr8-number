@@ -197,8 +197,10 @@ index is an integer that cannot be absent, as in Java and Go, and an absent inde
 `undefined` and `None`. A caller passes it through unchanged and reads no character by it. A write
 of a text is refused as the read of that text, with the read's index. A write of a value refused for
 a reason a read gives is refused as the read of the text the write would have made: the same reason,
-and the same index, into that text. A writer's reason names no place. The index a caller's refusal
-is handed counts from the start of the text it is handed with: where a write of a range hands it the
+and the same index, into that text. A case states no index for a writer's reason; a port's refusal
+for one carries an index only where the hub's README says what it names, into the value the write
+was given and counted as every index is, and no index otherwise. The index a caller's refusal is
+handed counts from the start of the text it is handed with: where a write of a range hands it the
 range's text, the index is into that text, and the library's own refusal, which carries the caller's
 whole text, counts from that text's start. A case states the index of a read and of a write of a
 text; it states none of a write of a value, since it states no text the write would have made, and
@@ -471,14 +473,15 @@ reason (The kind of a write's refusal). A reason of a read that a write gives fo
 gives, as a digit the case's options bound, takes none. The list is outside this contract and apart
 from the reasons of a read, in a table of `Reason`, `Of` and `What is wrong`: the reason in
 backquotes, then the formats it is of, each in backquotes. A hub whose formats have none says
-`No format of this library has a writer's reason.` in its place. A writer's reason names no index.
-Each that a case states is a capability of its own name (Capabilities), and a reason of a read that
-is no writer's reason is none. The hub's checker holds the table to the suite: each reason is a
-writer's reason of each format its row names, a `value` of each is refused for it, but where its row
-says no case (below), and each writer's reason of a format has a row. A reason a port's write gives
-only for a host value that no value of this README's shape can state, as an offset with seconds
-where the shape holds minutes, is no writer's reason of the suite and has no row: the hub's
-`docs/differences.md` names it, and the port's own tests hold it. A value the shape can state is no
+`No format of this library has a writer's reason.` in its place. A case refused for a writer's
+reason states no index (Indexes and lengths). Each that a case states is a capability of its own
+name (Capabilities), and a reason of a read that is no writer's reason is none. The hub's checker
+holds the table to the suite: each reason is a writer's reason of each format its row names, a
+`value` of each is refused for it, but where its row says no case (below), and each writer's reason
+of a format has a row. A reason a port's write gives only for a host value that no value of this
+README's shape can state, as an offset with seconds where the shape holds minutes, is no writer's
+reason of the suite and has no row: the hub's `docs/differences.md` names it, and the port's own
+tests hold it. A value the shape can state is no
 such value, however rare: its reason takes a row and a case.
 
 A reason whose value no file of the suite can hold, as a value of more octets than a file is let be,
