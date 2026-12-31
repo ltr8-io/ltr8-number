@@ -4,7 +4,7 @@ A difference between two ports is a defect in one of them unless it is listed he
 what differs, why, and whether it changes an answer: one that does has a rule in the conformance
 suite, named in the entry, so that the suite expects it and nothing else.
 
-Thirteen are listed, and five change an answer.
+Fourteen are listed, and five change an answer.
 
 ## Ones that change an answer
 
@@ -155,6 +155,19 @@ Thirteen are listed, and five change an answer.
   holds 2^64 - 1. There the figure of a value past `uint64`'s upper end is the end's raw bits, -1.
   The TypeScript's `bigint` and the Python's `int` hold the end itself. At the lower end every
   port's figure is 0. No case states a figure, so no answer of the suite differs.
+- **The limit `WIDTH` is the Java's, the Rust's and the Go's.** Each has a read to a 32-bit float
+  through a float format of binary64, and refuses a text whose binary64 no 32-bit float holds
+  exactly as the limit `WIDTH`, of the figure 32 and the number's first character: the Java's
+  `readFloat` of a `FloatFormat` of `Width.BINARY64`, a `NumberLimitException`; the Rust's
+  `read_f32` and `read_hex_float32` of a `FloatFormat` of `Width::Binary64`,
+  `NumberParserError::Limit` of `Limit::Width`; and the Go's `ParseFloat32` and `ParseHexFloat32`
+  of a `FloatFormat` of `WidthBinary64`, a `*LimitError` of `LimitWidth`. The TypeScript and the
+  Python have no type of a 32-bit float, and no such read, so they have no such limit: a caller
+  reads to a binary32 through a format of that width. The three part on when it is judged: the
+  Java and the Rust before the bounds, and the Go after them. So under a `max` of `0.05`, `0.1` is
+  refused for `WIDTH` by the Java's `readFloat` and the Rust's `read_f32`, and for `Max` by the Go's
+  `ParseFloat32`. The suite's `binary32` reads to the nearest binary32, so no case asks such a read,
+  and no answer of the suite differs ([`surface.md`](surface.md), A refusal).
 
 A reason a port's write gives only for a host value that no value of the suite's shape can state is
 named here, and the port's own tests hold it (`conformance/cases/README.md`, The writer's reasons).
