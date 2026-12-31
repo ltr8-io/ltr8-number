@@ -22,7 +22,9 @@ is answered here for every port.
 3. **How it refuses.** A read refuses with a typed error of one of three kinds, under one base the
    caller catches: syntax, which carries a stable reason and an index; a constraint, which names
    the option broken; and a limit, which no option moves, and which names the limit, its figure and,
-   where it has one, an index. A `max_length` refusal carries its figure too. A language that raises
+   where it has one, an index. A constraint carries the option's figure where it is a whole number,
+   and a length its count too; a caller's own refusal of a limit is handed the limit, its figure and
+   the index (ltr8-io-standards `docs/limits.md`, What a port answers). A language that raises
    has a typed exception, and one that does not returns the error: a `Result` in Rust, an `error` in
    Go. The reason, the index, the option and the limit are the contract between ports; the message
    is the port's own, and holds nothing of the text. Beside that read a port may have one that
